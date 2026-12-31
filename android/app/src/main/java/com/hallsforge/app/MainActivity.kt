@@ -102,14 +102,14 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-private val Ink = Color(0xFF07070D)
-private val Panel = Color(0xFF111A23)
-private val PanelInner = Color(0xFF0B121A)
-private val Accent = Color(0xFF63E6CF)
-private val AccentSoft = Color(0xFF9AF5E6)
-private val Muted = Color(0xFF8495A8)
-private val Bright = Color(0xFFEAF3F8)
-private val Hairline = Color(0xFF263644)
+private val Ink = Color(0xFF08060D)
+private val Panel = Color(0xFF171321)
+private val PanelInner = Color(0xFF0D0A14)
+private val Accent = Color(0xFFB78CFF)
+private val AccentSoft = Color(0xFFE6D5FF)
+private val Muted = Color(0xFF9B91AA)
+private val Bright = Color(0xFFF4F0FA)
+private val Hairline = Color(0xFF352944)
 private const val PREFS = "hallsforge_settings"
 private const val APP_ASSET_ORIGIN = "https://appassets.androidplatform.net"
 
@@ -439,7 +439,7 @@ private fun BrandSplash() {
     Box(
         modifier = Modifier.fillMaxSize().background(
             Brush.radialGradient(
-                colors = listOf(Color(0xFF211039), Color(0xFF0D0A16), Color(0xFF07070D)),
+                colors = listOf(Color(0xFF211039), Color(0xFF0D0A16), Color(0xFF08060D)),
                 radius = 1050f,
             )
         ),
@@ -542,7 +542,7 @@ private fun AmbientBackdrop() {
         val secondCenter = Offset(size.width * 0.96f, size.height * 0.78f)
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF284E68).copy(alpha = 0.13f), Color.Transparent),
+                colors = listOf(Color(0xFF59377D).copy(alpha = 0.13f), Color.Transparent),
                 center = secondCenter,
                 radius = radius * 0.72f,
             ),
@@ -585,7 +585,7 @@ private fun AppHeader(connected: Boolean, onSettings: () -> Unit) {
                 modifier = Modifier
                     .size(39.dp)
                     .clip(RoundedCornerShape(13.dp))
-                    .background(Brush.linearGradient(listOf(AccentSoft, Accent, Color(0xFF197C78))))
+                    .background(Brush.linearGradient(listOf(Color(0xFFEBDFFF), Color(0xFFC49AFF), Color(0xFF6840A0))))
                     .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(13.dp)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -707,7 +707,7 @@ private fun ScriptScreen(
                 .weight(1f)
                 .heightIn(min = 190.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(Brush.linearGradient(listOf(Color(0xD916222D), Color(0xAA0A1118))))
+                .background(Brush.linearGradient(listOf(Color(0xD91B1425), Color(0xAA0D0914))))
                 .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(20.dp)),
         ) {
             Column(Modifier.fillMaxSize()) {
@@ -738,7 +738,7 @@ private fun ScriptScreen(
                         onValueChange = onScriptChange,
                         modifier = Modifier.fillMaxSize(),
                         textStyle = TextStyle(
-                            color = Color(0xFFE0EBF2),
+                            color = Color(0xFFF0EAF8),
                             fontSize = 12.sp,
                             lineHeight = 19.sp,
                             fontFamily = FontFamily.Monospace,
@@ -809,7 +809,7 @@ private fun GenerateScreen(
                     style = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round),
                 )
                 drawArc(
-                    brush = Brush.sweepGradient(listOf(Accent.copy(alpha = 0.45f), AccentSoft, Accent)),
+                    brush = Brush.sweepGradient(listOf(Color(0xFF7546B5).copy(alpha = 0.55f), AccentSoft, Accent)),
                     startAngle = -90f,
                     sweepAngle = 360f * progress.coerceIn(0, 100) / 100f,
                     useCenter = false,
@@ -864,7 +864,7 @@ private fun GenerateScreen(
                     .fillMaxWidth(progress.coerceIn(0, 100) / 100f)
                     .fillMaxHeight()
                     .clip(CircleShape)
-                    .background(Brush.horizontalGradient(listOf(Accent.copy(alpha = 0.55f), AccentSoft))),
+                    .background(Brush.horizontalGradient(listOf(Color(0xFF7546B5), Color(0xFFE6D5FF)))),
             )
             if (busy) ShimmerSweep()
         }
@@ -890,7 +890,7 @@ private fun PreviewScreen(previewFile: File?, revision: String) {
                 .fillMaxWidth()
                 .weight(1f)
                 .clip(RoundedCornerShape(22.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF15222C), Color(0xFF090F15))))
+                .background(Brush.linearGradient(listOf(Color(0xFF21172E), Color(0xFF0B0811))))
                 .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(22.dp)),
             contentAlignment = Alignment.Center,
         ) {
@@ -939,7 +939,7 @@ private fun ExportScreen(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
             Box(
                 Modifier.size(44.dp).clip(RoundedCornerShape(13.dp))
-                    .background(Brush.linearGradient(listOf(AccentSoft, Accent, Color(0xFF197C78))))
+                    .background(Brush.linearGradient(listOf(AccentSoft, Accent, Color(0xFF6840A0))))
                     .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(13.dp)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1007,8 +1007,8 @@ private fun GlassActionButton(
             .height(if (detail == null) 54.dp else 62.dp)
             .clip(shape)
             .background(
-                if (enabled) Brush.linearGradient(listOf(Color(0xFF9AF5E6), Accent, Color(0xFF2AA99B)))
-                else Brush.linearGradient(listOf(Color(0xFF38534F), Color(0xFF263B39))),
+                if (enabled) Brush.linearGradient(listOf(Color(0xFFE6D5FF), Accent, Color(0xFF7546B5)))
+                else Brush.linearGradient(listOf(Color(0xFF49365F), Color(0xFF2C2238))),
             )
             .border(1.dp, Color.White.copy(alpha = if (enabled) 0.34f else 0.10f), shape)
             .clickable(enabled = enabled, onClick = onClick),
@@ -1077,7 +1077,7 @@ private fun GitHubSettingsDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 22.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Brush.linearGradient(listOf(Color(0xF01A2832), Color(0xF00B121A))))
+                .background(Brush.linearGradient(listOf(Color(0xF01D1529), Color(0xF00D0A14))))
                 .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
                 .padding(21.dp),
             verticalArrangement = Arrangement.spacedBy(13.dp),
@@ -1140,7 +1140,7 @@ private fun ModelPreview(revision: String) {
                 })
                 .build()
             WebView(ctx).apply {
-                setBackgroundColor(android.graphics.Color.rgb(13, 20, 29))
+                setBackgroundColor(android.graphics.Color.rgb(12, 9, 20))
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.allowFileAccess = false
