@@ -382,7 +382,7 @@ private fun HallsForgeApp() {
                 }
 
                 Text(
-                    "Remote engine · Secure worker execution · GLB export",
+                    "GitHub Actions engine · Isolated Docker worker · GLB export",
                     color = Color(0xFF66778A),
                     fontSize = 10.sp,
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp),
@@ -617,7 +617,7 @@ private object GitHubActionsClient {
     fun downloadGeneratedAsset(token: String, runId: Long, jobId: String, destination: File) {
         val artifactName = "hallsforge-" + jobId
         var artifactId = 0L
-        repeat(5) {
+        for (attempt in 0 until 5) {
             val response = apiRequest(
                 token,
                 "GET",
@@ -633,8 +633,8 @@ private object GitHubActionsClient {
                     }
                 }
             }
-            if (artifactId > 0L) return@repeat
-            Thread.sleep(1200)
+            if (artifactId > 0L) break
+            if (attempt < 4) Thread.sleep(1200)
         }
         if (artifactId <= 0L) {
             throw IllegalStateException("GitHub Actions completed, but the generated GLB artifact was not found.")
@@ -734,7 +734,7 @@ private object GitHubActionsClient {
                         }
                         if (written < 20L) throw IllegalStateException("Generated GLB is incomplete.")
                         val header = ByteArray(4)
-                        FileInputStream(temporary).use { file -> 
+                        FileInputStream(temporary).use { file ->
                             if (file.read(header) != 4 || String(header, Charsets.US_ASCII) != "glTF") {
                                 throw IllegalStateException("The generated file is not a valid GLB.")
                             }
