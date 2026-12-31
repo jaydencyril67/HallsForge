@@ -121,7 +121,8 @@ def _read_generation_ref(reference: str) -> str:
         payload = json.loads(_b64decode(body))
         if payload.get("exp", 0) < int(time.time()):
             raise ValueError
-        owner = USER_ID.get()\n        if not owner or payload.get("sub_hash") != hashlib.sha256(owner.encode()).hexdigest():
+        owner = USER_ID.get()
+        if not owner or payload.get("sub_hash") != hashlib.sha256(owner.encode()).hexdigest():
             raise ValueError
         job_id = payload.get("job_id", "")
         if not isinstance(job_id, str) or not JOB_ID_RE.fullmatch(job_id):
@@ -307,7 +308,6 @@ mcp = MCPServer(
         "an opaque generation reference. Use that exact reference with status, "
         "error, and result tools."
     ),
-    stateless_http=True,
 )
 
 
