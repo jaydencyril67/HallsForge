@@ -207,7 +207,7 @@ async def _find_run(job_id: str) -> dict[str, Any] | None:
         params={"event": "workflow_dispatch", "per_page": 100},
     )
     for run in response.json().get("workflow_runs", []):
-        if job_id in str(run.get("name", "")):
+        if job_id in " ".join(str(run.get(key, "")) for key in ("display_title", "run_name", "name")):
             return run
     return None
 
