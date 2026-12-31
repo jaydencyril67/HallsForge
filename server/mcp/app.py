@@ -19,16 +19,16 @@ import time
 import zipfile
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import httpx
 import jwt
 from jwt import PyJWKClient
 from mcp.server.fastmcp import FastMCP
-from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
-from starlette.routing import Mount, Route
+from starlette.routing import Route
+from mcp.server.transport_security import TransportSecuritySettings
 
 REPOSITORY = os.getenv("GITHUB_REPOSITORY", "jaydencyril67/HallsForge")
 WORKFLOW_FILE = os.getenv("GITHUB_WORKFLOW_FILE", "generate-asset.yml")
@@ -444,11 +444,30 @@ async def download_asset(request: Request) -> Response:
     )
 
 
-mcp_http_app = mcp.streamable_http_app()
-app = Starlette(routes=[
+def _transport_security() -> TransportSecuritySettings:
+    base = _required_env("PUBLIC_BASE_URL")
+    parsed = urlsplit(base)
+    if not parsed.scheme or not parsed.hostname:
+        raise RuntimeError("PUBLIC_BASE_URL must be an absolute HTTPS URL.")
+    if parsed.scheme != "https" and parsed.hostname not in ("localhost", "127.0.0.1"):
+        raise RuntimeError("PUBLIC_BASE_URL must use HTTPS outside local development.")
+    host = parsed.hostname
+    origin = f"{parsed.scheme}://{host}"
+    if parsed.port:
+        origin = f"{origin}:{parsed.port}"
+    return TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=[host, f"{host}:*"],
+        allowed_origins=[origin, f"{parsed.scheme}://{host}:*"],
+    )
+
+
+# Keep the MCP SDK's route and lifespan on the root app; mounting its default
+# /mcp route beneath another /mcp mount would accidentally produce /mcp/mcp.
+app = mcp.streamable_http_app(transport_security=_transport_security())
+app.router.routes.extend([
     Route("/health", health, methods=["GET"]),
     Route("/.well-known/oauth-protected-resource", oauth_resource_metadata, methods=["GET"]),
     Route("/downloads/{job_id}", download_asset, methods=["GET"]),
-    Mount("/mcp", app=mcp_http_app),
 ])
 app.add_middleware(OAuthGuard)
