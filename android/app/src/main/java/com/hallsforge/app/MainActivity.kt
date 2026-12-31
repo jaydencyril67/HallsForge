@@ -930,7 +930,7 @@ private fun PreviewScreen(
                 ModelPreview(
                     revision = "$revision-$retryKey",
                     previewFile = previewFile,
-                    onPreviewError = { previewError = it },
+                    onPreviewError = { message -> previewError = message.takeIf { it.isNotBlank() } },
                 )
                 Row(
                     modifier = Modifier.align(Alignment.TopStart)
