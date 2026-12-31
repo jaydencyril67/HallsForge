@@ -2,25 +2,84 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="color-scheme" content="dark">
   <style>
-    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #10151c; }
-    model-viewer { width: 100%; height: 100%; --poster-color: #10151c; background: #10151c; }
-    #hint { position: absolute; bottom: 12px; left: 0; right: 0; color: #8795a7;
-      text-align: center; font: 12px system-ui, sans-serif; pointer-events: none; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #09070f; }
+    model-viewer { display: block; width: 100%; height: 100%; --poster-color: #09070f; background: #09070f; }
+    #hint {
+      position: absolute; left: 12px; right: 12px; bottom: 12px;
+      color: #b9abc9; text-align: center; font: 11px system-ui, sans-serif;
+      pointer-events: none; text-shadow: 0 1px 4px #000; z-index: 2;
+    }
+    #hint.ready { color: #b7a0d7; opacity: .75; }
   </style>
-  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.4.0/model-viewer.min.js"></script>
+  <script>
+    window.hallsForgePreviewStart = function () {
+      const hint = document.getElementById("hint");
+      if (hint && hint.textContent === "Starting the 3D viewer…") hint.textContent = "Preparing the 3D engine…";
+    };
+    window.hallsForgePreviewFailure = function (message) {
+      const hint = document.getElementById("hint");
+      if (hint) hint.textContent = message || "The 3D engine could not start.";
+      console.error("HALLSFORGE_PREVIEW_ERROR:" + (message || "The 3D engine could not start."));
+    };
+  </script>
+  <script
+    type="module"
+    src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.4.0/model-viewer.min.js"
+    onerror="window.hallsForgePreviewFailure('Could not load the 3D viewer library. Check your internet connection and retry.');">
+  </script>
 </head>
 <body>
-  <model-viewer id="model" camera-controls touch-action="pan-y" auto-rotate
+  <model-viewer id="model" alt="Generated HallsForge 3D model"
+    camera-controls touch-action="pan-y" auto-rotate
     rotation-per-second="18deg" shadow-intensity="0.6" exposure="1"
     environment-image="neutral" interaction-prompt="none"></model-viewer>
-  <div id="hint">Drag to rotate · Pinch to zoom</div>
+  <div id="hint">Starting the 3D viewer…</div>
   <script>
-    const requested = new URLSearchParams(location.search).get("model") || "";
-    if (requested.startsWith("/models/") && !requested.includes("..")) {
-      document.getElementById("model").src = requested;
-    }
+    const hint = document.getElementById("hint");
+    const model = document.getElementById("model");
+    const modelUrl = new URL("/models/preview.glb", window.location.origin).href;
+    let ready = false;
+
+    window.addEventListener("error", (event) => {
+      if (event.message) window.hallsForgePreviewFailure("3D viewer error: " + event.message.slice(0, 120));
+    });
+
+    window.addEventListener("unhandledrejection", (event) => {
+      const message = String(event.reason || "Unknown viewer error");
+      window.hallsForgePreviewFailure("3D viewer error: " + message.slice(0, 120));
+    });
+
+    model.addEventListener("progress", (event) => {
+      if (ready) return;
+      const value = Math.round((event.detail.totalProgress || 0) * 100);
+      hint.textContent = value > 0 ? "Loading model… " + value + "%" : "Loading generated model…";
+    });
+
+    model.addEventListener("load", () => {
+      ready = true;
+      hint.textContent = "MODEL READY  ·  DRAG TO ORBIT  ·  PINCH TO ZOOM";
+      hint.classList.add("ready");
+    });
+
+    model.addEventListener("error", (event) => {
+      const detail = event.detail && (event.detail.type || event.detail.message);
+      window.hallsForgePreviewFailure("Could not render this GLB" + (detail ? ": " + detail : ".") + " Retry the preview.");
+    });
+
+    customElements.whenDefined("model-viewer").then(() => {
+      model.src = modelUrl;
+    }).catch((error) => {
+      window.hallsForgePreviewFailure("3D engine initialization failed: " + String(error).slice(0, 100));
+    });
+
+    setTimeout(() => {
+      if (!customElements.get("model-viewer")) {
+        window.hallsForgePreviewFailure("The 3D viewer library did not initialize. Check your connection and retry.");
+      }
+    }, 12000);
   </script>
 </body>
 </html>
