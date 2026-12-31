@@ -403,7 +403,7 @@ private fun HallsForgeApp() {
                     Text(
                         "HALLSFORGE ENGINE  ·  GITHUB ACTIONS  ·  GLB",
                         modifier = Modifier.fillMaxWidth(),
-                        color = Color(0xFF526474),
+                        color = Color(0xFF756A83),
                         fontSize = 8.sp,
                         letterSpacing = 1.1.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -1092,7 +1092,7 @@ private fun GitHubSettingsDialog(
             )
             Text(
                 "GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens. Your token is encrypted on this device with Android Keystore. Never paste it into a script or share it.",
-                color = Color(0xFFB6C5D1),
+                color = Color(0xFFD0C6DD),
                 fontSize = 10.sp,
                 lineHeight = 16.sp,
             )
