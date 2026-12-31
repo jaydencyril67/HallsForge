@@ -685,6 +685,7 @@ private fun GenerateScreen(
     onEditScript: () -> Unit,
     onRetry: () -> Unit,
 ) {
+    val runLabel = jobId?.take(10)?.uppercase() ?: "Starting"
     val steps = listOf("Prepare worker", "Build geometry", "Run Python script", "Package GLB")
     val thresholds = listOf(14, 48, 88, 100)
     val active = when {
@@ -741,7 +742,7 @@ private fun GenerateScreen(
                     Text(if (busy) "Current task" else "Last task", color = Muted, fontSize = 10.sp)
                     Text(stage, color = Bright, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
                     Text(
-                        "Run ${jobId?.take(10)?.uppercase() ?: "Starting"}",
+                        "Run $runLabel",
                         color = Muted,
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
