@@ -898,6 +898,7 @@ private fun PreviewScreen(
         String.format(java.util.Locale.US, "%.1f KB", it.length() / 1024.0)
     } ?: "—"
     var previewError by remember(revision) { mutableStateOf<String?>(null) }
+    var previewReady by remember(revision) { mutableStateOf(false) }
     var retryKey by remember(revision) { mutableStateOf(0) }
 
     Column(
@@ -930,7 +931,11 @@ private fun PreviewScreen(
                 ModelPreview(
                     revision = "$revision-$retryKey",
                     previewFile = previewFile,
-                    onPreviewError = { message -> previewError = message.takeIf { it.isNotBlank() } },
+                    onPreviewError = { message ->
+                        previewError = message.takeIf { it.isNotBlank() }
+                        if (message.isBlank()) previewReady = false
+                    },
+                    onPreviewReady = { previewReady = true },
                 )
                 Row(
                     modifier = Modifier.align(Alignment.TopStart)
@@ -942,9 +947,9 @@ private fun PreviewScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(Modifier.size(6.dp).background(if (previewError == null) Accent else Color(0xFFFF9292), CircleShape))
+                    Box(Modifier.size(6.dp).background(if (previewError != null) Color(0xFFFF9292) else Accent, CircleShape))
                     Text(
-                        if (previewError == null) "LOADING 3D MODEL" else "PREVIEW ERROR",
+                        when { previewError != null -> "PREVIEW ERROR"; previewReady -> "MODEL LOADED"; else -> "LOADING 3D MODEL" },
                         color = Bright,
                         fontSize = 7.sp,
                         fontWeight = FontWeight.Bold,
@@ -974,7 +979,7 @@ private fun PreviewScreen(
                         GhostActionButton(
                             text = "RETRY PREVIEW",
                             modifier = Modifier.fillMaxWidth(),
-                            onClick = { previewError = null; retryKey++ },
+                            onClick = { previewError = null; previewReady = false; retryKey++ },
                         )
                     }
                 }
@@ -1246,6 +1251,7 @@ private fun ModelPreview(
     revision: String,
     previewFile: File,
     onPreviewError: (String) -> Unit,
+    onPreviewReady: () -> Unit,
 ) {
     AndroidView(
         modifier = Modifier.fillMaxSize(),
@@ -1330,7 +1336,9 @@ private fun ModelPreview(
                 webChromeClient = object : android.webkit.WebChromeClient() {
                     override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
                         val text = message.message()
-                        if (message.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR &&
+                        if (text.contains("HALLSFORGE_PREVIEW_READY")) {
+                            onPreviewReady()
+                        } else if (message.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR &&
                             text.contains("HALLSFORGE_PREVIEW_ERROR:")
                         ) {
                             onPreviewError(text.substringAfter("HALLSFORGE_PREVIEW_ERROR:").take(180))
