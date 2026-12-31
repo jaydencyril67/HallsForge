@@ -2,7 +2,36 @@
 
 **A Blender-independent procedural 3D geometry and modelling engine.** HallsForge is a modular Python system for constructing, editing, refining, repairing, evaluating, saving, and exporting geometry for real-time applications such as Godot.
 
-> **Current milestone: Core 0.7.0 — Procedural Modelling System.** The geometry-processing foundation from 0.6.0 is now connected to a typed node graph, deterministic evaluation cache, ordered non-destructive modifier stacks, and a versioned editable project format.
+> **Current milestone: Core 0.8.0 — Advanced Geometry.** The procedural authoring system now includes conservative edge-collapse simplification, feature-aware Laplacian/Taubin smoothing, and measurable mesh-quality diagnostics.
+
+## 0.8.0 — Advanced geometry
+
+| System | New capabilities |
+| --- | --- |
+| Mesh quality | Edge-length, triangle-area, aspect-ratio, minimum-angle, topology and component diagnostics |
+| Surface smoothing | Laplacian and Taubin smoothing with optional boundary and sharp-feature protection |
+| Topology reduction | Link-condition edge collapse with manifold/orientation checks, face-normal deviation guard and per-domain data preservation |
+| Simplification | Shortest-edge iterative reduction with boundary/feature preservation and a hard collapse budget |
+| Procedural integration | modifier.smooth and modifier.simplify are available in node graphs and modifier stacks |
+
+Example: smooth a surface without moving its boundary or sharp features:
+
+    from hallsforge import Mesh, smooth_mesh, mesh_quality_report
+
+    source = Mesh.cube()
+    smoothed = smooth_mesh(source, iterations=2, method="taubin")
+    print(mesh_quality_report(smoothed))
+
+Example: reduce a triangulated mesh conservatively:
+
+    from hallsforge import Mesh, simplify_mesh
+
+    reduced = simplify_mesh(
+        Mesh.cube(), target_face_count=8,
+        preserve_boundary=False, preserve_sharp=False,
+    )
+
+The simplifier may stop above the requested face count when the remaining collapses would violate topology or shape constraints. It does not force invalid geometry.
 
 ## 0.7.0 — Procedural authoring and evaluation
 
@@ -108,9 +137,9 @@ SciPy is used by the LSCM UV solver. Manifold3D is optional and provides Boolean
 ## Run tests and build the live-work asset
 
     python -m pytest -q
-    python examples/live_work.py --output artifacts/hallsforge-07-live-work.glb
+    python examples/live_work.py --output artifacts/hallsforge-08-live-work.glb
 
-The CI workflow runs the test suite, builds the geometry-only live-work GLB and editable .hfp project, and uploads both as the hallsforge-0.7.0-live-work Actions artifact.
+The CI workflow runs the test suite, builds the geometry-only live-work GLB and editable .hfp project, and uploads them as the hallsforge-0.8.0-live-work Actions artifact.
 
 ## License
 

@@ -35,8 +35,8 @@ jobs:
         with:
           name: hallsforge-0.8.0-live-work
           path: |
-            artifacts/hallsforge-07-live-work.glb
-            artifacts/hallsforge-07-live-work.hfp
+            artifacts/hallsforge-08-live-work.glb
+            artifacts/hallsforge-08-live-work.hfp
             artifacts/hallsforge-08-live-work.json
           if-no-files-found: error
           retention-days: 30

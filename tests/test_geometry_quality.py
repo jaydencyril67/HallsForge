@@ -98,7 +98,7 @@ def test_collapse_edge_preserves_manifold_topology_and_attribute_domains():
         corner_attributes={"loop_id": np.arange(source.corner_count, dtype=np.int32)},
     )
     result = collapse_edge(
-        source, (0, 2), preserve_boundary=False, preserve_sharp=False,
+        source, (0, 1), preserve_boundary=False, preserve_sharp=False,
         max_normal_deviation_degrees=89.0,
     )
     assert result.face_count == 10
