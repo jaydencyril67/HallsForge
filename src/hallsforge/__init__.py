@@ -43,11 +43,20 @@ from .uv import (
     unwrap_uv, uv_islands,
 )
 from .volume import VoxelVolume
+from .graph import (
+    EvaluationCache, GeometryNode, NodeGraph, OPERATIONS, OperationRegistry,
+    OperationSpec, SocketRef, register_operation,
+)
+from .modifier_stack import Modifier, ModifierStack
+from .project import GeometryProject, load_project, save_project
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 
 __all__ = [
-    "BezierCurve", "BezierSurfacePatch", "CatmullRomSpline", "ExportError",
+    "EvaluationCache", "GeometryNode", "GeometryProject", "Modifier",
+    "ModifierStack", "NodeGraph", "OPERATIONS", "OperationRegistry",
+    "OperationSpec", "SocketRef", "BezierCurve", "BezierSurfacePatch",
+    "CatmullRomSpline", "ExportError",
     "GeometryError", "ImplicitField", "Mesh", "Metaball", "MetaballField",
     "ParametricSurface", "Scene", "SceneNode", "SphereField", "VoxelVolume",
     "bevel_edges", "bezier_surface_patch", "boolean_mesh", "bridge_loops",
@@ -66,4 +75,5 @@ __all__ = [
     "to_mesh", "topology_report", "torus", "transfer_mesh_attributes",
     "transform_mesh", "translation_matrix", "triangulate_mesh", "unwrap_uv",
     "uv_islands", "uv_sphere", "validate_glb", "validate_topology",
+    "load_project", "register_operation", "save_project",
 ]
