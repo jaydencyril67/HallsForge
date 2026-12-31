@@ -22,6 +22,79 @@ def face_adjacency(mesh: Mesh):
     return adjacency
 
 
+def topology_report(mesh: Mesh):
+    """Summarize boundary, manifold, orientation and connected-component topology."""
+    adjacency=face_adjacency(mesh)
+    records={}
+    offsets=np.cumsum([0]+[len(face) for face in mesh.faces[:-1]]).tolist()
+    for fi,face in enumerate(mesh.faces):
+        for local,a in enumerate(face):
+            b=face[(local+1)%len(face)]
+            edge=(min(a,b),max(a,b))
+            direction=1 if (a,b)==edge else -1
+            records.setdefault(edge,[]).append((fi,direction))
+    boundary=[edge for edge,incident in adjacency.items() if len(incident)==1]
+    non_manifold=[edge for edge,incident in adjacency.items() if len(incident)>2]
+    orientation_conflicts=[]
+    for edge,incident in records.items():
+        if len(incident)==2 and incident[0][1]==incident[1][1]:
+            orientation_conflicts.append(edge)
+    face_graph=[set() for _ in mesh.faces]
+    for incident in adjacency.values():
+        if len(incident)==2:
+            a,b=incident
+            face_graph[a].add(b)
+            face_graph[b].add(a)
+    components=[]
+    unseen=set(range(mesh.face_count))
+    while unseen:
+        seed=min(unseen)
+        unseen.remove(seed)
+        stack=[seed]
+        group=[]
+        while stack:
+            fi=stack.pop()
+            group.append(fi)
+            for neighbor in face_graph[fi]:
+                if neighbor in unseen:
+                    unseen.remove(neighbor)
+                    stack.append(neighbor)
+        components.append(tuple(sorted(group)))
+    used={vertex for face in mesh.faces for vertex in face}
+    isolated=sorted(set(range(mesh.vertex_count))-used)
+    return {
+        "vertex_count":mesh.vertex_count,
+        "edge_count":len(adjacency),
+        "face_count":mesh.face_count,
+        "boundary_edge_count":len(boundary),
+        "boundary_edges":tuple(boundary),
+        "non_manifold_edge_count":len(non_manifold),
+        "non_manifold_edges":tuple(non_manifold),
+        "orientation_conflict_count":len(orientation_conflicts),
+        "orientation_conflicts":tuple(orientation_conflicts),
+        "isolated_vertex_indices":tuple(isolated),
+        "face_component_count":len(components),
+        "face_components":tuple(components),
+        "euler_characteristic":mesh.vertex_count-len(adjacency)+mesh.face_count,
+        "is_closed":not boundary and not non_manifold,
+        "is_manifold":not non_manifold,
+        "is_consistently_oriented":not orientation_conflicts,
+    }
+
+
+def validate_topology(mesh: Mesh,*,require_manifold=False,require_closed=False,
+                      require_consistent_orientation=False):
+    """Validate requested topology constraints and return the topology report."""
+    report=topology_report(mesh)
+    if require_manifold and not report["is_manifold"]:
+        raise GeometryError("Mesh contains non-manifold edges.")
+    if require_closed and not report["is_closed"]:
+        raise GeometryError("Mesh contains boundary or non-manifold edges.")
+    if require_consistent_orientation and not report["is_consistently_oriented"]:
+        raise GeometryError("Mesh contains inconsistent shared-edge winding.")
+    return report
+
+
 def edge_ring(mesh: Mesh,edge):
     """Return the connected ring of opposite edges across adjacent quad faces."""
     adjacency=face_adjacency(mesh)

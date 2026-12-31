@@ -21,6 +21,7 @@ from .normals import (
 )
 from .paths import loft, sweep
 from .primitives import cone, cylinder, plane, torus, uv_sphere
+from .remesh import remesh_voxel
 from .scene import Scene, SceneNode
 from .surfaces import (
     BezierSurfacePatch, ParametricSurface, bezier_surface_patch,
@@ -28,7 +29,8 @@ from .surfaces import (
 )
 from .topology import (
     edge_loop, edge_ring, extrude_face, face_adjacency, merge_vertices,
-    remove_degenerate_faces, triangulate_mesh,
+    remove_degenerate_faces, topology_report, triangulate_mesh,
+    validate_topology,
 )
 from .transforms import (
     compose_transform, identity_matrix, rotation_matrix, scale_matrix,
@@ -39,7 +41,7 @@ from .uv import (
 )
 from .volume import VoxelVolume
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 __all__ = [
     "BezierCurve", "BezierSurfacePatch", "CatmullRomSpline", "ExportError",
@@ -52,11 +54,12 @@ __all__ = [
     "export_glb", "export_scene_glb", "extrude_face", "face_adjacency",
     "get_attribute", "identity_matrix", "inset_faces", "loft", "loop_cut",
     "mark_uv_seams", "merge_vertices", "move_vertices", "pack_uv_islands",
-    "planar_uv_map", "plane", "plane_surface", "remove_attribute",
-    "remove_degenerate_faces", "rotation_matrix", "scale_matrix",
-    "set_attribute", "set_corner_uvs", "set_vertex_positions",
+    "planar_uv_map", "plane", "plane_surface", "remesh_voxel",
+    "remove_attribute", "remove_degenerate_faces", "rotation_matrix",
+    "scale_matrix", "set_attribute", "set_corner_uvs", "set_vertex_positions",
     "set_vertex_uvs", "snap_vertices", "sphere_surface", "split_edges",
-    "subdivide_catmull_clark", "sweep", "to_mesh", "torus",
-    "transform_mesh", "translation_matrix", "triangulate_mesh", "unwrap_uv",
-    "uv_islands", "uv_sphere", "validate_glb",
+    "subdivide_catmull_clark", "sweep", "to_mesh", "topology_report",
+    "torus", "transform_mesh", "translation_matrix", "triangulate_mesh",
+    "unwrap_uv", "uv_islands", "uv_sphere", "validate_glb",
+    "validate_topology",
 ]
