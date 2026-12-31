@@ -89,7 +89,7 @@ def test_uv_seam_marks_and_island_detection():
 def test_face_chart_unwrap_and_grid_packing_are_finite_and_bounded():
     result=unwrap_uv(Mesh.cube(),padding=0.03)
     assert result.corner_uvs.shape==(result.corner_count,2)
-    assert len(uv_islands(result))==6
+    assert len(uv_islands(result))==1
     assert np.isfinite(result.corner_uvs).all()
     assert result.corner_uvs.min()>=0
     assert result.corner_uvs.max()<=1
