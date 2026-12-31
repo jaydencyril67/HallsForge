@@ -187,7 +187,7 @@ jobs:
           SIGNING_INFO="$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" 2>&1)"
           printf '%s\n' "$SIGNING_INFO"
           CERT_SHA256="$(printf '%s\n' "$SIGNING_INFO" \
-            | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print $2; exit}' \
+            | awk -F': ' '/certificate SHA-256 digest:/{print $2; exit}' \
             | tr -d ' :' | tr '[:upper:]' '[:lower:]')"
           if [[ -z "$CERT_SHA256" || "$CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]]; then
             echo "::error::The APK signature does not match the configured HallsForge release keystore."
