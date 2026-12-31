@@ -632,7 +632,7 @@ private fun ScriptScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("\${script.length} characters", color = Muted, fontSize = 10.sp)
+                Text("${script.length} characters", color = Muted, fontSize = 10.sp)
                 Text(
                     String.format(java.util.Locale.US, "%.1f KB", script.toByteArray(Charsets.UTF_8).size / 1024.0) + " / 48 KB",
                     color = Muted,
@@ -727,7 +727,7 @@ private fun GenerateScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Progress", color = Muted, fontSize = 11.sp)
                     Text(
-                        "\${progress.coerceIn(0, 100)}%",
+                        "${progress.coerceIn(0, 100)}%",
                         color = Bright,
                         fontSize = 38.sp,
                         lineHeight = 42.sp,
@@ -741,7 +741,7 @@ private fun GenerateScreen(
                     Text(if (busy) "Current task" else "Last task", color = Muted, fontSize = 10.sp)
                     Text(stage, color = Bright, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
                     Text(
-                        "Run \${jobId?.take(10)?.uppercase() ?: "Starting"}",
+                        "Run ${jobId?.take(10)?.uppercase() ?: "Starting"}",
                         color = Muted,
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
@@ -863,7 +863,7 @@ private fun PreviewScreen(
         ) {
             if (previewFile != null) {
                 ModelPreview(
-                    revision = "\$revision-\$retryKey",
+                    revision = "$revision-$retryKey",
                     previewFile = previewFile,
                     onPreviewError = { message ->
                         previewError = message.takeIf { it.isNotBlank() }
@@ -899,7 +899,7 @@ private fun PreviewScreen(
                     )
                 }
                 Text(
-                    "GLB · \$sizeLabel",
+                    "GLB · $sizeLabel",
                     modifier = Modifier.align(Alignment.BottomStart).padding(13.dp),
                     color = Bright.copy(alpha = 0.78f),
                     fontSize = 10.sp,
