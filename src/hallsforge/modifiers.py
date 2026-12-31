@@ -509,99 +509,193 @@ def _mean_attribute(values,indices):
     return np.mean(values[np.asarray(indices)],axis=0)
 
 
-def subdivide_catmull_clark(mesh: Mesh,iterations=1):
-    """Apply boundary-aware Catmull-Clark subdivision and interpolate mesh data."""
-    if int(iterations)!=iterations or iterations<1 or iterations>6:
-        raise GeometryError("Subdivision iterations must be an integer from 1 to 6.")
-    result=mesh
-    for _ in range(int(iterations)):
-        result=_catmull_clark_once(result)
+def _normalize_crease_edges(mesh: Mesh, crease_edges):
+    adjacency = face_adjacency(mesh)
+    if crease_edges is None:
+        return {}
+    items = crease_edges.items() if isinstance(crease_edges, dict) else (
+        (edge, 1.0) for edge in crease_edges
+    )
+    result = {}
+    for raw_edge, raw_weight in items:
+        if len(raw_edge) != 2:
+            raise GeometryError("Each crease edge must contain two vertex indices.")
+        edge = tuple(sorted(map(int, raw_edge)))
+        if edge not in adjacency:
+            raise GeometryError(f"Crease edge {edge} is not part of the mesh.")
+        weight = float(raw_weight)
+        if not np.isfinite(weight) or not 0.0 <= weight <= 1.0:
+            raise GeometryError("Crease weights must be finite values in [0, 1].")
+        if weight > 0.0:
+            result[edge] = weight
     return result
 
 
-def _catmull_clark_once(mesh):
-    adjacency=face_adjacency(mesh)
-    face_points=np.asarray([np.mean(mesh.vertices[np.asarray(face)],axis=0)
-                            for face in mesh.faces])
-    edge_points={}
-    vertex_edges=[[] for _ in range(mesh.vertex_count)]
-    vertex_faces=[[] for _ in range(mesh.vertex_count)]
-    for fi,face in enumerate(mesh.faces):
+def subdivide_catmull_clark(
+    mesh: Mesh,
+    iterations=1,
+    *,
+    crease_edges=None,
+    sharp_angle_degrees=None,
+    preserve_boundary=True,
+):
+    """Apply Catmull-Clark subdivision with explicit and angle-detected creases.
+
+    Crease weights blend smooth Catmull-Clark edge/vertex rules with sharp
+    midpoint/crease rules. Boundary edges are treated as fully sharp by default.
+    UVs and all vertex/face/corner attribute domains are interpolated.
+    """
+    if not isinstance(mesh, Mesh):
+        raise TypeError("subdivide_catmull_clark expects a HallsForge Mesh.")
+    if int(iterations) != iterations or iterations < 1 or iterations > 6:
+        raise GeometryError("Subdivision iterations must be an integer from 1 to 6.")
+    if not isinstance(preserve_boundary, bool):
+        raise GeometryError("preserve_boundary must be boolean.")
+    creases = _normalize_crease_edges(mesh, crease_edges)
+    if sharp_angle_degrees is not None:
+        if not np.isfinite(sharp_angle_degrees) or not 0.0 <= sharp_angle_degrees <= 180.0:
+            raise GeometryError("sharp_angle_degrees must be in [0, 180].")
+        adjacency = face_adjacency(mesh)
+        normals = [_face_normal(mesh.vertices[np.asarray(face)]) for face in mesh.faces]
+        threshold = float(np.cos(np.deg2rad(sharp_angle_degrees)))
+        for edge, incident in adjacency.items():
+            if len(incident) == 2:
+                cosine = float(np.clip(np.dot(normals[incident[0]], normals[incident[1]]), -1.0, 1.0))
+                if cosine < threshold - 1e-10:
+                    creases[edge] = max(creases.get(edge, 0.0), 1.0)
+    result = mesh
+    for _ in range(int(iterations)):
+        result, creases = _catmull_clark_once(result, creases, preserve_boundary)
+    return result
+
+
+def _catmull_clark_once(mesh, crease_edges=None, preserve_boundary=True):
+    adjacency = face_adjacency(mesh)
+    if any(len(incident) > 2 for incident in adjacency.values()):
+        raise GeometryError("Catmull-Clark subdivision requires manifold edges.")
+    face_points = np.asarray([
+        np.mean(mesh.vertices[np.asarray(face)], axis=0) for face in mesh.faces
+    ])
+    edge_points = {}
+    edge_weights = {}
+    vertex_edges = [[] for _ in range(mesh.vertex_count)]
+    vertex_faces = [[] for _ in range(mesh.vertex_count)]
+    for fi, face in enumerate(mesh.faces):
         for vertex in face:
             vertex_faces[vertex].append(fi)
-    for edge,incident_faces in adjacency.items():
-        a,b=edge
+    for edge, incident_faces in adjacency.items():
+        a, b = edge
         vertex_edges[a].append(edge)
         vertex_edges[b].append(edge)
-        midpoint=(mesh.vertices[a]+mesh.vertices[b])*0.5
-        edge_points[edge]=(midpoint if len(incident_faces)==1 else
-            (mesh.vertices[a]+mesh.vertices[b]+face_points[incident_faces[0]]+
-             face_points[incident_faces[1]])*0.25)
-    new_vertices=[]
-    for vi,point in enumerate(mesh.vertices):
-        boundary_neighbors=[]
-        for edge in vertex_edges[vi]:
-            if len(adjacency[edge])==1:
-                boundary_neighbors.append(edge[0] if edge[1]==vi else edge[1])
-        if len(boundary_neighbors) not in (0,2):
-            raise GeometryError("Catmull-Clark requires manifold boundary vertices with exactly two boundary edges.")
-        if len(boundary_neighbors)==2:
-            n1,n2=mesh.vertices[boundary_neighbors]
-            new_vertices.append((6*point+n1+n2)/8)
-        elif not vertex_faces[vi]:
-            new_vertices.append(point.copy())
+        midpoint = (mesh.vertices[a] + mesh.vertices[b]) * 0.5
+        boundary_weight = 1.0 if preserve_boundary and len(incident_faces) == 1 else 0.0
+        weight = max(boundary_weight, float((crease_edges or {}).get(edge, 0.0)))
+        edge_weights[edge] = weight
+        if len(incident_faces) == 1:
+            smooth_point = midpoint
         else:
-            adjacent_faces=vertex_faces[vi]
-            f=np.mean(face_points[adjacent_faces],axis=0)
-            r=np.mean([edge_points[edge] for edge in vertex_edges[vi]],axis=0)
-            valence=len(adjacent_faces)
-            new_vertices.append((f+2*r+(valence-3)*point)/valence)
-    vertex_ids=list(range(mesh.vertex_count))
-    edge_ids={}
-    ordered_edges=list(adjacency)
+            smooth_point = (
+                mesh.vertices[a] + mesh.vertices[b] +
+                face_points[incident_faces[0]] + face_points[incident_faces[1]]
+            ) * 0.25
+        edge_points[edge] = smooth_point * (1.0 - weight) + midpoint * weight
+
+    new_vertices = []
+    for vi, point in enumerate(mesh.vertices):
+        if not vertex_faces[vi]:
+            new_vertices.append(point.copy())
+            continue
+        smooth_point = point.copy()
+        adjacent_edges = vertex_edges[vi]
+        if adjacent_edges:
+            f = np.mean(face_points[np.asarray(vertex_faces[vi], dtype=int)], axis=0)
+            r = np.mean([edge_points[edge] for edge in adjacent_edges], axis=0)
+            valence = len(adjacent_edges)
+            smooth_point = (f + 2.0 * r + (valence - 3.0) * point) / valence
+
+        creased = []
+        for edge in adjacent_edges:
+            weight = edge_weights[edge]
+            if weight > 0.0:
+                neighbor = edge[1] if edge[0] == vi else edge[0]
+                creased.append((weight, neighbor))
+        creased.sort(key=lambda item: (-item[0], item[1]))
+        crease_point = smooth_point
+        crease_weight = 0.0
+        if len(creased) >= 3:
+            crease_point = point
+            crease_weight = creased[2][0]
+        elif len(creased) >= 2:
+            n1 = mesh.vertices[creased[0][1]]
+            n2 = mesh.vertices[creased[1][1]]
+            crease_point = (6.0 * point + n1 + n2) / 8.0
+            crease_weight = creased[1][0]
+        new_vertices.append(
+            smooth_point * (1.0 - crease_weight) + crease_point * crease_weight
+        )
+
+    ordered_edges = sorted(adjacency)
+    edge_ids = {}
     for edge in ordered_edges:
-        edge_ids[edge]=len(new_vertices)
+        edge_ids[edge] = len(new_vertices)
         new_vertices.append(edge_points[edge])
-    face_ids=[]
+    face_ids = []
     for point in face_points:
         face_ids.append(len(new_vertices))
         new_vertices.append(point)
-    new_faces=[]
-    parent_faces=[]
-    new_corner_sources=[]
-    offsets=np.cumsum([0]+[len(face) for face in mesh.faces[:-1]]).tolist()
-    for fi,face in enumerate(mesh.faces):
-        for i,vertex in enumerate(face):
-            nxt=face[(i+1)%len(face)]
-            prev=face[i-1]
-            edge_next=edge_ids[(min(vertex,nxt),max(vertex,nxt))]
-            edge_prev=edge_ids[(min(prev,vertex),max(prev,vertex))]
-            new_faces.append((vertex_ids[vertex],edge_next,face_ids[fi],edge_prev))
+
+    new_faces = []
+    parent_faces = []
+    new_corner_sources = []
+    offsets = np.cumsum([0] + [len(face) for face in mesh.faces[:-1]]).tolist()
+    for fi, face in enumerate(mesh.faces):
+        for i, vertex in enumerate(face):
+            nxt = face[(i + 1) % len(face)]
+            prev = face[i - 1]
+            edge_next = edge_ids[(min(vertex, nxt), max(vertex, nxt))]
+            edge_prev = edge_ids[(min(prev, vertex), max(prev, vertex))]
+            new_faces.append((vertex, edge_next, face_ids[fi], edge_prev))
             parent_faces.append(fi)
-            current=offsets[fi]+i
-            next_corner=offsets[fi]+(i+1)%len(face)
-            prev_corner=offsets[fi]+(i-1)%len(face)
-            face_corner_ids=list(range(offsets[fi],offsets[fi]+len(face)))
-            new_corner_sources.append((current,(current,next_corner,0.5),
-                                       tuple(face_corner_ids),(prev_corner,current,0.5)))
+            current = offsets[fi] + i
+            next_corner = offsets[fi] + (i + 1) % len(face)
+            prev_corner = offsets[fi] + (i - 1) % len(face)
+            face_corner_ids = tuple(range(offsets[fi], offsets[fi] + len(face)))
+            new_corner_sources.append((
+                current, (current, next_corner, 0.5),
+                face_corner_ids, (prev_corner, current, 0.5),
+            ))
+
     def make_vertex_data(values):
-        rows=[values[i] for i in range(mesh.vertex_count)]
-        rows.extend(_blend_attribute(values,a,b) for a,b in ordered_edges)
-        rows.extend(_mean_attribute(values,list(face)) for face in mesh.faces)
+        rows = [values[i] for i in range(mesh.vertex_count)]
+        rows.extend(_blend_attribute(values, a, b) for a, b in ordered_edges)
+        rows.extend(_mean_attribute(values, list(face)) for face in mesh.faces)
         return np.asarray(rows)
-    vertex_uvs=None if mesh.uvs is None else make_vertex_data(mesh.uvs)
-    vertex_attrs={k:make_vertex_data(v) for k,v in mesh.vertex_attributes.items()}
-    face_attrs={k:np.asarray(v)[np.asarray(parent_faces)]
-                for k,v in mesh.face_attributes.items()}
+
+    vertex_uvs = None if mesh.uvs is None else make_vertex_data(mesh.uvs)
+    vertex_attrs = {k: make_vertex_data(v) for k, v in mesh.vertex_attributes.items()}
+    face_attrs = {
+        k: np.asarray(v)[np.asarray(parent_faces, dtype=int)]
+        for k, v in mesh.face_attributes.items()
+    }
+
     def make_corner_data(values):
-        output=[]
-        for v,edge_next,face_ids_local,edge_prev in new_corner_sources:
-            output.append(values[v])
-            output.append(_blend_attribute(values,*edge_next))
-            output.append(_mean_attribute(values,list(face_ids_local)))
-            output.append(_blend_attribute(values,*edge_prev))
+        output = []
+        for vertex, edge_next, face_local, edge_prev in new_corner_sources:
+            output.append(values[vertex])
+            output.append(_blend_attribute(values, *edge_next))
+            output.append(_mean_attribute(values, list(face_local)))
+            output.append(_blend_attribute(values, *edge_prev))
         return np.asarray(output)
-    corner_uvs=None if mesh.corner_uvs is None else make_corner_data(mesh.corner_uvs)
-    corner_attrs={k:make_corner_data(v) for k,v in mesh.corner_attributes.items()}
-    return Mesh(np.asarray(new_vertices),new_faces,vertex_uvs,corner_uvs,
-                vertex_attrs,face_attrs,corner_attrs)
+
+    corner_uvs = None if mesh.corner_uvs is None else make_corner_data(mesh.corner_uvs)
+    corner_attrs = {k: make_corner_data(v) for k, v in mesh.corner_attributes.items()}
+
+    child_creases = {}
+    for (a, b), weight in (crease_edges or {}).items():
+        middle = edge_ids[(a, b)]
+        child_creases[(min(a, middle), max(a, middle))] = weight
+        child_creases[(min(middle, b), max(middle, b))] = weight
+
+    result = Mesh(np.asarray(new_vertices), new_faces, vertex_uvs, corner_uvs,
+                  vertex_attrs, face_attrs, corner_attrs)
+    return result, child_creases

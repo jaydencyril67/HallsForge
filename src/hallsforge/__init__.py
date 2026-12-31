@@ -50,8 +50,10 @@ from .graph import (
 from .modifier_stack import Modifier, ModifierStack
 from .project import GeometryProject, load_project, save_project
 from .quality import collapse_edge, mesh_quality_report, simplify_mesh, smooth_mesh
+from .retopology import project_to_surface, retopo_relax
+from .sculpt import sculpt_brush
 
-__version__ = "0.8.0"
+__version__ = "0.9.0"
 
 __all__ = [
     "EvaluationCache", "GeometryNode", "GeometryProject", "Modifier",
@@ -77,5 +79,6 @@ __all__ = [
     "transform_mesh", "translation_matrix", "triangulate_mesh", "unwrap_uv",
     "uv_islands", "uv_sphere", "validate_glb", "validate_topology",
     "load_project", "register_operation", "save_project", "collapse_edge",
-    "mesh_quality_report", "simplify_mesh", "smooth_mesh",
+    "mesh_quality_report", "simplify_mesh", "smooth_mesh", "project_to_surface",
+    "retopo_relax", "sculpt_brush",
 ]

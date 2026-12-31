@@ -2,7 +2,51 @@
 
 **A Blender-independent procedural 3D geometry and modelling engine.** HallsForge is a modular Python system for constructing, editing, refining, repairing, evaluating, saving, and exporting geometry for real-time applications such as Godot.
 
-> **Current milestone: Core 0.8.0 — Advanced Geometry.** The procedural authoring system now includes conservative edge-collapse simplification, feature-aware Laplacian/Taubin smoothing, and measurable mesh-quality diagnostics.
+> **Current milestone: Core 0.9.0 — Professional Modelling.** HallsForge now adds weighted feature creases for Catmull-Clark, localized mask-aware sculpt brushes, and surface-projected retopology relaxation.
+
+## 0.9.0 — Professional modelling
+
+| System | New capabilities |
+| --- | --- |
+| Feature-aware subdivision | Explicit weighted edge creases, automatic crease detection by dihedral angle, boundary preservation and multi-level crease propagation |
+| Sculpting | Local draw, inflate, grab, smooth, flatten and pinch brushes with radial falloff, vertex masks and optional boundary protection |
+| Retopology projection | Project a hand-authored target mesh onto a reference surface using closest-triangle projection and a maximum-distance guard |
+| Retopology relaxation | Tangential vertex-spacing relaxation with reprojection, boundary locking and face-flip rejection |
+| Procedural integration | modifier.sculpt, geometry.retopo_project and geometry.retopo_relax are available in node graphs |
+
+Feature-aware subdivision example:
+
+    from hallsforge import Mesh, subdivide_catmull_clark
+
+    finished = subdivide_catmull_clark(
+        Mesh.cube(),
+        iterations=2,
+        crease_edges={(0, 1): 1.0},
+        sharp_angle_degrees=35.0,
+    )
+
+Sculpting example:
+
+    from hallsforge import sculpt_brush, uv_sphere
+
+    sculpted = sculpt_brush(
+        uv_sphere(),
+        center=(0.0, 0.0, 0.5),
+        radius=0.75,
+        brush="inflate",
+        strength=0.04,
+    )
+
+Retopology example:
+
+    from hallsforge import Mesh, project_to_surface, retopo_relax
+
+    target = Mesh.cube()
+    reference = Mesh.cube(size=1.1)
+    fitted = project_to_surface(target, reference, max_distance=1.0)
+    relaxed = retopo_relax(fitted, reference, iterations=3)
+
+Retopology projection and relaxation preserve the target mesh's connectivity. They support manual retopology workflows; they are not an automatic quad-remesher. Sculpt brushes deform existing vertices and do not add detail geometry by themselves.
 
 ## 0.8.0 — Advanced geometry
 
@@ -122,7 +166,7 @@ repair_mesh combines conservative duplicate/degenerate cleanup, orientation repa
 
 ## Current scope and limitations
 
-HallsForge is a growing geometry engine, not a claim of complete Blender parity. Version 0.8.0 adds conservative topology-checked edge collapse, feature-aware smoothing and mesh-quality diagnostics. It does not yet include a desktop modelling UI, full Blender Geometry Nodes parity, a production sculpting system, a general-purpose arbitrary-junction bevel solver, full quadric-error simplification, or a complete material/shader editor. The live-work asset is geometry-only; material authoring and texture workflows are later milestones.
+HallsForge is a growing geometry engine, not a claim of complete Blender parity. Version 0.9.0 adds weighted feature-aware subdivision, localized sculpt deformation and surface-projected retopology tools. It does not yet include a desktop modelling UI, full Blender Geometry Nodes parity, a dynamic-topology sculpting suite, automatic quad remeshing, a general-purpose arbitrary-junction bevel solver, full quadric-error simplification, or a complete material/shader editor. The live-work asset is geometry-only; material authoring and texture workflows are later milestones.
 
 GLB is the exchange target for Godot. The editable .hfp project preserves the procedural graph and its parameters so the modelling work can be reopened and evaluated again.
 
@@ -137,9 +181,9 @@ SciPy is used by the LSCM UV solver. Manifold3D is optional and provides Boolean
 ## Run tests and build the live-work asset
 
     python -m pytest -q
-    python examples/live_work.py --output artifacts/hallsforge-08-live-work.glb
+    python examples/live_work.py --output artifacts/hallsforge-09-live-work.glb
 
-The CI workflow runs the test suite, builds the geometry-only live-work GLB and editable .hfp project, and uploads them as the hallsforge-0.8.0-live-work Actions artifact.
+The CI workflow runs the test suite, builds the geometry-only live-work GLB and editable .hfp project, and uploads them as the hallsforge-0.9.0-live-work Actions artifact.
 
 ## License
 

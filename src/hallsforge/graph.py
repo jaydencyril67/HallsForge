@@ -418,6 +418,8 @@ def _register_builtins():
     from .paths import loft
     from .primitives import cone, cylinder, plane, torus, uv_sphere
     from .quality import simplify_mesh, smooth_mesh
+    from .retopology import project_to_surface, retopo_relax
+    from .sculpt import sculpt_brush
     from .remesh import remesh_adaptive, remesh_voxel
     from .transforms import transform_mesh
 
@@ -478,10 +480,28 @@ def _register_builtins():
         output_type="mesh",
     )
     OPERATIONS.register(
+        "modifier.sculpt",
+        with_geometry(sculpt_brush),
+        required_inputs=("geometry",), input_types={"geometry": "mesh"},
+        output_type="mesh",
+    )
+    OPERATIONS.register(
         "modifier.simplify",
         with_geometry(simplify_mesh),
         required_inputs=("geometry",), input_types={"geometry": "mesh"},
         output_type="mesh",
+    )
+    OPERATIONS.register(
+        "geometry.retopo_project",
+        lambda params, inputs: project_to_surface(inputs["geometry"], inputs["reference"], **params),
+        required_inputs=("geometry", "reference"),
+        input_types={"geometry": "mesh", "reference": "mesh"}, output_type="mesh",
+    )
+    OPERATIONS.register(
+        "geometry.retopo_relax",
+        lambda params, inputs: retopo_relax(inputs["geometry"], inputs["reference"], **params),
+        required_inputs=("geometry", "reference"),
+        input_types={"geometry": "mesh", "reference": "mesh"}, output_type="mesh",
     )
     OPERATIONS.register(
         "modifier.remesh_adaptive",
