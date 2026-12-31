@@ -25,10 +25,26 @@
       console.error("HALLSFORGE_PREVIEW_ERROR:" + (message || "The 3D engine could not start."));
     };
   </script>
-  <script
-    type="module"
-    src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.4.0/model-viewer.min.js"
-    onerror="window.hallsForgePreviewFailure('Could not load the 3D viewer library. Check your internet connection and retry.');">
+  <script>
+    (function loadViewerLibrary() {
+      const sources = [
+        "https://ajax.googleapis.com/ajax/libs/model-viewer/4.4.0/model-viewer.min.js",
+        "https://cdn.jsdelivr.net/npm/@google/model-viewer@4.4.0/dist/model-viewer.min.js"
+      ];
+      let sourceIndex = 0;
+      function loadNext() {
+        if (sourceIndex >= sources.length) {
+          window.hallsForgePreviewFailure("Could not load the 3D viewer library. Check your connection and retry.");
+          return;
+        }
+        const script = document.createElement("script");
+        script.type = "module";
+        script.src = sources[sourceIndex++];
+        script.onerror = loadNext;
+        document.head.appendChild(script);
+      }
+      loadNext();
+    })();
   </script>
 </head>
 <body>
@@ -40,7 +56,7 @@
   <script>
     const hint = document.getElementById("hint");
     const model = document.getElementById("model");
-    const modelUrl = new URL("/models/preview.glb", window.location.origin).href;
+    const modelUrl = "https://appassets.androidplatform.net/models/preview.glb";
     let ready = false;
 
     window.addEventListener("error", (event) => {
@@ -62,6 +78,7 @@
       ready = true;
       hint.textContent = "MODEL READY  ·  DRAG TO ORBIT  ·  PINCH TO ZOOM";
       hint.classList.add("ready");
+      console.info("HALLSFORGE_PREVIEW_READY");
     });
 
     model.addEventListener("error", (event) => {
@@ -79,7 +96,7 @@
       if (!customElements.get("model-viewer")) {
         window.hallsForgePreviewFailure("The 3D viewer library did not initialize. Check your connection and retry.");
       }
-    }, 12000);
+    }, 25000);
   </script>
 </body>
 </html>
