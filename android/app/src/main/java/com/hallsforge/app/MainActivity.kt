@@ -572,6 +572,8 @@ private fun StepRail(
                 }
             }
         }
+        Spacer(Modifier.height(5.dp))
+        Text("SWIPE HERE TO MOVE  ·  TAP UNLOCKED STEPS", color = Muted.copy(alpha = 0.65f), fontSize = 7.sp, letterSpacing = 0.75.sp)
     }
 }
 
@@ -831,48 +833,34 @@ private fun ExportScreen(
         Text("Take your asset with you.", color = Bright, fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
         Text("One GLB file. Ready for Godot, Blender or another 3D workflow.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
-        Spacer(Modifier.height(33.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(Brush.linearGradient(listOf(Color(0xA91A2A34), Color(0x6B0D151D))))
-                .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(20.dp))
-                .padding(19.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(
-                        Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
-                            .background(Brush.linearGradient(listOf(AccentSoft, Accent, Color(0xFF197C78)))),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("3D", color = Ink, fontWeight = FontWeight.Black, fontSize = 14.sp)
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("HALLSFORGE ASSET", color = Bright, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
-                        Text("output.glb", color = Muted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
-                    }
-                }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("FORMAT", color = Muted, fontSize = 8.sp, letterSpacing = 1.sp)
-                        Text("GLB / glTF 2.0", color = Bright, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = Alignment.End) {
-                        Text("FILE SIZE", color = Muted, fontSize = 8.sp, letterSpacing = 1.sp)
-                        Text(sizeLabel, color = Bright, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("DESTINATION", color = Muted, fontSize = 8.sp, letterSpacing = 1.sp)
-                    Text("Downloads / HallsForge", color = Bright, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                }
+        Spacer(Modifier.height(34.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+            Box(
+                Modifier.size(44.dp).clip(RoundedCornerShape(13.dp))
+                    .background(Brush.linearGradient(listOf(AccentSoft, Accent, Color(0xFF197C78))))
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(13.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("3D", color = Ink, fontWeight = FontWeight.Black, fontSize = 14.sp)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("HALLSFORGE ASSET", color = Bright, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
+                Text("output.glb", color = Muted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
             }
         }
+        Spacer(Modifier.height(21.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
+        Spacer(Modifier.height(17.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            ExportDetail("FORMAT", "GLB / glTF 2.0")
+            ExportDetail("FILE SIZE", sizeLabel, alignEnd = true)
+        }
+        Spacer(Modifier.height(17.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
+        Spacer(Modifier.height(17.dp))
+        ExportDetail("DESTINATION", "Downloads / HallsForge")
         if (exportMessage != null) {
-            Spacer(Modifier.height(17.dp))
+            Spacer(Modifier.height(18.dp))
             Text(
                 exportMessage,
                 color = if (exported) Accent else Color(0xFFFF9292),
@@ -881,9 +869,20 @@ private fun ExportScreen(
             )
         }
         if (exported) {
-            Spacer(Modifier.height(17.dp))
+            Spacer(Modifier.height(9.dp))
             Text("Your model has been saved on this device.", color = AccentSoft, fontSize = 11.sp)
         }
+    }
+}
+
+@Composable
+private fun ExportDetail(label: String, value: String, alignEnd: Boolean = false) {
+    Column(
+        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(label, color = Muted, fontSize = 8.sp, letterSpacing = 1.sp)
+        Text(value, color = Bright, fontSize = 11.sp, fontWeight = FontWeight.Medium)
     }
 }
 
