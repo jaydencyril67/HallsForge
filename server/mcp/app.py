@@ -414,7 +414,7 @@ async def health(_request: Request) -> Response:
 
 
 async def oauth_resource_metadata(_request: Request) -> Response:
-    base = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")
+    base = _public_base_url()
     issuer = os.getenv("AUTH0_ISSUER", "").strip()
     if not issuer:
         domain = os.getenv("AUTH0_DOMAIN", "").strip().removeprefix("https://").rstrip("/")
