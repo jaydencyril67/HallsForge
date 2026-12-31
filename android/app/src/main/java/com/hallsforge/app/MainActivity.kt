@@ -939,6 +939,7 @@ private fun PreviewScreen(
     revision: String,
     onContinue: () -> Unit,
 ) {
+    val context = LocalContext.current
     val sizeLabel = previewFile?.let {
         String.format(java.util.Locale.US, "%.1f KB", it.length() / 1024.0)
     } ?: "—"
