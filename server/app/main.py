@@ -45,7 +45,6 @@ def create_app(
     host_root = Path(
         host_data_dir or os.getenv("HALLSFORGE_DATA_HOST_PATH", str(root))
     )
-    root.mkdir(parents=True, exist_ok=True)
     app.state.api_token = api_token if api_token is not None else os.getenv("HALLSFORGE_API_TOKEN", "")
     app.state.data_dir = root
     app.state.host_data_dir = host_root
@@ -65,8 +64,8 @@ def create_app(
         job = app.state.jobs[job_id]
         job_dir = app.state.data_dir / "jobs" / job_id
         host_job_dir = app.state.host_data_dir / "jobs" / job_id
-        job_dir.mkdir(parents=True, exist_ok=True)
         try:
+            job_dir.mkdir(parents=True, exist_ok=True)
             async with app.state.semaphore:
                 job.update(status="running", stage="Starting isolated worker", progress=12, updated_at=utc_now())
 
