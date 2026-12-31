@@ -305,10 +305,16 @@ def _boundary_loop(mesh,faces,corner_to_index,offsets):
         if len(incident)>2:
             raise GeometryError(f"UV chart contains non-manifold edge {edge}.")
         seam=any(flags[r[5]] for r in records[edge] if r[0] in selected)
-        if len(inside)==1 or seam:
+        if len(inside)==1:
             record=next(r for r in records[edge] if r[0]==inside[0])
             boundary_edges.append((corner_to_index[record[5]],
                                    corner_to_index[record[6]]))
+        elif seam:
+            # A cut edge has two boundary copies: one for each incident face side.
+            for record in records[edge]:
+                if record[0] in selected:
+                    boundary_edges.append((corner_to_index[record[5]],
+                                           corner_to_index[record[6]]))
     graph={}
     for a,b in boundary_edges:
         if a==b:
