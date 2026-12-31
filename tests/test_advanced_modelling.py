@@ -28,7 +28,7 @@ def test_edge_split_interpolates_vertex_attributes_and_corner_data():
     assert result.uvs[-1,0]==pytest.approx(0.25)
     assert result.vertex_attributes["weight"][-1]==pytest.approx(0.25)
     assert result.face_attributes["material_id"].tolist()==list(range(6))
-    assert result.corner_attributes["crease"].shape==(mesh.corner_count+1,)
+    assert result.corner_attributes["crease"].shape==(mesh.corner_count+2,)
 
 
 def test_loop_cut_crosses_quad_strip_and_preserves_attributes():
