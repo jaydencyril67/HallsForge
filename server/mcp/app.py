@@ -42,6 +42,19 @@ USER_ID: contextvars.ContextVar[str | None] = contextvars.ContextVar("hallsforge
 PERMISSIONS: contextvars.ContextVar[set[str] | None] = contextvars.ContextVar("hallsforge_permissions", default=None)
 
 
+def _public_base_url() -> str:
+    configured = os.getenv("PUBLIC_BASE_URL", "").strip()
+    if configured:
+        return configured.rstrip("/")
+    render_url = os.getenv("RENDER_EXTERNAL_URL", "").strip()
+    if render_url:
+        return render_url.rstrip("/")
+    render_host = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
+    if render_host:
+        return f"https://{render_host}"
+    return "http://localhost:10000"
+
+
 def _required_env(name: str) -> str:
     value = os.getenv(name, "").strip()
     if not value:
@@ -167,7 +180,7 @@ class OAuthGuard:
             PERMISSIONS.reset(permissions_context)
 
     async def _unauthorized(self, send):
-        base = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")
+        base = _public_base_url()
         metadata = f"{base}/.well-known/oauth-protected-resource" if base else ""
         challenge = f'Bearer resource_metadata="{metadata}"' if metadata else "Bearer"
         body = json.dumps({
@@ -279,7 +292,7 @@ async def _load_glb(job_id: str) -> bytes:
 
 
 def _download_url(job_id: str) -> str:
-    base = _required_env("PUBLIC_BASE_URL").rstrip("/")
+    base = _public_base_url()
     expires = int(time.time()) + 900
     message = f"{job_id}:{expires}".encode()
     signature = hmac.new(_signing_secret(), message, hashlib.sha256).hexdigest()
@@ -445,7 +458,7 @@ async def download_asset(request: Request) -> Response:
 
 
 def _transport_security() -> TransportSecuritySettings:
-    base = _required_env("PUBLIC_BASE_URL")
+    base = _public_base_url()
     parsed = urlsplit(base)
     if not parsed.scheme or not parsed.hostname:
         raise RuntimeError("PUBLIC_BASE_URL must be an absolute HTTPS URL.")
