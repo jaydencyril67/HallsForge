@@ -5,6 +5,7 @@ import resource
 import runpy
 import signal
 import sys
+import traceback
 from pathlib import Path
 
 from hallsforge import validate_glb
@@ -45,6 +46,7 @@ def main() -> int:
         return 0
     except Exception as exc:
         print(f"GENERATION_ERROR: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+        traceback.print_exc(file=sys.stderr)
         return 1
 
 
