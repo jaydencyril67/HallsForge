@@ -76,8 +76,7 @@ Create blended metaballs:
 - conversion.py — geometry conversion adapters
 - export.py — GLB export and validation
 
-The GitHub Actions workflow tests Python 3.11 and 3.12 for every push and
-pull request.
+GitHub Actions runs the tests on Python 3.12 for every push and pull request.
 
 ## Roadmap
 
