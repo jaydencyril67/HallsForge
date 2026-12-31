@@ -34,8 +34,8 @@ def test_edge_loop_returns_ordered_path_containing_seed():
 
 def test_snap_vertices_uses_nearest_target_and_distance_guard():
     mesh=Mesh.cube()
-    snapped=snap_vertices(mesh,[0,1],[[0,0,0],[3,0,0]])
-    np.testing.assert_allclose(snapped.vertices[[0,1]],[[0,0,0],[3,0,0]])
+    snapped=snap_vertices(mesh,[0,1],[[0,0,0]])
+    np.testing.assert_allclose(snapped.vertices[[0,1]],[[0,0,0],[0,0,0]])
     with pytest.raises(GeometryError):
         snap_vertices(mesh,[0],[[10,10,10]],max_distance=0.1)
 

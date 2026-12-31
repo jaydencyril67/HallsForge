@@ -262,6 +262,14 @@ def _inside_polygon(point,polygon):
                 inside=not inside
     return inside
 
+def _point_segment_distance(point,a,b):
+    direction=b-a
+    denominator=float(np.dot(direction,direction))
+    if denominator<1e-20:
+        return float(np.linalg.norm(point-a))
+    t=float(np.clip(np.dot(point-a,direction)/denominator,0.0,1.0))
+    return float(np.linalg.norm(point-(a+t*direction)))
+
 
 def inset_faces(mesh: Mesh,face_indices,thickness: float,depth: float=0.0):
     """Inset selected planar simple polygons, including concave n-gons."""
@@ -337,6 +345,11 @@ def inset_faces(mesh: Mesh,face_indices,thickness: float,depth: float=0.0):
         inset_area=sum(_cross2(inset_2d[i],inset_2d[(i+1)%len(face)]) for i in range(len(face)))
         if inset_area*area<=0 or abs(inset_area)<1e-12 or any(not _inside_polygon(p,projected) for p in inset_2d):
             raise GeometryError(f"Inset thickness is too large for face {fi}.")
+        for point in inset_2d:
+            nearest=min(_point_segment_distance(point,projected[i],projected[(i+1)%len(face)])
+                        for i in range(len(face)))
+            if nearest < thickness-1e-7*scale:
+                raise GeometryError(f"Inset thickness collapses face {fi} against an opposite boundary.")
         inner_points=points[0]+inset_2d[:,0,None]*u+inset_2d[:,1,None]*v-depth*normal
         first=len(vertices)
         vertices.extend(inner_points)
