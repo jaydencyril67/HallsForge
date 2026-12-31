@@ -1,6 +1,8 @@
-# HallsForge Remote Generation Server
+# Legacy HallsForge FastAPI Generation Service
 
-This service accepts HallsForge Python scripts from the Android app, executes each script in a disposable restricted Docker worker, validates its GLB output, and makes the result available for download.
+This optional API implementation is retained for compatibility and development experiments. **The current Android APK does not connect to this service.** The APK dispatches GitHub Actions jobs and downloads their GLB artifacts directly, so this service does not need to be deployed to use HallsForge on Android.
+
+The API can still accept HallsForge Python scripts, execute them in a disposable restricted Docker worker, validate the GLB output, and make the result available for download.
 
 ## Script contract
 
