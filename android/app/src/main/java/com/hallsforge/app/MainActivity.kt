@@ -1,5 +1,7 @@
 package com.hallsforge.app
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
@@ -117,7 +119,8 @@ private enum class ForgeScreen(val label: String, val eyebrow: String, val title
     SCRIPT("CREATE", "01 / CREATE", "Create something precise.", "Paste your HallsForge Python script and send it to the geometry engine."),
     GENERATING("GENERATE", "02 / GENERATE", "Geometry is in motion.", "Your script is running in an isolated HallsForge worker."),
     PREVIEW("PREVIEW", "03 / INSPECT", "Your model is ready.", "Inspect the generated geometry before exporting it."),
-    EXPORT("EXPORT", "04 / DELIVER", "Take your asset with you.", "Your GLB is ready to save on this device.")
+    EXPORT("EXPORT", "04 / DELIVER", "Take your asset with you.", "Your GLB is ready to save on this device."),
+    FAILURE("ERROR", "GENERATION ERROR", "Your script needs a fix.", "The HallsForge engine returned an error while running your script.")
 }
 
 class MainActivity : ComponentActivity() {
@@ -147,6 +150,7 @@ private fun HallsForgeApp() {
     var stage by remember { mutableStateOf("Ready for a script") }
     var progress by remember { mutableStateOf(0) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var scriptError by remember { mutableStateOf<String?>(null) }
     var jobId by remember { mutableStateOf<String?>(null) }
     var previewFile by remember { mutableStateOf<File?>(null) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
@@ -172,6 +176,7 @@ private fun HallsForgeApp() {
             progress = 2
             stage = "Connecting to GitHub Actions"
             errorMessage = null
+            scriptError = null
             exportMessage = null
             exported = false
             previewFile = null
@@ -198,23 +203,37 @@ private fun HallsForgeApp() {
 
                         if (update.status == "completed") {
                             if (update.conclusion != "success") {
-                                throw IllegalStateException(
-                                    "GitHub Actions finished with " + update.conclusion +
-                                        ". Open the run: https://github.com/jaydencyril67/HallsForge/actions/runs/" + runId
-                                )
+                                val detectedError = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        GitHubActionsClient.getScriptError(token, runId)
+                                    }.getOrNull()
+                                }
+                                if (detectedError != null) {
+                                    scriptError = detectedError
+                                    errorMessage = null
+                                    stage = "Script error"
+                                    screen = ForgeScreen.FAILURE
+                                    finished = true
+                                } else {
+                                    throw IllegalStateException(
+                                        "Generation failed outside script execution. " +
+                                            "Open the run: https://github.com/jaydencyril67/HallsForge/actions/runs/" + runId
+                                    )
+                                }
+                            } else {
+                                stage = "Downloading generated GLB"
+                                progress = 97
+                                val file = File(context.cacheDir, "preview.glb")
+                                withContext(Dispatchers.IO) {
+                                    GitHubActionsClient.downloadGeneratedAsset(token, runId, id, file)
+                                }
+                                previewFile = file
+                                progress = 100
+                                stage = "Generation complete"
+                                highestScreen = ForgeScreen.PREVIEW.ordinal
+                                screen = ForgeScreen.PREVIEW
+                                finished = true
                             }
-                            stage = "Downloading generated GLB"
-                            progress = 97
-                            val file = File(context.cacheDir, "preview.glb")
-                            withContext(Dispatchers.IO) {
-                                GitHubActionsClient.downloadGeneratedAsset(token, runId, id, file)
-                            }
-                            previewFile = file
-                            progress = 100
-                            stage = "Generation complete"
-                            highestScreen = ForgeScreen.PREVIEW.ordinal
-                            screen = ForgeScreen.PREVIEW
-                            finished = true
                         }
                         attempts++
                     }
@@ -254,7 +273,7 @@ private fun HallsForgeApp() {
     }
 
     fun navigateTo(index: Int) {
-        if (busy || index !in ForgeScreen.entries.indices || index > highestScreen) return
+        if (busy || index !in 0..ForgeScreen.EXPORT.ordinal || index > highestScreen) return
         screen = ForgeScreen.entries[index]
     }
 
@@ -283,13 +302,15 @@ private fun HallsForgeApp() {
                         onSettings = { showSettings = true },
                     )
                     Spacer(Modifier.height(17.dp))
-                    StepRail(
-                        active = screen,
-                        unlockedThrough = highestScreen,
-                        busy = busy,
-                        onSelect = ::navigateTo,
-                    )
-                    Spacer(Modifier.height(17.dp))
+                    if (screen != ForgeScreen.FAILURE) {
+                        StepRail(
+                            active = screen,
+                            unlockedThrough = highestScreen,
+                            busy = busy,
+                            onSelect = ::navigateTo,
+                        )
+                        Spacer(Modifier.height(17.dp))
+                    }
 
                     AnimatedContent(
                         targetState = screen,
@@ -323,6 +344,15 @@ private fun HallsForgeApp() {
                                 onEditScript = { screen = ForgeScreen.SCRIPT; errorMessage = null },
                                 onRetry = startGeneration,
                             )
+                            ForgeScreen.FAILURE -> ScriptFailureScreen(
+                                error = scriptError ?: "The generation worker reported an unknown script error.",
+                                onEditScript = {
+                                    scriptError = null
+                                    errorMessage = null
+                                    screen = ForgeScreen.SCRIPT
+                                },
+                                onRetry = startGeneration,
+                            )
                             ForgeScreen.PREVIEW -> PreviewScreen(
                                 previewFile = previewFile,
                                 revision = jobId ?: "preview",
@@ -343,6 +373,7 @@ private fun HallsForgeApp() {
                                     progress = 0
                                     stage = "Ready for a script"
                                     errorMessage = null
+                                    scriptError = null
                                     jobId = null
                                     previewFile = null
                                     exportMessage = null
@@ -827,6 +858,73 @@ private fun GenerateScreen(
                 GhostActionButton("Edit script", Modifier.weight(1f), onEditScript)
                 GlassActionButton("Try again", modifier = Modifier.weight(1.25f), onClick = onRetry)
             }
+        }
+    }
+}
+
+
+@Composable
+private fun ScriptFailureScreen(
+    error: String,
+    onEditScript: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val context = LocalContext.current
+    var copied by remember(error) { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Eyebrow("Generation error")
+            Text(
+                "Your script couldn't build this model.",
+                color = Bright,
+                fontSize = 25.sp,
+                lineHeight = 31.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                "The engine returned this exact error. Fix the script and run it again.",
+                color = Muted,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(15.dp))
+                .background(PanelInner)
+                .border(1.dp, Hairline, RoundedCornerShape(15.dp))
+                .padding(15.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("ERROR DETAILS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                error,
+                color = Color(0xFFF0C4C4),
+                fontSize = 12.sp,
+                lineHeight = 19.sp,
+                fontFamily = FontFamily.Monospace,
+            )
+        }
+
+        GlassActionButton(
+            text = if (copied) "Error copied" else "Copy error",
+            detail = "Copy the exact engine message",
+            onClick = {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("HallsForge script error", error))
+                copied = true
+            },
+        )
+
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GhostActionButton("Edit script", Modifier.weight(1f), onEditScript)
+            GlassActionButton("Try again", modifier = Modifier.weight(1.25f), onClick = onRetry)
         }
     }
 }
@@ -1447,6 +1545,108 @@ private object GitHubActionsClient {
             else "GitHub Actions is preparing the generation job"
         }
         return GenerationProgress(status, conclusion, percent, stage)
+    }
+
+    fun getScriptError(token: String, runId: Long): String? {
+        val jobsResponse = apiRequest(
+            token,
+            "GET",
+            "/actions/runs/" + runId + "/jobs?per_page=20",
+        ).json()
+        val jobs = jobsResponse.optJSONArray("jobs") ?: return null
+        var failedJobId = 0L
+        for (index in 0 until jobs.length()) {
+            val job = jobs.optJSONObject(index) ?: continue
+            if (job.optString("conclusion") == "failure") {
+                failedJobId = job.optLong("id", 0L)
+                if (failedJobId > 0L) break
+            }
+        }
+        if (failedJobId <= 0L) return null
+
+        val archive = downloadJobLogs(token, failedJobId)
+        java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(archive)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (!entry.isDirectory) {
+                    val bytes = readLimited(zip, 2 * 1024 * 1024)
+                    val log = String(bytes, Charsets.UTF_8)
+                    val marker = "GENERATION_ERROR:"
+                    val markerIndex = log.indexOf(marker)
+                    if (markerIndex >= 0) {
+                        val messageStart = markerIndex + marker.length
+                        val lineEnd = log.indexOf('\n', messageStart).let {
+                            if (it < 0) log.length else it
+                        }
+                        val exactError = log.substring(messageStart, lineEnd).trimEnd('\r').trim()
+                        if (exactError.isNotBlank()) return exactError
+                    }
+                }
+                zip.closeEntry()
+            }
+        }
+        return null
+    }
+
+    private fun downloadJobLogs(token: String, jobId: Long): ByteArray {
+        val logConnection = (URL(API_ROOT + "/repos/" + REPOSITORY + "/actions/jobs/" + jobId + "/logs")
+            .openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            connectTimeout = 20000
+            readTimeout = 30000
+            requestMethod = "GET"
+            setRequestProperty("Authorization", "Bearer " + token)
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("X-GitHub-Api-Version", API_VERSION)
+            setRequestProperty("User-Agent", "HallsForge-Android")
+        }
+        val downloadUrl = try {
+            val code = logConnection.responseCode
+            if (code !in 300..399) {
+                val details = logConnection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                throw IllegalStateException("GitHub could not provide generation diagnostics (" + code + "). " + details)
+            }
+            logConnection.getHeaderField("Location")
+                ?: throw IllegalStateException("GitHub did not provide the generation log download link.")
+        } finally {
+            logConnection.disconnect()
+        }
+        if (!downloadUrl.startsWith("https://")) {
+            throw IllegalStateException("GitHub returned an insecure generation log link.")
+        }
+
+        val downloadConnection = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = true
+            connectTimeout = 20000
+            readTimeout = 45000
+            requestMethod = "GET"
+            setRequestProperty("User-Agent", "HallsForge-Android")
+        }
+        try {
+            val code = downloadConnection.responseCode
+            if (code !in 200..299) {
+                throw IllegalStateException("Generation log download failed (" + code + ").")
+            }
+            return downloadConnection.inputStream.use { readLimited(it, 8 * 1024 * 1024) }
+        } finally {
+            downloadConnection.disconnect()
+        }
+    }
+
+    private fun readLimited(input: java.io.InputStream, maxBytes: Int): ByteArray {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            if (total > maxBytes) {
+                throw IllegalStateException("Generation logs exceeded the diagnostic size limit.")
+            }
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
     }
 
     fun downloadGeneratedAsset(token: String, runId: Long, jobId: String, destination: File) {
