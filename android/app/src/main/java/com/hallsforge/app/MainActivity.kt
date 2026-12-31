@@ -349,6 +349,9 @@ private fun HallsForgeApp() {
                                 onEditScript = {
                                     scriptError = null
                                     errorMessage = null
+                                    progress = 0
+                                    stage = "Ready for a script"
+                                    highestScreen = ForgeScreen.SCRIPT.ordinal
                                     screen = ForgeScreen.SCRIPT
                                 },
                                 onRetry = startGeneration,
@@ -901,7 +904,7 @@ private fun ScriptFailureScreen(
                 .padding(15.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("ERROR DETAILS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            Text("Error details", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 error,
                 color = Color(0xFFF0C4C4),
