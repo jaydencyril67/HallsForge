@@ -93,7 +93,7 @@ repair_mesh combines conservative duplicate/degenerate cleanup, orientation repa
 
 ## Current scope and limitations
 
-HallsForge is a growing geometry engine, not a claim of complete Blender parity. Version 0.7.0 provides the first reusable procedural authoring layer, but it does not yet include a desktop modelling UI, full Blender Geometry Nodes parity, a production sculpting system, a general-purpose arbitrary-junction bevel solver, destructive edge-collapse optimization, or a complete material/shader editor. The live-work asset is geometry-only; material authoring and texture workflows are later milestones.
+HallsForge is a growing geometry engine, not a claim of complete Blender parity. Version 0.8.0 adds conservative topology-checked edge collapse, feature-aware smoothing and mesh-quality diagnostics. It does not yet include a desktop modelling UI, full Blender Geometry Nodes parity, a production sculpting system, a general-purpose arbitrary-junction bevel solver, full quadric-error simplification, or a complete material/shader editor. The live-work asset is geometry-only; material authoring and texture workflows are later milestones.
 
 GLB is the exchange target for Godot. The editable .hfp project preserves the procedural graph and its parameters so the modelling work can be reopened and evaluated again.
 

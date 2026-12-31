@@ -28,15 +28,15 @@ jobs:
         run: |
           mkdir -p artifacts
           python examples/live_work.py \
-            --output artifacts/hallsforge-07-live-work.glb \
-            --project artifacts/hallsforge-07-live-work.hfp
+            --output artifacts/hallsforge-08-live-work.glb \
+            --project artifacts/hallsforge-08-live-work.hfp
       - name: Upload live-work GLB and editable project
         uses: actions/upload-artifact@v4
         with:
-          name: hallsforge-0.7.0-live-work
+          name: hallsforge-0.8.0-live-work
           path: |
             artifacts/hallsforge-07-live-work.glb
             artifacts/hallsforge-07-live-work.hfp
-            artifacts/hallsforge-07-live-work.json
+            artifacts/hallsforge-08-live-work.json
           if-no-files-found: error
           retention-days: 30

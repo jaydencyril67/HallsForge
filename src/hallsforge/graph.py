@@ -417,6 +417,7 @@ def _register_builtins():
     from .modifiers import bevel_edges, subdivide_catmull_clark
     from .paths import loft
     from .primitives import cone, cylinder, plane, torus, uv_sphere
+    from .quality import simplify_mesh, smooth_mesh
     from .remesh import remesh_adaptive, remesh_voxel
     from .transforms import transform_mesh
 
@@ -467,6 +468,18 @@ def _register_builtins():
     OPERATIONS.register(
         "modifier.subdivision",
         with_geometry(subdivide_catmull_clark),
+        required_inputs=("geometry",), input_types={"geometry": "mesh"},
+        output_type="mesh",
+    )
+    OPERATIONS.register(
+        "modifier.smooth",
+        with_geometry(smooth_mesh),
+        required_inputs=("geometry",), input_types={"geometry": "mesh"},
+        output_type="mesh",
+    )
+    OPERATIONS.register(
+        "modifier.simplify",
+        with_geometry(simplify_mesh),
         required_inputs=("geometry",), input_types={"geometry": "mesh"},
         output_type="mesh",
     )

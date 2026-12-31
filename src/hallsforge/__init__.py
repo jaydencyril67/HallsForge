@@ -49,8 +49,9 @@ from .graph import (
 )
 from .modifier_stack import Modifier, ModifierStack
 from .project import GeometryProject, load_project, save_project
+from .quality import collapse_edge, mesh_quality_report, simplify_mesh, smooth_mesh
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 
 __all__ = [
     "EvaluationCache", "GeometryNode", "GeometryProject", "Modifier",
@@ -75,5 +76,6 @@ __all__ = [
     "to_mesh", "topology_report", "torus", "transfer_mesh_attributes",
     "transform_mesh", "translation_matrix", "triangulate_mesh", "unwrap_uv",
     "uv_islands", "uv_sphere", "validate_glb", "validate_topology",
-    "load_project", "register_operation", "save_project",
+    "load_project", "register_operation", "save_project", "collapse_edge",
+    "mesh_quality_report", "simplify_mesh", "smooth_mesh",
 ]
