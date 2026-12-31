@@ -84,3 +84,10 @@ def test_download_endpoint_returns_glb_with_valid_signature(monkeypatch):
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("model/gltf-binary")
     assert response.content.startswith(b"glTF")
+
+
+def test_mcp_endpoint_challenges_missing_authentication():
+    client = TestClient(gateway.app, base_url="http://localhost:10000")
+    response = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+    assert response.status_code == 401
+    assert "resource_metadata=" in response.headers["www-authenticate"]
