@@ -3,6 +3,17 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val hallsForgeVersionCode = providers.gradleProperty("hallsforgeVersionCode")
+    .orNull?.toIntOrNull() ?: 1
+val hallsForgeVersionName = providers.gradleProperty("hallsforgeVersionName")
+    .orNull ?: "0.1.0"
+
+val releaseKeystorePath = System.getenv("ANDROID_RELEASE_KEYSTORE_PATH").orEmpty()
+val releaseKeystorePassword = System.getenv("ANDROID_RELEASE_KEYSTORE_PASSWORD").orEmpty()
+val releaseKeyAlias = System.getenv("ANDROID_RELEASE_KEY_ALIAS").orEmpty()
+val releaseKeyPassword = System.getenv("ANDROID_RELEASE_KEY_PASSWORD").orEmpty()
+    .ifBlank { releaseKeystorePassword }
+
 android {
     namespace = "com.hallsforge.app"
     compileSdk = 37
@@ -11,8 +22,26 @@ android {
         applicationId = "com.hallsforge.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = hallsForgeVersionCode
+        versionName = hallsForgeVersionName
+    }
+
+    signingConfigs {
+        create("release") {
+            if (releaseKeystorePath.isNotBlank()) {
+                storeFile = file(releaseKeystorePath)
+            }
+            storePassword = releaseKeystorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
     }
 
     buildFeatures {

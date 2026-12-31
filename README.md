@@ -188,6 +188,21 @@ SciPy is used by the LSCM UV solver. Manifold3D is optional and provides Boolean
 The CI workflow runs the test suite, builds the geometry-only live-work GLB and editable .hfp project, and uploads them as the hallsforge-0.9.0-live-work Actions artifact.
 
 
+## Signed Android releases
+
+Run **HallsForge Android Release APK** from the repository's GitHub Actions tab and enable `publish_release`. The workflow calculates the next published semantic version automatically (starting at `1.0.0`), increments Android's `versionCode`, builds a signed release APK, validates the APK signature/package/version, uploads the APK and SHA-256 checksum, and publishes a GitHub Release tagged `vX.Y.Z`.
+
+The release workflow uses these GitHub Actions repository secrets:
+
+- `ANDROID_RELEASE_KEYSTORE_BASE64` — Base64-encoded permanent Android release keystore.
+- `ANDROID_RELEASE_KEYSTORE_PASSWORD` — keystore password.
+- `ANDROID_RELEASE_KEY_ALIAS` — private signing-key alias.
+- `ANDROID_RELEASE_KEY_PASSWORD` — optional; defaults to the keystore password.
+
+Add the secrets under **HallsForge → Settings → Secrets and variables → Actions**. A secret stored only in another repository is not automatically available to HallsForge. Use the same permanent signing keystore for every release so Android recognizes each APK as an update to the installed app. Never commit the keystore or passwords to the repository.
+
+The existing `HallsForge Android APK` workflow remains the unsigned/debug CI build. The signed publishing workflow is separate and manual-dispatch only, so ordinary pushes and pull requests do not publish releases.
+
 ## Android generator app and remote API
 
 The `android/` project contains the HallsForge Android APK interface: paste a Python script, generate, watch stage-based progress with a live shimmer, inspect the returned GLB in an interactive 3D preview, and export it to Downloads. The preview uses Google's `<model-viewer>` 4.4.0 renderer inside the native Android app's WebView; it is not a separate web application.
