@@ -6,6 +6,22 @@ HallsForge is a Blender-independent, modular Python engine for constructing, edi
 
 > **Product direction:** HallsForge is a script-driven 3D asset generator with an Android APK interface. The APK submits jobs to GitHub Actions, which runs the engine in a restricted worker and returns a GLB artifact. It is not intended to be a Blender-style manual editor.
 
+## Optional ChatGPT integration
+
+HallsForge also includes an optional remote MCP gateway under `server/mcp/`.
+It connects ChatGPT to the existing GitHub Actions generation workflow without
+changing the Android APK's direct workflow-dispatch path. The gateway provides
+authenticated asset generation, workflow-step status, failure-log retrieval,
+and short-lived GLB download links. User scripts still execute only in the
+restricted, network-disabled worker container.
+
+The gateway is deployed separately (the repository's `render.yaml` targets
+only `server/mcp`). It uses Auth0 OAuth access tokens for ChatGPT users and
+keeps the fine-grained GitHub token in the gateway host's private environment.
+See [the gateway deployment guide](server/mcp/README.md) for configuration and
+deployment steps. The gateway is optional; the Android APK continues to work
+without it.
+
 ## Engine capabilities
 
 ### 0.9.0 modelling systems
