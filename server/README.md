@@ -13,3 +13,15 @@ docker build -f server/worker/Dockerfile -t hallsforge-worker:0.1.0 .
 ```
 
 The worker executes user scripts in a disposable, non-root container with networking disabled, a read-only root filesystem, resource limits, and restricted Linux capabilities. Scripts must export `output.glb`; the workflow validates and uploads the result as a short-lived Actions artifact.
+
+## Optional ChatGPT gateway
+
+The optional remote MCP gateway lives in `server/mcp/`. It is a separate web
+service that dispatches the same `generate-asset.yml` workflow used by the APK.
+It does not replace the worker image or create a second script-execution path.
+The gateway uses Auth0 OAuth for user identity and keeps its GitHub Actions token
+in the deployment host's private environment.
+
+See [server/mcp/README.md](mcp/README.md) for its tools, security model, and
+Render deployment configuration. The Android app remains independent of this
+gateway.
