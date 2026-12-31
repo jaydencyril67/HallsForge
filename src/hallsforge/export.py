@@ -1,0 +1,53 @@
+"""glTF binary export and GLB v2 structural validation."""
+import struct
+from pathlib import Path
+
+from .errors import ExportError
+from .mesh import Mesh
+
+MAGIC, VERSION, JSON_CHUNK = b"glTF", 2, 0x4E4F534A
+
+
+def validate_glb(source):
+    try:
+        data = bytes(source) if isinstance(source, (bytes, bytearray)) else Path(source).read_bytes()
+    except OSError as exc:
+        raise ExportError(f"Cannot read GLB: {exc}") from exc
+    if len(data) < 20:
+        raise ExportError("GLB is too small.")
+    magic, version, total = struct.unpack_from("<4sII", data)
+    if magic != MAGIC or version != VERSION or total != len(data):
+        raise ExportError("Invalid GLB v2 header or declared file length.")
+    json_length, chunk_type = struct.unpack_from("<II", data, 12)
+    if chunk_type != JSON_CHUNK or json_length < 2 or 20+json_length > len(data):
+        raise ExportError("Invalid GLB JSON chunk.")
+    return True
+
+
+def export_glb(mesh: Mesh, path, name="HallsForge Asset"):
+    if not isinstance(mesh, Mesh):
+        raise TypeError("export_glb expects a HallsForge Mesh.")
+    triangles = mesh.triangulated_faces()
+    if not len(triangles):
+        raise ExportError("Cannot export an empty mesh.")
+    try:
+        import trimesh
+        visual = trimesh.visual.TextureVisuals(uv=mesh.uvs) if mesh.uvs is not None else None
+        tri_mesh = trimesh.Trimesh(vertices=mesh.vertices, faces=triangles,
+                                   visual=visual, process=False)
+        scene = trimesh.Scene()
+        scene.add_geometry(tri_mesh, geom_name=name, node_name=name)
+        data = scene.export(file_type="glb")
+        if not isinstance(data, (bytes, bytearray)):
+            raise ExportError("GLB exporter returned no binary payload.")
+        target = Path(path)
+        if target.suffix.lower() != ".glb":
+            target = target.with_suffix(".glb")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        validate_glb(target)
+        return target
+    except ExportError:
+        raise
+    except Exception as exc:
+        raise ExportError(f"GLB export failed: {exc}") from exc
