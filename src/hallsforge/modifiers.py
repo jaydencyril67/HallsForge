@@ -1,4 +1,4 @@
-"""Mesh modifiers: face extrusion, convex edge chamfer, and Catmull-Clark subdivision."""
+"""Mesh modifiers: multi-segment convex bevel and Catmull-Clark subdivision."""
 import numpy as np
 from .errors import GeometryError
 from .mesh import Mesh
@@ -39,13 +39,12 @@ def _clean_polygon(points,tolerance):
 def _clip_polygons(polygons,normal,limit,tolerance):
     output=[]; intersections=[]
     for poly in polygons:
-        clipped=[]
-        previous=poly[-1]; prev_inside=float(np.dot(normal,previous))<=limit+tolerance
+        clipped=[]; previous=poly[-1]
+        prev_inside=float(np.dot(normal,previous))<=limit+tolerance
         for current in poly:
             cur_inside=float(np.dot(normal,current))<=limit+tolerance
-            if cur_inside != prev_inside:
-                direction=current-previous
-                denom=float(np.dot(normal,direction))
+            if cur_inside!=prev_inside:
+                direction=current-previous; denom=float(np.dot(normal,direction))
                 if abs(denom)>1e-15:
                     point=previous+((limit-float(np.dot(normal,previous)))/denom)*direction
                     clipped.append(point); intersections.append(point)
@@ -57,41 +56,62 @@ def _clip_polygons(polygons,normal,limit,tolerance):
     if len(cap)>=3:
         center=np.mean(cap,axis=0)
         reference=np.array([1.0,0,0]) if abs(normal[0])<0.8 else np.array([0,1.0,0])
-        u=np.cross(reference,normal); u/=np.linalg.norm(u)
-        v=np.cross(normal,u)
+        u=np.cross(reference,normal); u/=np.linalg.norm(u); v=np.cross(normal,u)
         cap.sort(key=lambda p:np.arctan2(np.dot(p-center,v),np.dot(p-center,u)))
         output.append(cap)
     return output
 
 
-def bevel_edges(mesh: Mesh, width: float, edges=None, tolerance=1e-8):
-    """Chamfer selected edges of a closed convex polygon mesh by half-space clipping.
+def _slerp(a,b,t):
+    dot=float(np.clip(np.dot(a,b),-1.0,1.0)); angle=np.arccos(dot)
+    if angle<1e-8:
+        result=(1-t)*a+t*b
+    else:
+        result=np.sin((1-t)*angle)/np.sin(angle)*a+np.sin(t*angle)/np.sin(angle)*b
+    return result/np.linalg.norm(result)
 
-    The operation intentionally rejects open or concave meshes: a reliable general
-    bevel on those topologies needs additional offset-surface and corner solving.
+
+def bevel_edges(mesh: Mesh,width,edges=None,tolerance=1e-8,segments=1):
+    """Chamfer selected edges on a closed convex mesh.
+
+    Width may be a scalar or a mapping from canonical (low_vertex, high_vertex)
+    edge pairs to independent widths. segments=1 creates a planar chamfer;
+    larger values create a faceted rounded profile. Open and concave inputs are
+    rejected intentionally instead of returning unreliable geometry.
     """
-    if not np.isfinite(width) or width<=0: raise GeometryError("Bevel width must be positive and finite.")
+    if int(segments)!=segments or segments<1 or segments>16:
+        raise GeometryError("Bevel segments must be an integer from 1 to 16.")
     if not np.isfinite(tolerance) or tolerance<=0: raise GeometryError("Bevel tolerance must be positive and finite.")
     adjacency=face_adjacency(mesh)
-    if any(len(fs)!=2 for fs in adjacency.values()): raise GeometryError("Edge bevel currently requires a closed two-manifold mesh.")
+    if any(len(fs)!=2 for fs in adjacency.values()):
+        raise GeometryError("Edge bevel currently requires a closed two-manifold mesh.")
     normals=[_face_normal(mesh.vertices[np.asarray(f)]) for f in mesh.faces]
     for fi,face in enumerate(mesh.faces):
-        plane_point=mesh.vertices[face[0]]; dots=(mesh.vertices-plane_point)@normals[fi]
-        if np.max(dots)>tolerance*10: raise GeometryError("Edge bevel currently supports convex meshes with outward face winding.")
-    chosen=mesh.edges if edges is None else np.asarray(edges,dtype=np.int64).reshape((-1,2))
-    if len(chosen)==0: return Mesh(mesh.vertices,mesh.faces,mesh.uvs)
+        plane_point=mesh.vertices[face[0]]
+        if np.max((mesh.vertices-plane_point)@normals[fi])>tolerance*10:
+            raise GeometryError("Edge bevel currently supports convex meshes with outward face winding.")
+    if isinstance(width,dict):
+        chosen=list(width) if edges is None else [tuple(sorted(map(int,e))) for e in edges]
+        widths={tuple(sorted(map(int,k))):float(v) for k,v in width.items()}
+    else:
+        chosen=mesh.edges.tolist() if edges is None else [tuple(sorted(map(int,e))) for e in edges]
+        widths={tuple(sorted(map(int,e))):float(width) for e in chosen}
+    if not chosen: return Mesh(mesh.vertices,mesh.faces,mesh.uvs,mesh.corner_uvs,mesh.vertex_attributes,mesh.face_attributes,mesh.corner_attributes)
     planes=[]
-    for pair in chosen:
-        a,b=map(int,pair); edge=(min(a,b),max(a,b))
+    for raw in chosen:
+        if len(raw)!=2: raise GeometryError("Each bevel edge must contain two vertex indices.")
+        edge=tuple(sorted(map(int,raw)))
         if edge not in adjacency: raise GeometryError(f"Edge {edge} is not part of this mesh.")
+        w=widths.get(edge)
+        if w is None or not np.isfinite(w) or w<=0:
+            raise GeometryError(f"Bevel width for edge {edge} must be positive and finite.")
         f0,f1=adjacency[edge]; n0,n1=normals[f0],normals[f1]
-        normal_sum=n0+n1; length=np.linalg.norm(normal_sum)
-        if length<1e-10: raise GeometryError(f"Edge {edge} has an undefined bevel plane.")
-        bisector=normal_sum/length
-        cosine=np.clip(np.dot(n0,n1),-1.0,1.0)
-        inset=float(width)*np.sqrt(max(0.0,(1.0+cosine)/2.0))
-        midpoint=(mesh.vertices[a]+mesh.vertices[b])*0.5
-        planes.append((bisector,float(np.dot(bisector,midpoint))-inset))
+        cosine=float(np.clip(np.dot(n0,n1),-1.0,1.0))
+        if cosine<-0.999: raise GeometryError(f"Edge {edge} has an undefined bevel angle.")
+        center=(mesh.vertices[edge[0]]+mesh.vertices[edge[1]])*0.5-w*(n0+n1)/(1.0+cosine)
+        for step in range(1,int(segments)+1):
+            normal=_slerp(n0,n1,step/(int(segments)+1))
+            planes.append((normal,float(np.dot(normal,center)+w)))
     polygons=[mesh.vertices[np.asarray(face)].copy() for face in mesh.faces]
     for normal,limit in planes:
         polygons=_clip_polygons(polygons,normal,limit,tolerance)
@@ -111,7 +131,7 @@ def bevel_edges(mesh: Mesh, width: float, edges=None, tolerance=1e-8):
     return Mesh(np.asarray(points),faces)
 
 
-def subdivide_catmull_clark(mesh: Mesh, iterations=1):
+def subdivide_catmull_clark(mesh: Mesh,iterations=1):
     """Apply Catmull-Clark subdivision to polygon faces (boundary-aware)."""
     if int(iterations)!=iterations or iterations<1 or iterations>6:
         raise GeometryError("Subdivision iterations must be an integer from 1 to 6.")
@@ -138,15 +158,11 @@ def _catmull_clark_once(mesh):
         if len(boundary_neighbors) not in (0,2):
             raise GeometryError("Catmull-Clark requires manifold boundary vertices with exactly two boundary edges.")
         if len(boundary_neighbors)==2:
-            n1,n2=mesh.vertices[boundary_neighbors]
-            new_vertices.append((6*p+n1+n2)/8)
-        elif not vertex_faces[vi]:
-            new_vertices.append(p.copy())
+            n1,n2=mesh.vertices[boundary_neighbors]; new_vertices.append((6*p+n1+n2)/8)
+        elif not vertex_faces[vi]: new_vertices.append(p.copy())
         else:
-            adjacent_faces=vertex_faces[vi]
-            F=np.mean(face_points[adjacent_faces],axis=0)
-            R=np.mean([edge_points[e] for e in vertex_edges[vi]],axis=0)
-            n=len(adjacent_faces)
+            adjacent_faces=vertex_faces[vi]; F=np.mean(face_points[adjacent_faces],axis=0)
+            R=np.mean([edge_points[e] for e in vertex_edges[vi]],axis=0); n=len(adjacent_faces)
             new_vertices.append((F+2*R+(n-3)*p)/n)
     vertex_ids=list(range(mesh.vertex_count)); edge_ids={}
     for edge,point in edge_points.items(): edge_ids[edge]=len(new_vertices); new_vertices.append(point)

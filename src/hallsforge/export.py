@@ -1,17 +1,16 @@
 """glTF binary export and GLB v2 structural validation."""
 import struct
 from pathlib import Path
+import numpy as np
 from .errors import ExportError
 from .mesh import Mesh
 
-MAGIC, VERSION, JSON_CHUNK = b"glTF", 2, 0x4E4F534A
+MAGIC,VERSION,JSON_CHUNK=b"glTF",2,0x4E4F534A
 
 
 def validate_glb(source):
-    try:
-        data=bytes(source) if isinstance(source,(bytes,bytearray)) else Path(source).read_bytes()
-    except OSError as exc:
-        raise ExportError(f"Cannot read GLB: {exc}") from exc
+    try: data=bytes(source) if isinstance(source,(bytes,bytearray)) else Path(source).read_bytes()
+    except OSError as exc: raise ExportError(f"Cannot read GLB: {exc}") from exc
     if len(data)<20: raise ExportError("GLB is too small.")
     magic,version,total=struct.unpack_from("<4sII",data)
     if magic!=MAGIC or version!=VERSION or total!=len(data): raise ExportError("Invalid GLB v2 header or declared file length.")
@@ -22,8 +21,16 @@ def validate_glb(source):
 
 def _to_trimesh(mesh):
     import trimesh
+    triangles=mesh.triangulated_faces()
+    if mesh.corner_uvs is not None:
+        corner_ids=mesh.triangulated_corner_indices()
+        vertices=mesh.vertices[triangles].reshape((-1,3))
+        faces=np.arange(len(vertices),dtype=np.int64).reshape((-1,3))
+        uv=mesh.corner_uvs[corner_ids].reshape((-1,2))
+        return trimesh.Trimesh(vertices=vertices,faces=faces,
+             visual=trimesh.visual.TextureVisuals(uv=uv),process=False)
     visual=trimesh.visual.TextureVisuals(uv=mesh.uvs) if mesh.uvs is not None else None
-    return trimesh.Trimesh(vertices=mesh.vertices,faces=mesh.triangulated_faces(),visual=visual,process=False)
+    return trimesh.Trimesh(vertices=mesh.vertices,faces=triangles,visual=visual,process=False)
 
 
 def _write_glb(trimesh_scene,path):
