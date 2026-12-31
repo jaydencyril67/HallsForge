@@ -945,6 +945,19 @@ private fun PreviewScreen(
     var previewError by remember(revision) { mutableStateOf<String?>(null) }
     var previewReady by remember(revision) { mutableStateOf(false) }
     var retryKey by remember(revision) { mutableStateOf(0) }
+    var debugLines by remember(revision) {
+        mutableStateOf(
+            listOf(
+                "Preview screen initialized",
+                "File: " + (previewFile?.absolutePath ?: "missing"),
+                "Exists: " + (previewFile?.isFile == true) +
+                    " · bytes: " + (previewFile?.length() ?: 0L),
+            )
+        )
+    }
+    fun recordDebug(message: String) {
+        debugLines = (debugLines + message).takeLast(30)
+    }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -971,7 +984,11 @@ private fun PreviewScreen(
                         previewError = message.takeIf { it.isNotBlank() }
                         if (message.isBlank()) previewReady = false
                     },
-                    onPreviewReady = { previewReady = true },
+                    onPreviewReady = {
+                        previewReady = true
+                        recordDebug("Android: viewer reported MODEL_LOAD ready")
+                    },
+                    onDebug = ::recordDebug,
                 )
                 Row(
                     modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
@@ -1029,6 +1046,41 @@ private fun PreviewScreen(
             } else {
                 Text("The generated model is missing. Generate the asset again.", color = Muted, fontSize = 12.sp)
             }
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(PanelInner)
+                .border(1.dp, Hairline, RoundedCornerShape(12.dp))
+                .padding(horizontal = 11.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("PREVIEW DEBUG · ${debugLines.size} EVENTS", color = AccentSoft, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "COPY LOG",
+                    modifier = Modifier.clickable {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("HallsForge preview diagnostics", debugLines.joinToString("\\n")))
+                    }.padding(horizontal = 5.dp, vertical = 2.dp),
+                    color = AccentSoft,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Text(
+                debugLines.takeLast(5).joinToString("\\n"),
+                color = Muted,
+                fontSize = 9.sp,
+                lineHeight = 13.sp,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 5,
+            )
         }
 
         Row(
@@ -1320,6 +1372,7 @@ private fun ModelPreview(
     previewFile: File,
     onPreviewError: (String) -> Unit,
     onPreviewReady: () -> Unit,
+    onDebug: (String) -> Unit,
 ) {
     AndroidView(
         modifier = Modifier.fillMaxSize(),
@@ -1373,10 +1426,12 @@ private fun ModelPreview(
                     }
 
                     override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                        onDebug("Android: WebView page started · " + (url ?: "unknown URL"))
                         onPreviewError("")
                     }
 
                     override fun onPageFinished(view: WebView, url: String?) {
+                        onDebug("Android: WebView page finished")
                         view.evaluateJavascript("window.hallsForgePreviewStart && window.hallsForgePreviewStart()", null)
                     }
 
@@ -1385,8 +1440,12 @@ private fun ModelPreview(
                         request: WebResourceRequest,
                         error: android.webkit.WebResourceError,
                     ) {
+                        onDebug(
+                            "Android: WebView resource error " + error.errorCode +
+                                " · " + error.description + " · " + request.url
+                        )
                         if (request.isForMainFrame) {
-                            onPreviewError("Preview page failed to open (" + error.errorCode + "). Check the app assets and retry.")
+                            onPreviewError("Preview page failed to open (" + error.errorCode + "). " + error.description)
                         }
                     }
 
@@ -1395,6 +1454,10 @@ private fun ModelPreview(
                         request: WebResourceRequest,
                         response: android.webkit.WebResourceResponse,
                     ) {
+                        onDebug(
+                            "Android: HTTP " + response.statusCode + " · " + request.url.host +
+                                request.url.path
+                        )
                         if (request.url.path == "/models/preview.glb") {
                             onPreviewError("The generated GLB could not be read from app storage (HTTP " + response.statusCode + ").")
                         }
@@ -1404,6 +1467,11 @@ private fun ModelPreview(
                 webChromeClient = object : android.webkit.WebChromeClient() {
                     override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
                         val text = message.message()
+                        if (text.startsWith("HALLSFORGE_DEBUG:")) {
+                            onDebug(text.substringAfter("HALLSFORGE_DEBUG:").take(220))
+                        } else if (message.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
+                            onDebug("JS console error: " + text.take(220))
+                        }
                         if (text.contains("HALLSFORGE_PREVIEW_READY")) {
                             onPreviewReady()
                         } else if (message.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR &&
@@ -1416,11 +1484,27 @@ private fun ModelPreview(
                 }
 
                 tag = revision
+                onDebug("Android: WebView created · JavaScript enabled")
                 if (!previewFile.isFile || previewFile.length() < 20L) {
+                    onDebug("Android: GLB missing or smaller than 20 bytes")
                     onPreviewError("The generated GLB is missing or incomplete in app storage.")
                 } else {
+                    val header = runCatching {
+                        FileInputStream(previewFile).use { input ->
+                            val bytes = ByteArray(12)
+                            if (input.read(bytes) == 12) {
+                                "magic=" + String(bytes, 0, 4, Charsets.US_ASCII) +
+                                    " · version=" + java.nio.ByteBuffer.wrap(bytes, 4, 4)
+                                        .order(java.nio.ByteOrder.LITTLE_ENDIAN).int +
+                                    " · declaredBytes=" + java.nio.ByteBuffer.wrap(bytes, 8, 4)
+                                        .order(java.nio.ByteOrder.LITTLE_ENDIAN).int
+                            } else "header incomplete"
+                        }
+                    }.getOrElse { "header read failed: " + it.message }
+                    onDebug("Android: GLB file check · " + previewFile.length() + " bytes · " + header)
                     try {
                         val html = ctx.assets.open("model_viewer.html").bufferedReader(Charsets.UTF_8).use { it.readText() }
+                        onDebug("Android: viewer HTML asset found · " + html.length + " characters")
                         loadDataWithBaseURL(
                             "$APP_ASSET_ORIGIN/assets/",
                             html,
@@ -1428,7 +1512,8 @@ private fun ModelPreview(
                             "UTF-8",
                             null,
                         )
-                    } catch (_: Exception) {
+                    } catch (exception: Exception) {
+                        onDebug("Android: viewer HTML asset read failed · " + (exception.message ?: "unknown error"))
                         onPreviewError("The built-in 3D viewer page is missing from this app build.")
                     }
                 }
