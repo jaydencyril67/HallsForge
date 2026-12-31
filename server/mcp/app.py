@@ -24,7 +24,7 @@ from urllib.parse import urlencode, urlsplit
 import httpx
 import jwt
 from jwt import PyJWKClient
-from mcp.server.fastmcp import FastMCP
+from mcp.server import MCPServer
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
@@ -299,7 +299,7 @@ def _download_url(job_id: str) -> str:
     return f"{base}/downloads/{job_id}?{urlencode({'expires': expires, 'sig': signature})}"
 
 
-mcp = FastMCP(
+mcp = MCPServer(
     "HallsForge",
     instructions=(
         "HallsForge generates 3D assets from Python scripts. Scripts run only in "
@@ -477,7 +477,7 @@ def _transport_security() -> TransportSecuritySettings:
 
 # Keep the MCP SDK's route and lifespan on the root app; mounting its default
 # /mcp route beneath another /mcp mount would accidentally produce /mcp/mcp.
-app = mcp.streamable_http_app(transport_security=_transport_security())
+app = mcp.streamable_http_app(\n    stateless_http=True,\n    transport_security=_transport_security(),\n)
 app.router.routes.extend([
     Route("/health", health, methods=["GET"]),
     Route("/.well-known/oauth-protected-resource", oauth_resource_metadata, methods=["GET"]),
