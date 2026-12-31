@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hallsforge"
-version = "0.1.0"
+version = "0.2.0"
 description = "A modular procedural 3D geometry engine."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -13,6 +13,8 @@ dependencies = ["numpy>=1.26", "scikit-image>=0.22", "trimesh>=4.0"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+booleans = ["manifold3d>=3.3.2"]
+all = ["pytest>=8.0", "manifold3d>=3.3.2"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

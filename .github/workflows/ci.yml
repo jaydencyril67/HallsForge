@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   test:
-    name: Python 3.12 tests
+    name: Python 3.12 geometry tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,9 +18,9 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - name: Install package and test dependencies
+      - name: Install package, Boolean backend, and test dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]"
+          python -m pip install -e ".[dev,booleans]"
       - name: Run tests
         run: python -m pytest -q
