@@ -186,7 +186,6 @@ Create a fine-grained personal access token limited to the `jaydencyril67/HallsF
 
 The workflow checks out the HallsForge engine, builds the existing `server/worker/Dockerfile` worker image and runs the script in a disposable non-root container with networking disabled, a read-only root filesystem, memory/CPU/process limits and a four-minute script execution limit. Scripts must export `output.glb`; generated assets are limited to 50 MB. The workflow stores the GLB as a one-day Actions artifact for the APK to retrieve.
 
-The `server/app/` FastAPI service and `server/Dockerfile` are retained as an optional API implementation and are not used by the Android app. Its tests remain in CI, but there is no need to deploy that API to use HallsForge from the APK.
 
 ## License
 
