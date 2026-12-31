@@ -1,0 +1,1 @@
+"""HallsForge remote generation API."""

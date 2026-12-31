@@ -1,0 +1,24 @@
+services:
+  worker-image:
+    image: hallsforge-worker:0.1.0
+    build:
+      context: ..
+      dockerfile: server/worker/Dockerfile
+    profiles: ["build-only"]
+
+  api:
+    image: hallsforge-api:0.1.0
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    environment:
+      HALLSFORGE_API_TOKEN: ${HALLSFORGE_API_TOKEN:?Set HALLSFORGE_API_TOKEN in server/.env}
+      HALLSFORGE_DATA_DIR: /srv/hallsforge/data
+      HALLSFORGE_DATA_HOST_PATH: ${HALLSFORGE_DATA_HOST_PATH:?Set HALLSFORGE_DATA_HOST_PATH to an absolute host path}
+      HALLSFORGE_WORKER_IMAGE: hallsforge-worker:0.1.0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${HALLSFORGE_DATA_HOST_PATH:?Set HALLSFORGE_DATA_HOST_PATH}:/srv/hallsforge/data
+    ports:
+      - "127.0.0.1:8080:8080"

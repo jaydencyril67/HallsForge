@@ -7,3 +7,7 @@ build/
 dist/
 *.glb
 *.gltf
+android/.gradle/
+android/**/build/
+server/.env
+server/data/

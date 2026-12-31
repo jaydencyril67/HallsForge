@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #10151c; }
+    model-viewer { width: 100%; height: 100%; --poster-color: #10151c; background: #10151c; }
+    #hint { position: absolute; bottom: 12px; left: 0; right: 0; color: #8795a7;
+      text-align: center; font: 12px system-ui, sans-serif; pointer-events: none; }
+  </style>
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.4.0/model-viewer.min.js"></script>
+</head>
+<body>
+  <model-viewer id="model" camera-controls touch-action="pan-y" auto-rotate
+    rotation-per-second="18deg" shadow-intensity="0.6" exposure="1"
+    environment-image="neutral" interaction-prompt="none"></model-viewer>
+  <div id="hint">Drag to rotate · Pinch to zoom</div>
+  <script>
+    const requested = new URLSearchParams(location.search).get("model") || "";
+    if (requested.startsWith("/models/") && !requested.includes("..")) {
+      document.getElementById("model").src = requested;
+    }
+  </script>
+</body>
+</html>

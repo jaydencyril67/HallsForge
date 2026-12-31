@@ -4,6 +4,8 @@
 
 > **Current milestone: Core 0.9.0 — Professional Modelling.** HallsForge now adds weighted feature creases for Catmull-Clark, localized mask-aware sculpt brushes, and surface-projected retopology relaxation.
 
+> **Product direction:** HallsForge is a script-driven 3D asset generator with an Android APK interface and a remote generation server. It is not intended to be a Blender-style manual editor.
+
 ## 0.9.0 — Professional modelling
 
 | System | New capabilities |
@@ -184,6 +186,15 @@ SciPy is used by the LSCM UV solver. Manifold3D is optional and provides Boolean
     python examples/live_work.py --output artifacts/hallsforge-09-live-work.glb
 
 The CI workflow runs the test suite, builds the geometry-only live-work GLB and editable .hfp project, and uploads them as the hallsforge-0.9.0-live-work Actions artifact.
+
+
+## Android generator app and remote API
+
+The `android/` project contains the HallsForge Android APK interface: paste a Python script, generate, watch stage-based progress with a live shimmer, inspect the returned GLB in an interactive 3D preview, and export it to Downloads. The preview uses Google's `<model-viewer>` 4.4.0 renderer inside the native Android app's WebView; it is not a separate web application.
+
+The `server/` directory contains the FastAPI generation API and Docker-isolated worker. Start with [server/README.md](server/README.md) for deployment. Each script runs in a disposable non-root worker with networking disabled and resource limits. Scripts must export `output.glb` in the worker directory. The API requires a bearer token and should be exposed to phones only through HTTPS.
+
+The API currently reports stage-based progress rather than exact geometry-operation percentages, because the geometry engine does not yet emit fine-grained telemetry. Job metadata is held in API memory in this first vertical slice; a persistent multi-user queue is not included yet.
 
 ## License
 
