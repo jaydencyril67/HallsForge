@@ -335,7 +335,7 @@ def bevel_edges(mesh: Mesh,width,edges=None,tolerance=1e-8,segments=1,
         widths={tuple(sorted(map(int,key))):float(value) for key,value in width.items()}
         chosen=list(widths) if edges is None else [tuple(sorted(map(int,e))) for e in edges]
     else:
-        chosen=mesh.edges.tolist() if edges is None else [tuple(sorted(map(int,e))) for e in edges]
+        chosen=[tuple(map(int,e)) for e in mesh.edges.tolist()] if edges is None else [tuple(sorted(map(int,e))) for e in edges]
         widths={tuple(sorted(map(int,key))):float(width) for key in chosen}
     if not chosen:
         return Mesh(mesh.vertices,mesh.faces,mesh.uvs,mesh.corner_uvs,
