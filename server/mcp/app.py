@@ -311,7 +311,7 @@ mcp = MCPServer(
 )
 
 
-@mcp.tool()
+@mcp.tool(meta={"securitySchemes": [{"type": "oauth2", "scopes": ["generate:write"]}]})
 async def generate_asset(script: str) -> dict[str, Any]:
     """Submit a HallsForge Python script to the isolated generation worker."""
     _require_permission("generate:write")
@@ -337,7 +337,7 @@ async def generate_asset(script: str) -> dict[str, Any]:
     }
 
 
-@mcp.tool()
+@mcp.tool(meta={"securitySchemes": [{"type": "oauth2", "scopes": ["generate:read"]}]})
 async def get_generation_status(generation_id: str) -> dict[str, Any]:
     """Get the current generation status and individual workflow steps."""
     _require_permission("generate:read")
@@ -345,7 +345,7 @@ async def get_generation_status(generation_id: str) -> dict[str, Any]:
     return {"generation_id": generation_id, **await _refresh_job(job_id)}
 
 
-@mcp.tool()
+@mcp.tool(meta={"securitySchemes": [{"type": "oauth2", "scopes": ["generate:read"]}]})
 async def get_generation_error(generation_id: str) -> dict[str, Any]:
     """Retrieve the relevant worker logs and error details for a failed generation."""
     _require_permission("generate:read")
@@ -385,7 +385,7 @@ async def get_generation_error(generation_id: str) -> dict[str, Any]:
     }
 
 
-@mcp.tool()
+@mcp.tool(meta={"securitySchemes": [{"type": "oauth2", "scopes": ["generate:read"]}]})
 async def get_generation_result(generation_id: str) -> dict[str, Any]:
     """Prepare a short-lived download URL for a successfully generated GLB."""
     _require_permission("generate:read")
