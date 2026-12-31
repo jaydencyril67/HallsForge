@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.HallsForge" parent="@style/Theme.HallsForge">
+        <item name="android:windowSplashScreenBackground">#07070D</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_hallsforge_splash</item>
+        <item name="android:windowSplashScreenAnimationDuration">650</item>
+        <item name="android:postSplashScreenTheme">@style/Theme.HallsForge</item>
+    </style>
+</resources>
