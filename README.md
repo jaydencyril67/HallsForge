@@ -4,7 +4,7 @@
 
 > **Current milestone: Core 0.9.0 — Professional Modelling.** HallsForge now adds weighted feature creases for Catmull-Clark, localized mask-aware sculpt brushes, and surface-projected retopology relaxation.
 
-> **Product direction:** HallsForge is a script-driven 3D asset generator with an Android APK interface and a remote generation server. It is not intended to be a Blender-style manual editor.
+> **Product direction:** HallsForge is a script-driven 3D asset generator with an Android APK interface. The APK submits jobs to GitHub Actions, which runs the engine in a restricted worker and returns a GLB artifact. It is not intended to be a Blender-style manual editor.
 
 ## 0.9.0 — Professional modelling
 
@@ -201,15 +201,21 @@ The release workflow uses these GitHub Actions repository secrets:
 
 Add the secrets under **HallsForge → Settings → Secrets and variables → Actions**. A secret stored only in another repository is not automatically available to HallsForge. Use the same permanent signing keystore for every release so Android recognizes each APK as an update to the installed app. Never commit the keystore or passwords to the repository.
 
-The existing `HallsForge Android APK` workflow remains the unsigned/debug CI build. The signed publishing workflow is separate and manual-dispatch only, so ordinary pushes and pull requests do not publish releases.
+The unsigned/debug APK artifact workflow has been removed. The signed publishing workflow is the only APK release workflow and is manual-dispatch only, so ordinary pushes and pull requests do not publish releases.
 
-## Android generator app and remote API
+## Android generator app and GitHub Actions engine
 
-The `android/` project contains the HallsForge Android APK interface: paste a Python script, generate, watch stage-based progress with a live shimmer, inspect the returned GLB in an interactive 3D preview, and export it to Downloads. The preview uses Google's `<model-viewer>` 4.4.0 renderer inside the native Android app's WebView; it is not a separate web application.
+The `android/` project is the native HallsForge generator interface: paste a Python script, tap Generate, watch GitHub Actions step progress and the live shimmer, inspect the returned GLB in the interactive 3D preview, then export it to Downloads. The preview uses Google's `<model-viewer>` 4.4.0 renderer inside the native Android app's WebView; it is not a separate web application.
 
-The `server/` directory contains the FastAPI generation API and Docker-isolated worker. Start with [server/README.md](server/README.md) for deployment. Each script runs in a disposable non-root worker with networking disabled and resource limits. Scripts must export `output.glb` in the worker directory. The API requires a bearer token and should be exposed to phones only through HTTPS.
+The APK calls the GitHub REST API directly. It dispatches [`.github/workflows/generate-asset.yml`](.github/workflows/generate-asset.yml), polls that workflow run, and downloads its short-lived GLB artifact. **No separately hosted FastAPI generation server is required by the Android app.**
 
-The API currently reports stage-based progress rather than exact geometry-operation percentages, because the geometry engine does not yet emit fine-grained telemetry. Job metadata is held in API memory in this first vertical slice; a persistent multi-user queue is not included yet.
+### Connect the Android app
+
+Create a fine-grained personal access token limited to the `jaydencyril67/HallsForge` repository and grant repository **Actions: Read and write** permission. Enter it in the app's GitHub settings. The Android app stores the token encrypted using Android Keystore; it is never passed into the generation container or included in the user script. Do not hard-code the token or commit it to the repository.
+
+The workflow checks out the HallsForge engine, builds the existing `server/worker/Dockerfile` worker image, and runs the script in a disposable non-root container with networking disabled, a read-only root filesystem, memory/CPU/process limits and a four-minute script execution limit. Scripts must export `output.glb`; generated assets are limited to 50 MB. The workflow stores the GLB as a one-day Actions artifact for the APK to retrieve.
+
+The `server/app/` FastAPI service and `server/Dockerfile` are retained as a legacy, optional API implementation and are not used by the Android app. Its tests remain in CI, but there is no need to deploy that API to use HallsForge from the APK.
 
 ## License
 
