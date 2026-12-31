@@ -81,6 +81,8 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.KeyStore
+import java.util.UUID
+import java.util.zip.ZipInputStream
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -106,10 +108,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun HallsForgeApp() {
     val context = LocalContext.current
-    val preferences = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
-    var serverUrl by remember { mutableStateOf(preferences.getString("server_url", "") ?: "") }
-    var apiToken by remember { mutableStateOf(SecureTokenStore.read(context)) }
-    var showSettings by remember { mutableStateOf(serverUrl.isBlank() || apiToken.isBlank()) }
+    var githubToken by remember { mutableStateOf(SecureTokenStore.read(context)) }
+    var showSettings by remember { mutableStateOf(githubToken.isBlank()) }
     var script by remember { mutableStateOf(SAMPLE_SCRIPT) }
     var busy by remember { mutableStateOf(false) }
     var stage by remember { mutableStateOf("Ready for a script") }
@@ -145,13 +145,13 @@ private fun HallsForgeApp() {
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("HALLSFORGE", fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                        Text("REMOTE 3D GENERATOR", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp)
+                        Text("GITHUB ACTIONS 3D GENERATOR", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp)
                     }
                     OutlinedButton(
                         onClick = { showSettings = true },
                         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF344354)),
                         shape = RoundedCornerShape(12.dp),
-                    ) { Text("SERVER", color = Accent, fontSize = 12.sp) }
+                    ) { Text("GITHUB", color = Accent, fontSize = 12.sp) }
                 }
 
                 Card(
@@ -209,48 +209,63 @@ private fun HallsForgeApp() {
                             onClick = {
                                 busy = true
                                 progress = 2
-                                stage = "Connecting to generation server"
+                                stage = "Connecting to GitHub Actions"
                                 errorMessage = null
                                 exportMessage = null
                                 previewFile = null
                                 jobId = null
                                 scope.launch {
                                     try {
-                                        val base = serverUrl.trim().trimEnd('/')
-                                        val token = apiToken
-                                        if (!base.startsWith("https://")) {
-                                            throw IllegalStateException("Set an HTTPS server URL in Server settings.")
+                                        val token = githubToken
+                                        if (token.isBlank()) {
+                                            throw IllegalStateException("Add a fine-grained GitHub token in GitHub settings.")
                                         }
-                                        if (token.isBlank()) throw IllegalStateException("Add your server access token in Server settings.")
                                         if (script.isBlank()) throw IllegalStateException("Paste a HallsForge script first.")
-                                        val created = withContext(Dispatchers.IO) {
-                                            ApiClient.createGeneration(base, token, script)
+                                        if (script.toByteArray(Charsets.UTF_8).size > GitHubActionsClient.MAX_SCRIPT_BYTES) {
+                                            throw IllegalStateException("This script exceeds the 48 KB generation input limit.")
                                         }
-                                        val id = created.getString("id")
+
+                                        val id = UUID.randomUUID().toString().replace("-", "")
                                         jobId = id
+                                        val runId = withContext(Dispatchers.IO) {
+                                            GitHubActionsClient.dispatchGeneration(token, id, script)
+                                        }
+                                        stage = "Waiting for a GitHub Actions runner"
+                                        progress = 5
+
                                         var finished = false
                                         var attempts = 0
-                                        while (!finished && attempts < 900) {
-                                            delay(1200)
-                                            val status = withContext(Dispatchers.IO) {
-                                                ApiClient.getStatus(base, token, id)
+                                        while (!finished && attempts < 360) {
+                                            delay(4000)
+                                            val update = withContext(Dispatchers.IO) {
+                                                GitHubActionsClient.getGenerationProgress(token, runId)
                                             }
-                                            progress = status.optInt("progress", progress).coerceIn(0, 100)
-                                            stage = status.optString("stage", "Generating asset")
-                                            when (status.optString("status")) {
-                                                "completed" -> finished = true
-                                                "failed" -> throw IllegalStateException(
-                                                    status.optString("error", "Generation failed. Check the server logs.")
-                                                )
+                                            progress = update.progress.coerceIn(2, 96)
+                                            stage = update.stage
+
+                                            if (update.status == "completed") {
+                                                if (update.conclusion != "success") {
+                                                    throw IllegalStateException(
+                                                        "GitHub Actions finished with " + update.conclusion +
+                                                            ". Open the run: https://github.com/jaydencyril67/HallsForge/actions/runs/" + runId
+                                                    )
+                                                }
+                                                stage = "Downloading generated GLB"
+                                                progress = 97
+                                                val file = File(context.cacheDir, "preview.glb")
+                                                withContext(Dispatchers.IO) {
+                                                    GitHubActionsClient.downloadGeneratedAsset(token, runId, id, file)
+                                                }
+                                                previewFile = file
+                                                progress = 100
+                                                stage = "Generation complete"
+                                                finished = true
                                             }
                                             attempts++
                                         }
-                                        if (!finished) throw IllegalStateException("Generation timed out while waiting for the server.")
-                                        val file = File(context.cacheDir, "preview.glb")
-                                        withContext(Dispatchers.IO) { ApiClient.downloadAsset(base, token, id, file) }
-                                        previewFile = file
-                                        progress = 100
-                                        stage = "Generation complete"
+                                        if (!finished) {
+                                            throw IllegalStateException("Generation timed out. Check the GitHub Actions run for its status.")
+                                        }
                                     } catch (exception: Exception) {
                                         errorMessage = exception.message ?: "Something went wrong."
                                         stage = "Generation failed"
@@ -308,7 +323,7 @@ private fun HallsForgeApp() {
                             if (busy) ShimmerSweep()
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(if (busy) "Server is building geometry" else "Stage-based server progress", color = Muted, fontSize = 10.sp)
+                            Text(if (busy) "GitHub Actions is building geometry" else "GitHub Actions stage progress", color = Muted, fontSize = 10.sp)
                             Text("$progress%", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         errorMessage?.let {
@@ -377,15 +392,12 @@ private fun HallsForgeApp() {
     }
 
     if (showSettings) {
-        ServerSettingsDialog(
-            initialUrl = serverUrl,
-            initialToken = apiToken,
+        GitHubSettingsDialog(
+            initialToken = githubToken,
             onDismiss = { showSettings = false },
-            onSave = { url, token ->
-                serverUrl = url.trim().trimEnd('/')
-                apiToken = token.trim()
-                preferences.edit().putString("server_url", serverUrl).apply()
-                SecureTokenStore.write(context, apiToken)
+            onSave = { token ->
+                githubToken = token.trim()
+                SecureTokenStore.write(context, githubToken)
                 showSettings = false
             },
         )
@@ -416,38 +428,38 @@ private fun ShimmerSweep() {
 }
 
 @Composable
-private fun ServerSettingsDialog(
-    initialUrl: String,
+private fun GitHubSettingsDialog(
     initialToken: String,
     onDismiss: () -> Unit,
-    onSave: (String, String) -> Unit,
+    onSave: (String) -> Unit,
 ) {
-    var url by remember { mutableStateOf(initialUrl) }
     var token by remember { mutableStateOf(initialToken) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Generation server") },
+        title = { Text("GitHub connection") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Connect this APK to your hosted HallsForge API. Use HTTPS.", color = Muted, fontSize = 12.sp)
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text("HTTPS server URL") },
-                    placeholder = { Text("https://your-server.example") },
-                    singleLine = true,
+                Text(
+                    "Create a fine-grained personal access token limited to jaydencyril67/HallsForge. Set repository permission Actions to Read and write.",
+                    color = Muted,
+                    fontSize = 12.sp,
+                )
+                Text(
+                    "GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens. The token is encrypted on this device with Android Keystore. Never share it or add it to a script.",
+                    color = Color(0xFFB9C7D5),
+                    fontSize = 11.sp,
                 )
                 OutlinedTextField(
                     value = token,
                     onValueChange = { token = it },
-                    label = { Text("Bearer access token") },
+                    label = { Text("Fine-grained GitHub token") },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
                 )
             }
         },
         confirmButton = {
-            Button(onClick = { onSave(url, token) }) { Text("SAVE") }
+            Button(onClick = { onSave(token) }) { Text("SAVE") }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) { Text("CANCEL") }
@@ -498,73 +510,307 @@ private fun ModelPreview(revision: String) {
     )
 }
 
-private object ApiClient {
-    fun createGeneration(base: String, token: String, script: String): JSONObject {
-        val body = JSONObject().put("script", script).toString()
-        return jsonRequest(base, token, "POST", "/v1/generations", body)
+private data class GenerationProgress(
+    val status: String,
+    val conclusion: String,
+    val progress: Int,
+    val stage: String,
+)
+
+private object GitHubActionsClient {
+    const val MAX_SCRIPT_BYTES = 48 * 1024
+    private const val API_ROOT = "https://api.github.com"
+    private const val REPOSITORY = "jaydencyril67/HallsForge"
+    private const val WORKFLOW_FILE = "generate-asset.yml"
+    private const val API_VERSION = "2026-03-10"
+    private const val MAX_ASSET_BYTES = 50L * 1024L * 1024L
+
+    fun dispatchGeneration(token: String, jobId: String, script: String): Long {
+        val inputs = JSONObject()
+            .put("job_id", jobId)
+            .put("script", script)
+        val body = JSONObject()
+            .put("ref", "main")
+            .put("inputs", inputs)
+        val response = apiRequest(
+            token,
+            "POST",
+            "/actions/workflows/" + WORKFLOW_FILE + "/dispatches",
+            body,
+        )
+        val runId = runCatching {
+            JSONObject(response.body).optLong("workflow_run_id", 0L)
+        }.getOrDefault(0L)
+        if (runId > 0L) return runId
+
+        // Compatibility fallback for GitHub API versions that return 204 without a run ID.
+        repeat(20) {
+            val runs = apiRequest(
+                token,
+                "GET",
+                "/actions/workflows/" + WORKFLOW_FILE + "/runs?event=workflow_dispatch&branch=main&per_page=20",
+            ).json()
+            val items = runs.optJSONArray("workflow_runs")
+            if (items != null) {
+                for (index in 0 until items.length()) {
+                    val candidate = items.optJSONObject(index) ?: continue
+                    val title = candidate.optString("display_title") + " " + candidate.optString("name")
+                    if (title.contains(jobId)) {
+                        val candidateId = candidate.optLong("id", 0L)
+                        if (candidateId > 0L) return candidateId
+                    }
+                }
+            }
+            Thread.sleep(1000)
+        }
+        throw IllegalStateException("GitHub accepted the request but did not return its workflow run ID.")
     }
 
-    fun getStatus(base: String, token: String, id: String): JSONObject =
-        jsonRequest(base, token, "GET", "/v1/generations/$id")
+    fun getGenerationProgress(token: String, runId: Long): GenerationProgress {
+        val run = apiRequest(token, "GET", "/actions/runs/" + runId).json()
+        val status = run.optString("status", "queued")
+        val conclusion = run.optString("conclusion", "")
+        if (status == "completed") {
+            return GenerationProgress(status, conclusion, 100, "GitHub Actions run " + conclusion)
+        }
 
-    private fun jsonRequest(
-        base: String,
+        val jobsResponse = apiRequest(
+            token,
+            "GET",
+            "/actions/runs/" + runId + "/jobs?per_page=20",
+        ).json()
+        val jobs = jobsResponse.optJSONArray("jobs")
+        var currentStep = ""
+        var completedSteps = 0
+        if (jobs != null) {
+            for (jobIndex in 0 until jobs.length()) {
+                val job = jobs.optJSONObject(jobIndex) ?: continue
+                val steps = job.optJSONArray("steps") ?: continue
+                for (stepIndex in 0 until steps.length()) {
+                    val step = steps.optJSONObject(stepIndex) ?: continue
+                    if (step.optString("status") == "completed") completedSteps++
+                    if (step.optString("status") == "in_progress") {
+                        currentStep = step.optString("name")
+                        break
+                    }
+                }
+                if (currentStep.isNotBlank()) break
+            }
+        }
+
+        val lower = currentStep.lowercase()
+        val percent = when {
+            lower.contains("validate") -> 14
+            lower.contains("build") -> 30
+            lower.contains("run script") -> 62
+            lower.contains("upload") -> 92
+            status == "queued" -> 4
+            else -> (7 + completedSteps * 7).coerceAtMost(88)
+        }
+        val stage = currentStep.ifBlank {
+            if (status == "queued") "Waiting for a GitHub Actions runner"
+            else "GitHub Actions is preparing the generation job"
+        }
+        return GenerationProgress(status, conclusion, percent, stage)
+    }
+
+    fun downloadGeneratedAsset(token: String, runId: Long, jobId: String, destination: File) {
+        val artifactName = "hallsforge-" + jobId
+        var artifactId = 0L
+        repeat(5) {
+            val response = apiRequest(
+                token,
+                "GET",
+                "/actions/runs/" + runId + "/artifacts?name=" + artifactName + "&per_page=10",
+            ).json()
+            val artifacts = response.optJSONArray("artifacts")
+            if (artifacts != null) {
+                for (index in 0 until artifacts.length()) {
+                    val artifact = artifacts.optJSONObject(index) ?: continue
+                    if (artifact.optString("name") == artifactName && !artifact.optBoolean("expired", true)) {
+                        artifactId = artifact.optLong("id", 0L)
+                        break
+                    }
+                }
+            }
+            if (artifactId > 0L) return@repeat
+            Thread.sleep(1200)
+        }
+        if (artifactId <= 0L) {
+            throw IllegalStateException("GitHub Actions completed, but the generated GLB artifact was not found.")
+        }
+        downloadArtifactZip(token, artifactId, destination)
+    }
+
+    private fun downloadArtifactZip(token: String, artifactId: Long, destination: File) {
+        val apiConnection = (URL(API_ROOT + "/repos/" + REPOSITORY + "/actions/artifacts/" + artifactId + "/zip")
+            .openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            connectTimeout = 20000
+            readTimeout = 30000
+            requestMethod = "GET"
+            setRequestProperty("Authorization", "Bearer " + token)
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("X-GitHub-Api-Version", API_VERSION)
+            setRequestProperty("User-Agent", "HallsForge-Android")
+        }
+        val redirect = try {
+            val code = apiConnection.responseCode
+            if (code !in 300..399) {
+                val details = apiConnection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                throw IllegalStateException("GitHub could not prepare the artifact download (" + code + "). " + details)
+            }
+            apiConnection.getHeaderField("Location")
+                ?: throw IllegalStateException("GitHub did not provide the artifact download link.")
+        } finally {
+            apiConnection.disconnect()
+        }
+
+        // The Location is a short-lived signed URL. Do not forward the GitHub token to it.
+        var downloadUrl = URL(redirect)
+        var redirects = 0
+        while (redirects < 4) {
+            if (downloadUrl.protocol != "https") {
+                throw IllegalStateException("GitHub returned an insecure artifact download link.")
+            }
+            val connection = (downloadUrl.openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = 20000
+                readTimeout = 120000
+                requestMethod = "GET"
+            }
+            val code = connection.responseCode
+            if (code in 300..399) {
+                val next = connection.getHeaderField("Location")
+                    ?: throw IllegalStateException("Artifact download redirect was incomplete.")
+                connection.disconnect()
+                downloadUrl = URL(downloadUrl, next)
+                redirects++
+                continue
+            }
+            if (code !in 200..299) {
+                connection.disconnect()
+                throw IllegalStateException("Artifact download failed (" + code + ").")
+            }
+            try {
+                connection.inputStream.use { input ->
+                    extractGlb(input, destination)
+                }
+            } finally {
+                connection.disconnect()
+            }
+            return
+        }
+        throw IllegalStateException("Artifact download used too many redirects.")
+    }
+
+    private fun extractGlb(archive: java.io.InputStream, destination: File) {
+        val parent = destination.parentFile
+            ?: throw IllegalStateException("The preview folder is unavailable.")
+        if (!parent.exists() && !parent.mkdirs()) {
+            throw IllegalStateException("Could not create the preview folder.")
+        }
+        val temporary = File(parent, destination.name + ".part")
+        temporary.delete()
+        var found = false
+        try {
+            ZipInputStream(archive).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    if (!entry.isDirectory && entry.name.substringAfterLast('/') == "output.glb") {
+                        if (found) throw IllegalStateException("The artifact contains duplicate GLB outputs.")
+                        var written = 0L
+                        FileOutputStream(temporary).use { output ->
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                val count = zip.read(buffer)
+                                if (count < 0) break
+                                written += count
+                                if (written > MAX_ASSET_BYTES) {
+                                    throw IllegalStateException("Generated GLB exceeds the 50 MB limit.")
+                                }
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                        if (written < 20L) throw IllegalStateException("Generated GLB is incomplete.")
+                        val header = ByteArray(4)
+                        FileInputStream(temporary).use { file -> 
+                            if (file.read(header) != 4 || String(header, Charsets.US_ASCII) != "glTF") {
+                                throw IllegalStateException("The generated file is not a valid GLB.")
+                            }
+                        }
+                        found = true
+                    }
+                    zip.closeEntry()
+                }
+            }
+            if (!found) throw IllegalStateException("The downloaded artifact did not contain output.glb.")
+            if (destination.exists() && !destination.delete()) {
+                throw IllegalStateException("Could not replace the previous preview file.")
+            }
+            if (!temporary.renameTo(destination)) {
+                throw IllegalStateException("Could not save the generated preview file.")
+            }
+        } catch (exception: Exception) {
+            temporary.delete()
+            throw exception
+        }
+    }
+
+    private data class ApiResponse(val code: Int, val body: String) {
+        fun json(): JSONObject = if (body.isBlank()) JSONObject() else JSONObject(body)
+    }
+
+    private fun apiRequest(
         token: String,
         method: String,
         path: String,
-        body: String? = null,
-    ): JSONObject {
-        val connection = (URL(base + path).openConnection() as HttpURLConnection).apply {
+        body: JSONObject? = null,
+    ): ApiResponse {
+        val connection = (URL(API_ROOT + "/repos/" + REPOSITORY + path)
+            .openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             requestMethod = method
-            connectTimeout = 15000
-            readTimeout = 30000
-            setRequestProperty("Authorization", "Bearer $token")
-            setRequestProperty("Accept", "application/json")
+            connectTimeout = 20000
+            readTimeout = 35000
+            setRequestProperty("Authorization", "Bearer " + token)
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("X-GitHub-Api-Version", API_VERSION)
+            setRequestProperty("User-Agent", "HallsForge-Android")
             if (body != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
         }
         try {
-            if (body != null) connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            if (body != null) {
+                connection.outputStream.use { output ->
+                    output.write(body.toString().toByteArray(Charsets.UTF_8))
+                }
+            }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val payload = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
-                val detail = runCatching { JSONObject(payload).optString("detail") }.getOrNull()
-                throw IllegalStateException(detail?.takeIf { it.isNotBlank() } ?: "Server request failed ($code).")
+                val detail = runCatching { JSONObject(payload).optString("message") }.getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                val message = when (code) {
+                    401 -> "GitHub rejected the token. Check that it is valid and has not expired."
+                    403 -> "GitHub denied access. The HallsForge token needs repository Actions permission set to Read and write."
+                    404 -> "The HallsForge workflow or generation run could not be found."
+                    422 -> "GitHub rejected the generation request. Check the script size and workflow inputs."
+                    else -> detail ?: "GitHub API request failed (" + code + ")."
+                }
+                throw IllegalStateException(message)
             }
-            return JSONObject(payload)
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    fun downloadAsset(base: String, token: String, id: String, destination: File) {
-        val connection = (URL("$base/v1/generations/$id/asset").openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15000
-            readTimeout = 120000
-            setRequestProperty("Authorization", "Bearer $token")
-            setRequestProperty("Accept", "model/gltf-binary")
-        }
-        try {
-            if (connection.responseCode !in 200..299) {
-                val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                throw IllegalStateException("Could not download the GLB (${connection.responseCode}). $detail")
-            }
-            destination.parentFile?.mkdirs()
-            connection.inputStream.use { input ->
-                FileOutputStream(destination).use { output -> input.copyTo(output) }
-            }
-            if (destination.length() < 20 || destination.length() > 50L * 1024L * 1024L) {
-                destination.delete()
-                throw IllegalStateException("The server returned an invalid or oversized GLB file.")
-            }
+            return ApiResponse(code, payload)
         } finally {
             connection.disconnect()
         }
     }
 }
+
+
 
 private fun saveToDownloads(context: Context, source: File, fileName: String): Uri {
     val values = ContentValues().apply {
@@ -586,8 +832,8 @@ private fun saveToDownloads(context: Context, source: File, fileName: String): U
 }
 
 private object SecureTokenStore {
-    private const val ALIAS = "hallsforge-api-token"
-    private const val PREF_KEY = "encrypted_api_token"
+    private const val ALIAS = "hallsforge-github-token"
+    private const val PREF_KEY = "encrypted_github_token"
 
     fun write(context: Context, value: String) {
         if (value.isBlank()) {
