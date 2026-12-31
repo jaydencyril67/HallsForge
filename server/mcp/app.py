@@ -477,7 +477,10 @@ def _transport_security() -> TransportSecuritySettings:
 
 # Keep the MCP SDK's route and lifespan on the root app; mounting its default
 # /mcp route beneath another /mcp mount would accidentally produce /mcp/mcp.
-app = mcp.streamable_http_app(\n    stateless_http=True,\n    transport_security=_transport_security(),\n)
+app = mcp.streamable_http_app(
+    stateless_http=True,
+    transport_security=_transport_security(),
+)
 app.router.routes.extend([
     Route("/health", health, methods=["GET"]),
     Route("/.well-known/oauth-protected-resource", oauth_resource_metadata, methods=["GET"]),
