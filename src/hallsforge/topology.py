@@ -1,5 +1,6 @@
-"""Polygon topology inspection and non-destructive edit operations."""
+"""Polygon topology inspection and attribute-aware mesh operations."""
 import numpy as np
+
 from .errors import GeometryError
 from .mesh import Mesh
 
@@ -8,7 +9,8 @@ def _face_normal(points):
     points=np.asarray(points,dtype=float)
     normal=np.sum(np.cross(points,np.roll(points,-1,axis=0)),axis=0)
     length=np.linalg.norm(normal)
-    if not np.isfinite(length) or length<1e-12: raise GeometryError("Face has no stable normal.")
+    if not np.isfinite(length) or length<1e-12:
+        raise GeometryError("Face has no stable normal.")
     return normal/length
 
 
@@ -20,43 +22,175 @@ def face_adjacency(mesh: Mesh):
     return adjacency
 
 
+def edge_ring(mesh: Mesh,edge):
+    """Return the connected ring of opposite edges across adjacent quad faces."""
+    adjacency=face_adjacency(mesh)
+    if len(edge)!=2:
+        raise GeometryError("An edge must contain two vertex indices.")
+    start=tuple(sorted(map(int,edge)))
+    if start not in adjacency:
+        raise GeometryError(f"Start edge {start} is not part of the mesh.")
+    found={start}
+    pending=[start]
+    while pending:
+        current=pending.pop()
+        incident=adjacency[current]
+        if len(incident)>2:
+            raise GeometryError(f"Edge {current} is non-manifold.")
+        for fi in incident:
+            face=mesh.faces[fi]
+            if len(face)!=4:
+                raise GeometryError(f"Edge ring reached non-quad face {fi}.")
+            pos=next(i for i in range(4)
+                     if tuple(sorted((face[i],face[(i+1)%4])))==current)
+            opposite=tuple(sorted((face[(pos+2)%4],face[(pos+3)%4])))
+            if opposite not in found:
+                found.add(opposite)
+                pending.append(opposite)
+    return tuple(sorted(found))
+
+
+def edge_loop(mesh: Mesh,edge):
+    """Trace an ordered edge path through quad faces using the straightest continuation."""
+    adjacency=face_adjacency(mesh)
+    if len(edge)!=2:
+        raise GeometryError("An edge must contain two vertex indices.")
+    start=tuple(sorted(map(int,edge)))
+    if start not in adjacency:
+        raise GeometryError(f"Start edge {start} is not part of the mesh.")
+    if len(adjacency[start])>2:
+        raise GeometryError("Edge loop cannot cross a non-manifold edge.")
+
+    def walk(first,origin,blocked):
+        result=[]
+        current=first
+        vertex=origin
+        visited=set(blocked)
+        while True:
+            other=current[1] if current[0]==vertex else current[0]
+            incoming=mesh.vertices[other]-mesh.vertices[vertex]
+            incoming_length=np.linalg.norm(incoming)
+            if incoming_length<1e-12:
+                break
+            incoming/=incoming_length
+            candidates=set()
+            for fi in adjacency[current]:
+                face=mesh.faces[fi]
+                if len(face)!=4:
+                    continue
+                pos=face.index(vertex)
+                for candidate_vertex in (face[pos-1],face[(pos+1)%4]):
+                    candidate=tuple(sorted((vertex,candidate_vertex)))
+                    if candidate!=current and candidate not in visited:
+                        candidates.add(candidate)
+            if not candidates:
+                break
+            scored=[]
+            for candidate in candidates:
+                endpoint=candidate[1] if candidate[0]==vertex else candidate[0]
+                direction=mesh.vertices[endpoint]-mesh.vertices[vertex]
+                length=np.linalg.norm(direction)
+                if length<1e-12:
+                    continue
+                score=float(np.dot(-incoming,direction/length))
+                scored.append((score,candidate,endpoint))
+            if not scored:
+                break
+            scored.sort(key=lambda item:(-item[0],item[1]))
+            _,nxt,endpoint=scored[0]
+            result.append(nxt)
+            visited.add(nxt)
+            current,vertex=nxt,endpoint
+        return result
+
+    left=walk(start,start[0],{start})
+    right=walk(start,start[1],{start,*left})
+    return tuple(list(reversed(left))+[start]+right)
+
+
 def triangulate_mesh(mesh: Mesh):
-    triangles=mesh.triangulated_faces(); corner_ids=mesh.triangulated_corner_indices()
-    face_sources=np.repeat(np.arange(mesh.face_count),[len(face)-2 for face in mesh.faces])
+    triangles=mesh.triangulated_faces()
+    corner_ids=mesh.triangulated_corner_indices()
+    face_sources=np.repeat(np.arange(mesh.face_count),
+                           [len(face)-2 for face in mesh.faces])
     corner_attrs={k:v[corner_ids.reshape(-1)] for k,v in mesh.corner_attributes.items()}
     corner_uvs=None if mesh.corner_uvs is None else mesh.corner_uvs[corner_ids.reshape(-1)]
     return Mesh(mesh.vertices,triangles,mesh.uvs,corner_uvs,mesh.vertex_attributes,
                 {k:v[face_sources] for k,v in mesh.face_attributes.items()},corner_attrs)
 
 
+def _group_values(values,groups):
+    output=[]
+    for group in groups:
+        if values.dtype.kind in "biuUS":
+            output.append(values[group[0]])
+        else:
+            output.append(np.mean(values[group],axis=0))
+    return np.asarray(output)
+
+
 def merge_vertices(mesh: Mesh,tolerance=1e-8):
-    if not np.isfinite(tolerance) or tolerance<=0: raise GeometryError("Weld tolerance must be positive and finite.")
-    buckets={}; remap=np.empty(mesh.vertex_count,dtype=np.int64); points=[]; groups=[]
+    """Weld nearby positions while keeping surviving face-corner data aligned."""
+    if not np.isfinite(tolerance) or tolerance<=0:
+        raise GeometryError("Weld tolerance must be positive and finite.")
+    buckets={}
+    remap=np.empty(mesh.vertex_count,dtype=np.int64)
+    points=[]
+    groups=[]
     for i,point in enumerate(mesh.vertices):
         key=tuple(np.floor(point/tolerance+0.5).astype(np.int64))
-        if key not in buckets: buckets[key]=len(points); points.append(point.copy()); groups.append([])
-        remap[i]=buckets[key]; groups[remap[i]].append(i)
+        if key not in buckets:
+            buckets[key]=len(points)
+            points.append(point.copy())
+            groups.append([])
+        remap[i]=buckets[key]
+        groups[remap[i]].append(i)
     faces=[]
-    for face in mesh.faces:
-        mapped=tuple(int(remap[i]) for i in face)
-        if len(set(mapped))>=3: faces.append(mapped)
-    if not faces: raise GeometryError("Welding collapsed every face in the mesh.")
-    vertex_attrs={k:np.asarray([np.mean(v[g],axis=0) for g in groups]) for k,v in mesh.vertex_attributes.items()}
-    uvs=None if mesh.uvs is None else np.asarray([np.mean(mesh.uvs[g],axis=0) for g in groups])
-    return Mesh(np.asarray(points),faces,uvs,mesh.corner_uvs,vertex_attrs,
-                mesh.face_attributes,mesh.corner_attributes)
+    kept_faces=[]
+    corner_ids=[]
+    offset=0
+    for fi,face in enumerate(mesh.faces):
+        mapped=[]
+        source_corners=[]
+        for local,vertex in enumerate(face):
+            new_vertex=int(remap[vertex])
+            if mapped and mapped[-1]==new_vertex:
+                continue
+            mapped.append(new_vertex)
+            source_corners.append(offset+local)
+        if len(mapped)>1 and mapped[0]==mapped[-1]:
+            mapped.pop()
+            source_corners.pop()
+        if len(set(mapped))>=3:
+            faces.append(tuple(mapped))
+            kept_faces.append(fi)
+            corner_ids.extend(source_corners)
+        offset+=len(face)
+    if not faces:
+        raise GeometryError("Welding collapsed every face in the mesh.")
+    vertex_attrs={k:_group_values(v,groups) for k,v in mesh.vertex_attributes.items()}
+    uvs=None if mesh.uvs is None else _group_values(mesh.uvs,groups)
+    corner_uvs=None if mesh.corner_uvs is None else mesh.corner_uvs[np.asarray(corner_ids)]
+    return Mesh(np.asarray(points),faces,uvs,corner_uvs,vertex_attrs,
+                {k:v[kept_faces] for k,v in mesh.face_attributes.items()},
+                {k:v[np.asarray(corner_ids)] for k,v in mesh.corner_attributes.items()})
 
 
 def remove_degenerate_faces(mesh: Mesh,area_epsilon=1e-12):
-    if not np.isfinite(area_epsilon) or area_epsilon<0: raise GeometryError("Area epsilon must be finite and non-negative.")
+    if not np.isfinite(area_epsilon) or area_epsilon<0:
+        raise GeometryError("Area epsilon must be finite and non-negative.")
     kept=[]
     for index,face in enumerate(mesh.faces):
         points=mesh.vertices[np.asarray(face)]
         area=0.5*np.linalg.norm(np.sum(np.cross(points,np.roll(points,-1,axis=0)),axis=0))
-        if area>area_epsilon: kept.append(index)
-    if not kept: raise GeometryError("No non-degenerate faces remain.")
+        if area>area_epsilon:
+            kept.append(index)
+    if not kept:
+        raise GeometryError("No non-degenerate faces remain.")
     faces=[mesh.faces[i] for i in kept]
-    corner_ids=np.concatenate([np.arange(sum(len(f) for f in mesh.faces[:i]),sum(len(f) for f in mesh.faces[:i+1])) for i in kept])
+    corner_ids=np.concatenate([
+        np.arange(sum(len(f) for f in mesh.faces[:i]),
+                  sum(len(f) for f in mesh.faces[:i+1])) for i in kept])
     corner_uvs=None if mesh.corner_uvs is None else mesh.corner_uvs[corner_ids]
     return Mesh(mesh.vertices,faces,mesh.uvs,corner_uvs,mesh.vertex_attributes,
                 {k:v[kept] for k,v in mesh.face_attributes.items()},
@@ -64,13 +198,52 @@ def remove_degenerate_faces(mesh: Mesh,area_epsilon=1e-12):
 
 
 def extrude_face(mesh: Mesh,face_index: int,distance: float):
+    """Extrude a polygon face and carry its vertex, face and corner data."""
     if int(face_index)!=face_index or not 0<=face_index<mesh.face_count:
         raise GeometryError("Face index is outside the mesh.")
-    if not np.isfinite(distance) or abs(distance)<1e-12: raise GeometryError("Extrusion distance must be finite and non-zero.")
-    face=mesh.faces[int(face_index)]; selected=mesh.vertices[np.asarray(face)]
-    normal=_face_normal(selected); offset=normal*float(distance)
-    new_vertices=np.vstack((mesh.vertices,selected+offset)); new_ids=list(range(mesh.vertex_count,mesh.vertex_count+len(face)))
-    new_faces=[f for i,f in enumerate(mesh.faces) if i!=face_index]; new_faces.append(tuple(new_ids))
+    if not np.isfinite(distance) or abs(distance)<1e-12:
+        raise GeometryError("Extrusion distance must be finite and non-zero.")
+    face=mesh.faces[int(face_index)]
+    selected=mesh.vertices[np.asarray(face)]
+    normal=_face_normal(selected)
+    offset=normal*float(distance)
+    new_vertices=np.vstack((mesh.vertices,selected+offset))
+    new_ids=list(range(mesh.vertex_count,mesh.vertex_count+len(face)))
+    faces=[f for i,f in enumerate(mesh.faces) if i!=face_index]
+    kept_faces=[i for i in range(mesh.face_count) if i!=face_index]
+    faces.append(tuple(new_ids))
+    face_sources=kept_faces+[face_index]
     for i in range(len(face)):
-        j=(i+1)%len(face); new_faces.append((face[i],face[j],new_ids[j],new_ids[i]))
-    return Mesh(new_vertices,new_faces)
+        j=(i+1)%len(face)
+        faces.append((face[i],face[j],new_ids[j],new_ids[i]))
+        face_sources.append(face_index)
+    old_offsets=np.cumsum([0]+[len(f) for f in mesh.faces[:-1]]).tolist()
+    source_corner=[(old_offsets[face_index]+i,old_offsets[face_index]+i,0.0)
+                   for i in range(len(face))]
+    corner_sources=[]
+    for fi in kept_faces:
+        start=old_offsets[fi]
+        corner_sources.extend((start+i,start+i,0.0) for i in range(len(mesh.faces[fi])))
+    corner_sources.extend(source_corner)
+    for i in range(len(face)):
+        j=(i+1)%len(face)
+        corner_sources.extend((source_corner[i],source_corner[j],
+                               source_corner[j],source_corner[i]))
+    def interpolate(array,sources):
+        if array is None:
+            return None
+        out=[]
+        for a,b,t in sources:
+            if array.dtype.kind in "biuUS":
+                out.append(array[a] if t<0.5 else array[b])
+            else:
+                out.append(array[a]*(1-t)+array[b]*t)
+        return np.asarray(out)
+    vertex_sources=[(i,i,0.0) for i in range(mesh.vertex_count)]
+    vertex_sources.extend((v,v,0.0) for v in face)
+    uvs=interpolate(mesh.uvs,vertex_sources)
+    vattrs={k:interpolate(v,vertex_sources) for k,v in mesh.vertex_attributes.items()}
+    fattrs={k:v[np.asarray(face_sources)] for k,v in mesh.face_attributes.items()}
+    cuvs=interpolate(mesh.corner_uvs,corner_sources)
+    cattrs={k:interpolate(v,corner_sources) for k,v in mesh.corner_attributes.items()}
+    return Mesh(new_vertices,faces,uvs,cuvs,vattrs,fattrs,cattrs)

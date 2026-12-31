@@ -1,75 +1,57 @@
 # HallsForge
 
-**A Blender-independent procedural 3D geometry engine.** HallsForge is a modular
-Python toolkit for constructing, editing, converting, and exporting geometry
-for real-time applications such as Godot.
+**A Blender-independent procedural 3D geometry and modelling engine.** HallsForge is a modular Python toolkit for constructing, editing, converting, and exporting geometry for real-time applications such as Godot.
 
-> **Current milestone: Core 0.3.0 — Advanced Modelling.** The engine now includes
-> practical mesh editing, loft/sweep surfaces, UV seams, and named mesh attributes.
-> It is an evolving geometry engine, not yet a full desktop DCC replacement.
+> **Current milestone: Core 0.4.0 — Geometry & Surface Studio.** The engine now includes more topology editing, UV chart workflows, normal/tangent generation, bicubic surface patches, advanced loft/sweep controls, and linked scene instances. It is an evolving geometry engine, not yet a full desktop DCC replacement.
 
 ## Geometry and modelling systems
 
 | System | Current working capabilities |
 | --- | --- |
-| Mesh data | Shared positions, polygon faces, topology, vertex/face/corner attribute domains |
-| UVs | Legacy per-vertex UVs, per-corner UVs for seams, planar projection, GLB seam-safe export |
+| Mesh data | Shared positions, polygon faces, vertex/face/corner attribute domains |
 | Primitives | Cube, plane, UV sphere, cylinder, cone, torus |
 | Transforms | Translation, rotation, scaling, composed affine transforms and mirrored winding correction |
-| Topology | Face adjacency, triangulation, vertex welding, degenerate-face cleanup |
-| Vertex editing | Move selections and set individual vertex positions |
-| Edge editing | Split selected edges with interpolated vertex and corner data |
-| Loop cuts | Continuous quad-strip cuts, stopping at strip boundaries |
-| Face editing | Planar face inset with optional recessed depth |
-| Modifiers | Face extrusion, Catmull-Clark subdivision, per-edge-width multi-segment bevel |
+| Topology | Face adjacency, edge-loop tracing, edge-ring traversal, triangulation, vertex welding, degenerate-face cleanup |
+| Vertex editing | Move, position-set, nearest-target vertex snapping |
+| Edge editing | Selected-edge splitting, quad-strip loop cuts, boundary-loop bridging with intermediate rings |
+| Face editing | Planar simple-polygon n-gon inset, optional recessed depth, face extrusion |
+| Modifiers | Catmull-Clark subdivision with attribute interpolation; profile-controlled multi-segment bevel |
+| UVs | Per-corner UV seams, island discovery, per-face planar chart unwrap, regular-grid island packing |
+| Shading data | Face, area-weighted vertex, split corner normals and UV-aware per-corner tangent frames |
 | Curves | Arbitrary-degree Bézier curves and Catmull-Rom interpolating splines |
-| Surfaces | Parametric surfaces, plane and sphere helpers, quad tessellation |
-| Loft | Connect aligned 3D profiles; optional closed lofts and end caps |
-| Sweep | Sweep a 2D polygon profile along a path using parallel-transport frames |
+| Surfaces | Parametric surfaces, plane/sphere helpers, bicubic Bézier surface patches |
+| Loft | Aligned profiles, closed lofts, caps and smooth Catmull-Rom profile interpolation |
+| Sweep | Parallel-transport frames, independent twist and taper controls, optional end caps |
 | Metaballs | Additive Gaussian implicit fields with smooth blending |
 | Volumes | Regular scalar voxel grids and marching-cubes extraction |
 | Boolean | Union, difference, intersection using optional Manifold3D |
-| Scene graph | Parent/child nodes, local/world transforms and mesh instances |
-| Export | glTF 2.0 binary (.glb) export for meshes/scenes, corner-UV support and GLB validation |
+| Scene graph | Parent/child transforms, shared-mesh linked instances and world-space instances |
+| Export | glTF 2.0 binary (.glb), UV-seam-safe geometry, shared scene geometry and GLB validation |
 | CI | Tests on pushes and pull requests, plus workflow dispatch |
 
-## Modelling limits in 0.3.0
+## Geometry limits in 0.4.0
 
-The first inset operator works on planar polygon faces. Loop cuts require a
-continuous strip of quad faces. Edge splitting works on selected polygon edges.
-Loft profiles must have the same number of points in consistent order.
+Inset supports planar, simple polygons, including concave n-gons. Self-intersecting, materially non-planar, or over-inset faces are rejected. Loop cuts traverse continuous quad strips. Edge-loop tracing follows the straightest continuation through adjacent quads; edge-ring traversal crosses opposite edges in quad faces. Bridge operations require two ordered boundary loops with matching vertex counts.
 
-Sweep currently accepts a closed 2D profile and an open sampled path. Its
-parallel-transport frames reduce unwanted twisting on curved paths.
+The current bevel kernel supports closed, consistently wound convex meshes. It supports per-edge widths, up to 32 segments and a profile control, but does not yet handle arbitrary open or concave topology. It rejects unsupported inputs rather than silently returning unreliable geometry.
 
-The bevel operator supports closed, consistently wound convex polygon meshes.
-Its width can be a single value or a map of canonical edge pairs to different
-widths. A segment count greater than one creates a faceted rounded profile.
-Open and concave bevel inputs are rejected rather than silently producing
-unreliable topology.
+## UV workflow
 
-## Mesh attributes and UVs
+UV seam tags are stored as per-corner metadata, so marking seams does not duplicate geometric vertices. Island discovery follows shared edges unless a seam is marked or UV coordinates are discontinuous. The current unwrap operation creates independent planar charts per polygon, then packs them on a regular grid. This is a reliable starter unwrap, not yet an angle-based or least-squares conformal unwrap for large connected charts.
 
-Mesh data can hold named attributes on three domains:
+UVs remain per-corner capable and GLB export expands vertices only where a seam requires it. Named custom attributes, computed normals and tangents are available in HallsForge's mesh model; custom glTF attribute serialization and tangent export are future work.
 
-- **Vertex:** one value per geometric vertex (for example weights or scalar fields).
-- **Face:** one value per polygon (for example material or region identifiers).
-- **Corner:** one value per polygon loop (for example per-face normals or seam metadata).
+## Normals and tangents
 
-The legacy per-vertex UV array remains available. Per-corner UVs let one shared
-geometric vertex use different texture coordinates on adjacent faces. The GLB
-exporter expands vertices at export time where needed, preserving UV seams in
-the glTF representation.
+Normal helpers calculate winding-aware face normals, area-weighted smooth vertex normals, and per-corner normals split by angle and explicit sharp edges. Tangents are generated per corner from UV derivatives and retain separate frames across UV discontinuities. They are returned as data arrays; the current exporter does not yet serialize custom tangent streams.
 
-The current GLB exporter handles geometry and UV coordinates. Named custom
-attributes are currently retained in the HallsForge mesh model and editing
-operations, but are not yet serialized as custom glTF attributes. Full materials,
-textures, tangent generation, animation, and rigging remain future work.
+## Scene instancing
+
+Scene instances share the exact same Mesh object in memory while carrying independent transforms. Scene GLB export reuses one glTF geometry for nodes that reference the same mesh datablock.
 
 ## Boolean backend
 
-Boolean operations require closed, consistently wound positive-volume solids.
-Install the optional native backend with:
+Boolean operations require closed, consistently wound positive-volume solids. Install the optional native backend with:
 
     python -m pip install -e ".[booleans]"
 
@@ -83,45 +65,42 @@ Requires Python 3.11 or newer.
 
 ## Quick start
 
-Create a primitive and export it:
+Create, unwrap and export a surface:
 
-    from hallsforge import uv_sphere, export_glb
+    from hallsforge import uv_sphere, unwrap_uv, export_glb
 
-    sphere = uv_sphere(radius=1.25, segments=48, rings=24)
+    sphere = unwrap_uv(uv_sphere(radius=1.25, segments=48, rings=24))
     export_glb(sphere, "assets/sphere.glb", name="Sphere")
 
-Inset a face and split an edge:
+Bridge two mesh boundaries:
 
-    from hallsforge import Mesh, inset_faces, split_edges
-
-    box = Mesh.cube()
-    recessed_box = inset_faces(box, face_indices=1, thickness=0.1, depth=0.2)
-    refined_box = split_edges(box, edges=[(0, 1)], t=0.5)
-
-Loft between profiles:
-
-    from hallsforge import loft, export_glb
+    from hallsforge import Mesh, bridge_loops
 
     lower = [(-1,-1,0), (1,-1,0), (1,1,0), (-1,1,0)]
     upper = [(x,y,2) for x,y,_ in lower]
-    mesh = loft([lower, upper], cap_ends=True)
-    export_glb(mesh, "assets/loft.glb", name="Loft")
+    caps = Mesh(lower + upper, [(3,2,1,0), (4,5,6,7)])
+    solid = bridge_loops(caps, [0,1,2,3], [4,5,6,7], segments=2)
 
-Sweep a profile along a path:
+Build a bicubic surface patch:
+
+    import numpy as np
+    from hallsforge import BezierSurfacePatch, export_glb
+
+    controls = np.zeros((4,4,3))
+    for j in range(4):
+        for i in range(4):
+            controls[j,i] = [i/3, j/3, 0.15*np.sin(i*np.pi/3)*np.sin(j*np.pi/3)]
+    patch = BezierSurfacePatch(controls).tessellate(32, 32)
+    export_glb(patch, "assets/patch.glb", name="Bezier Patch")
+
+Build a tapered, twisting sweep:
 
     from hallsforge import sweep, export_glb
 
     profile = [(-0.2,-0.2), (0.2,-0.2), (0.2,0.2), (-0.2,0.2)]
     path = [(0,0,0), (0,0,1), (1,0,2), (2,1,3)]
-    mesh = sweep(profile, path)
+    mesh = sweep(profile, path, twist=1.2, scale=[1.0, 0.8, 0.6, 0.4])
     export_glb(mesh, "assets/sweep.glb", name="Sweep")
-
-Create UV seams and add named data:
-
-    from hallsforge import Mesh, planar_uv_map, set_attribute
-
-    mesh = planar_uv_map(Mesh.cube(), per_face=True)
-    mesh = set_attribute(mesh, "wear", [0.0] * mesh.vertex_count, domain="vertex")
 
 ## Run tests
 
@@ -130,29 +109,28 @@ Create UV seams and add named data:
 
 ## Source layout
 
-- mesh.py — polygon mesh, corner UVs and attribute storage
+- mesh.py — polygon mesh, corner UVs and named attribute storage
 - primitives.py — procedural primitive generators
-- transforms.py — affine matrix tools and mesh transforms
-- topology.py — adjacency and topology cleanup
-- editing.py — inset, loop cut, edge split and vertex editing
-- modifiers.py — extrusion, bevel and Catmull-Clark subdivision
-- attributes.py — named attribute and UV editing
-- paths.py — lofts and parallel-transport sweeps
+- transforms.py — affine transforms and winding correction
+- topology.py — adjacency, edge paths, welding and extrusion
+- editing.py — inset, bridge, loop cut, edge split, vertex editing/snapping
+- modifiers.py — bevel and attribute-aware Catmull-Clark subdivision
+- attributes.py / uv.py — named attributes, UV seams, islands, unwrapping and packing
+- normals.py — face/vertex/corner normals and tangent generation
+- paths.py — loft and parallel-transport sweep surfaces
+- surfaces.py — parametric and bicubic Bézier surface patches
 - booleans.py — solid Boolean operations
-- scene.py — hierarchical scene graph
-- curves.py / surfaces.py — curve and parametric surface systems
-- implicit.py / volume.py — implicit fields and volumetric geometry
-- conversion.py — representation conversion
-- export.py — GLB export and validation
+- scene.py — hierarchical scene graph and linked mesh instances
+- curves.py / implicit.py / volume.py — curves, implicit fields and volume data
+- conversion.py / export.py — representation conversion and GLB export
 
 ## Roadmap
 
-1. Robust n-gon inset, boundary-aware loop editing and broader bevel topology.
-2. Edge/vertex normals, tangents, split normals and richer mesh attribute interpolation.
-3. UV unwrapping, island packing, seam editing and multiple UV layers.
-4. More loft/sweep options, surface fitting, patch modelling and remeshing.
-5. Materials, textures, cameras, lights and animation tracks.
-6. Asset optimization, LOD generation and stronger Godot import validation.
+1. Generalized open/concave beveling and richer vertex/edge attribute domains.
+2. Connected-chart UV unwrapping, island rotation/packing heuristics and multiple UV sets.
+3. Custom glTF attribute/tangent export, materials, textures and shader-ready mesh streams.
+4. More advanced surface fitting, remeshing, geometry nodes and asset optimization.
+5. Cameras, lights, animation tracks and stronger Godot import validation.
 
 ## License
 
