@@ -897,6 +897,8 @@ private fun PreviewScreen(
     val sizeLabel = previewFile?.let {
         String.format(java.util.Locale.US, "%.1f KB", it.length() / 1024.0)
     } ?: "—"
+    var previewError by remember(revision) { mutableStateOf<String?>(null) }
+    var retryKey by remember(revision) { mutableStateOf(0) }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -925,7 +927,11 @@ private fun PreviewScreen(
             contentAlignment = Alignment.Center,
         ) {
             if (previewFile != null) {
-                ModelPreview(revision = revision)
+                ModelPreview(
+                    revision = "$revision-$retryKey",
+                    previewFile = previewFile,
+                    onPreviewError = { previewError = it },
+                )
                 Row(
                     modifier = Modifier.align(Alignment.TopStart)
                         .padding(12.dp)
@@ -936,18 +942,44 @@ private fun PreviewScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(Modifier.size(6.dp).background(Accent, CircleShape))
-                    Text("MODEL LOADED", color = Bright, fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                    Box(Modifier.size(6.dp).background(if (previewError == null) Accent else Color(0xFFFF9292), CircleShape))
+                    Text(
+                        if (previewError == null) "LOADING 3D MODEL" else "PREVIEW ERROR",
+                        color = Bright,
+                        fontSize = 7.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                    )
                 }
                 Text(
-                    "GLB  ·  " + sizeLabel,
+                    "GLB  ·  $sizeLabel",
                     modifier = Modifier.align(Alignment.BottomStart).padding(13.dp),
                     color = Bright.copy(alpha = 0.78f),
                     fontSize = 8.sp,
                     fontFamily = FontFamily.Monospace,
                 )
+                if (previewError != null) {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center)
+                            .padding(18.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(Color(0xF0181420))
+                            .border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(15.dp))
+                            .padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        Text("3D preview couldn't load", color = Bright, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(previewError ?: "Try loading the model again.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                        GhostActionButton(
+                            text = "RETRY PREVIEW",
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { previewError = null; retryKey++ },
+                        )
+                    }
+                }
             } else {
-                Text("No generated model is loaded.", color = Muted, fontSize = 12.sp)
+                Text("Generated model file is missing. Generate the asset again.", color = Muted, fontSize = 12.sp)
             }
         }
 
@@ -963,7 +995,7 @@ private fun PreviewScreen(
         GlassActionButton(
             text = "CONTINUE TO EXPORT",
             detail = "GLB  ·  READY TO SAVE",
-            enabled = previewFile != null,
+            enabled = previewFile?.isFile == true && previewFile.length() >= 20L,
             onClick = onContinue,
         )
     }
@@ -1210,42 +1242,129 @@ private fun GitHubSettingsDialog(
 
 
 @Composable
-private fun ModelPreview(revision: String) {
-    val context = LocalContext.current
+private fun ModelPreview(
+    revision: String,
+    previewFile: File,
+    onPreviewError: (String) -> Unit,
+) {
     AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { ctx ->
             val loader = WebViewAssetLoader.Builder()
-                .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(ctx))
                 .addPathHandler("/models/", object : WebViewAssetLoader.PathHandler {
                     override fun handle(path: String): WebResourceResponse? {
-                        val root = ctx.cacheDir.canonicalFile
-                        val file = File(root, path).canonicalFile
-                        if (!file.path.startsWith(root.path + File.separator) || !file.isFile) return null
-                        return WebResourceResponse("model/gltf-binary", "binary", FileInputStream(file))
+                        if (path != "preview.glb") {
+                            return WebResourceResponse(null, null, null).apply {
+                                setStatusCodeAndReasonPhrase(404, "Not Found")
+                            }
+                        }
+                        val file = File(ctx.cacheDir, "preview.glb")
+                        if (!file.isFile || file.length() < 20L) {
+                            return WebResourceResponse(null, null, null).apply {
+                                setStatusCodeAndReasonPhrase(404, "Generated model missing")
+                            }
+                        }
+                        return try {
+                            WebResourceResponse("model/gltf-binary", null, FileInputStream(file)).apply {
+                                responseHeaders = mapOf(
+                                    "Cache-Control" to "no-store, no-cache, must-revalidate",
+                                    "Access-Control-Allow-Origin" to "*",
+                                )
+                            }
+                        } catch (_: Exception) {
+                            WebResourceResponse(null, null, null).apply {
+                                setStatusCodeAndReasonPhrase(500, "Could not open generated model")
+                            }
+                        }
                     }
                 })
                 .build()
+
             WebView(ctx).apply {
-                setBackgroundColor(android.graphics.Color.rgb(12, 9, 20))
+                setBackgroundColor(android.graphics.Color.rgb(9, 7, 15))
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
                 settings.setSupportZoom(false)
+                settings.loadsImagesAutomatically = true
+                settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
+
                 webViewClient = object : WebViewClient() {
-                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                    override fun shouldInterceptRequest(
+                        view: WebView,
+                        request: WebResourceRequest,
+                    ): WebResourceResponse? {
                         return loader.shouldInterceptRequest(request.url)
                     }
+
+                    override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                        onPreviewError("")
+                    }
+
+                    override fun onPageFinished(view: WebView, url: String?) {
+                        view.evaluateJavascript("window.hallsForgePreviewStart && window.hallsForgePreviewStart()", null)
+                    }
+
+                    override fun onReceivedError(
+                        view: WebView,
+                        request: WebResourceRequest,
+                        error: android.webkit.WebResourceError,
+                    ) {
+                        if (request.isForMainFrame) {
+                            onPreviewError("Preview page failed to open (" + error.errorCode + "). Check the app assets and retry.")
+                        }
+                    }
+
+                    override fun onReceivedHttpError(
+                        view: WebView,
+                        request: WebResourceRequest,
+                        response: android.webkit.WebResourceResponse,
+                    ) {
+                        if (request.url.path == "/models/preview.glb") {
+                            onPreviewError("The generated GLB could not be read from app storage (HTTP " + response.statusCode + ").")
+                        }
+                    }
                 }
+
+                webChromeClient = object : android.webkit.WebChromeClient() {
+                    override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                        val text = message.message()
+                        if (message.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR &&
+                            text.contains("HALLSFORGE_PREVIEW_ERROR:")
+                        ) {
+                            onPreviewError(text.substringAfter("HALLSFORGE_PREVIEW_ERROR:").take(180))
+                        }
+                        return true
+                    }
+                }
+
                 tag = revision
-                loadUrl("$APP_ASSET_ORIGIN/assets/model_viewer.html?model=%2Fmodels%2Fpreview.glb")
+                if (!previewFile.isFile || previewFile.length() < 20L) {
+                    onPreviewError("The generated GLB is missing or incomplete in app storage.")
+                } else {
+                    try {
+                        val html = ctx.assets.open("model_viewer.html").bufferedReader(Charsets.UTF_8).use { it.readText() }
+                        loadDataWithBaseURL(
+                            "$APP_ASSET_ORIGIN/assets/",
+                            html,
+                            "text/html",
+                            "UTF-8",
+                            null,
+                        )
+                    } catch (_: Exception) {
+                        onPreviewError("The built-in 3D viewer page is missing from this app build.")
+                    }
+                }
             }
         },
         update = { webView ->
             if (webView.tag != revision) {
                 webView.tag = revision
                 webView.reload()
+            }
+            if (!previewFile.isFile || previewFile.length() < 20L) {
+                onPreviewError("The generated GLB is missing or incomplete in app storage.")
             }
         },
     )
