@@ -218,6 +218,34 @@ class _DisjointSet:
             self.rank[root_a]+=1
 
 
+def suggest_uv_seams(mesh: Mesh,*,sharp_angle_degrees=45.0):
+    """Suggest seam cuts along sharp manifold folds and all mesh boundary edges."""
+    if not np.isfinite(sharp_angle_degrees) or not 0<=sharp_angle_degrees<=180:
+        raise GeometryError("sharp_angle_degrees must be in [0, 180].")
+    adjacency=face_adjacency(mesh)
+    face_normals=[]
+    for fi,face in enumerate(mesh.faces):
+        points=mesh.vertices[np.asarray(face)]
+        normal=np.sum(np.cross(points,np.roll(points,-1,axis=0)),axis=0)
+        length=np.linalg.norm(normal)
+        if length<1e-12:
+            raise GeometryError(f"Cannot suggest UV seams from degenerate face {fi}.")
+        face_normals.append(normal/length)
+    threshold=np.cos(np.deg2rad(sharp_angle_degrees))
+    selected=[]
+    for edge,incident in adjacency.items():
+        if len(incident)==1:
+            selected.append(edge)
+        elif len(incident)==2:
+            cosine=float(np.clip(np.dot(face_normals[incident[0]],
+                                        face_normals[incident[1]]),-1.0,1.0))
+            if cosine<=threshold:
+                selected.append(edge)
+        else:
+            raise GeometryError(f"UV seam suggestion found non-manifold edge {edge}.")
+    return tuple(sorted(selected))
+
+
 def _automatic_closed_seams(mesh):
     """Choose a primal spanning forest as a cut for closed genus-zero components."""
     adjacency=face_adjacency(mesh)
@@ -465,8 +493,13 @@ def unwrap_uv(mesh: Mesh, *, seams=None, padding=0.02):
     return pack_uv_islands(result,padding=padding)
 
 
-def pack_uv_islands(mesh: Mesh,padding=0.02,columns=None):
-    """Pack existing UV islands into a regular grid inside the unit UV square."""
+def pack_uv_islands(mesh: Mesh,padding=0.02,columns=None,*,rotate=True):
+    """Pack UV islands with a rotation-aware shelf heuristic or explicit grid.
+
+    With columns=None, islands are sorted by footprint and packed into shelves.
+    Supplying columns retains deterministic grid placement for callers that
+    explicitly need a fixed grid layout.
+    """
     if mesh.corner_uvs is None:
         raise GeometryError("UV packing requires per-corner UV coordinates.")
     if not np.isfinite(padding) or not 0<=padding<0.25:
@@ -475,33 +508,104 @@ def pack_uv_islands(mesh: Mesh,padding=0.02,columns=None):
     count=len(islands)
     if count==0:
         raise GeometryError("There are no UV islands to pack.")
-    if columns is None:
-        columns=int(np.ceil(np.sqrt(count)))
-    if int(columns)!=columns or columns<1:
-        raise GeometryError("UV packing columns must be a positive integer.")
-    columns=min(int(columns),count)
-    rows=int(np.ceil(count/columns))
-    cell_w=1.0/columns
-    cell_h=1.0/rows
-    inner_w=cell_w*(1-2*padding)
-    inner_h=cell_h*(1-2*padding)
     offsets=_corner_offsets(mesh)
-    packed=mesh.corner_uvs.copy()
+    records=[]
     for index,faces in enumerate(islands):
         corner_ids=np.concatenate([
             np.arange(offsets[fi],offsets[fi]+len(mesh.faces[fi])) for fi in faces
         ])
-        values=packed[corner_ids]
+        values=mesh.corner_uvs[corner_ids]
         low,high=values.min(axis=0),values.max(axis=0)
         extent=high-low
         if np.any(extent<1e-12):
             raise GeometryError("A UV island has zero area and cannot be packed.")
-        scale=min(inner_w/extent[0],inner_h/extent[1])
-        used=extent*scale
-        col=index%columns
-        row=index//columns
-        origin=np.array([col*cell_w+padding*cell_w,
-                         row*cell_h+padding*cell_h])
-        origin+=(np.array([inner_w,inner_h])-used)*0.5
-        packed[corner_ids]=(values-low)*scale+origin
+        records.append({"index":index,"corner_ids":corner_ids,
+                        "values":values,"low":low,"extent":extent})
+    packed=mesh.corner_uvs.copy()
+    usable=1.0-2.0*padding
+    if columns is not None:
+        if int(columns)!=columns or columns<1:
+            raise GeometryError("UV packing columns must be a positive integer.")
+        column_count=min(int(columns),count)
+        row_count=int(np.ceil(count/column_count))
+        cell_w=usable/column_count
+        cell_h=usable/row_count
+        for record in records:
+            w,h=record["extent"]
+            options=[(w,h,False),(h,w,True)] if rotate else [(w,h,False)]
+            choices=[]
+            for oriented_w,oriented_h,turned in options:
+                scale=min(cell_w/oriented_w,cell_h/oriented_h)
+                choices.append((scale,oriented_w*scale,oriented_h*scale,turned))
+            scale,rw,rh,turned=max(choices,key=lambda item:item[0])
+            index=record["index"]
+            col=index%column_count
+            row=index//column_count
+            x=padding+col*cell_w+(cell_w-rw)*0.5
+            y=padding+row*cell_h+(cell_h-rh)*0.5
+            values=record["values"]-record["low"]
+            if turned:
+                values=np.column_stack((values[:,1],record["extent"][0]-values[:,0]))
+            packed[record["corner_ids"]]=np.array([x,y])+values*scale
+        return _copy(mesh,corner_uvs=packed)
+
+    ordered=sorted(records,key=lambda item:(
+        -float(np.max(item["extent"])),
+        -float(np.prod(item["extent"])),
+        item["index"]
+    ))
+
+    def attempt(scale):
+        placements=[]
+        x=y=padding
+        row_height=0.0
+        for record in ordered:
+            w,h=record["extent"]*scale
+            orientations=[(float(w),float(h),False)]
+            if rotate and abs(w-h)>1e-12:
+                orientations.append((float(h),float(w),True))
+            candidates=[]
+            for rw,rh,turned in orientations:
+                if rw<=usable+1e-12 and rh<=usable+1e-12 and x+rw<=1-padding+1e-12:
+                    candidates.append((max(row_height,rh),1-padding-(x+rw),rw,rh,turned))
+            if not candidates:
+                y+=row_height
+                x=padding
+                row_height=0.0
+                for rw,rh,turned in orientations:
+                    if rw<=usable+1e-12 and rh<=usable+1e-12 and y+rh<=1-padding+1e-12:
+                        candidates.append((rh,1-padding-rw,rw,rh,turned))
+            if not candidates:
+                return None
+            _,_,rw,rh,turned=min(candidates,key=lambda item:(item[0],item[1],item[4]))
+            if x+rw>1-padding+1e-12:
+                y+=row_height
+                x=padding
+                row_height=0.0
+            if y+rh>1-padding+1e-12:
+                return None
+            placements.append((record,x,y,turned))
+            x+=rw
+            row_height=max(row_height,rh)
+        return placements
+
+    high=min(usable/max(float(np.max(record["extent"])),1e-12)
+             for record in records)
+    low=0.0
+    best=None
+    for _ in range(48):
+        middle=(low+high)*0.5
+        candidate=attempt(middle)
+        if candidate is None:
+            high=middle
+        else:
+            low=middle
+            best=candidate
+    if best is None:
+        raise GeometryError("Could not pack the UV islands into the unit square.")
+    for record,x,y,turned in best:
+        values=record["values"]-record["low"]
+        if turned:
+            values=np.column_stack((values[:,1],record["extent"][0]-values[:,0]))
+        packed[record["corner_ids"]]=np.array([x,y])+values*low
     return _copy(mesh,corner_uvs=packed)

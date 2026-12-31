@@ -21,27 +21,30 @@ from .normals import (
 )
 from .paths import loft, sweep
 from .primitives import cone, cylinder, plane, torus, uv_sphere
-from .remesh import remesh_voxel
+from .remesh import remesh_adaptive, remesh_voxel
 from .scene import Scene, SceneNode
 from .surfaces import (
     BezierSurfacePatch, ParametricSurface, bezier_surface_patch,
     plane_surface, sphere_surface,
 )
 from .topology import (
-    edge_loop, edge_ring, extrude_face, face_adjacency, merge_vertices,
-    remove_degenerate_faces, topology_report, triangulate_mesh,
+    edge_loop, edge_ring, extrude_face, face_adjacency, fill_boundary_loops,
+    merge_vertices, orient_faces, remove_degenerate_faces,
+    remove_duplicate_faces, repair_mesh, topology_report, triangulate_mesh,
     validate_topology,
 )
+from .transfer import transfer_mesh_attributes
 from .transforms import (
     compose_transform, identity_matrix, rotation_matrix, scale_matrix,
     transform_mesh, translation_matrix,
 )
 from .uv import (
-    clear_uv_seams, mark_uv_seams, pack_uv_islands, unwrap_uv, uv_islands,
+    clear_uv_seams, mark_uv_seams, pack_uv_islands, suggest_uv_seams,
+    unwrap_uv, uv_islands,
 )
 from .volume import VoxelVolume
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 __all__ = [
     "BezierCurve", "BezierSurfacePatch", "CatmullRomSpline", "ExportError",
@@ -52,14 +55,15 @@ __all__ = [
     "compute_face_normals", "compute_tangents", "compute_vertex_normals",
     "cone", "cylinder", "curve_to_tube_mesh", "edge_loop", "edge_ring",
     "export_glb", "export_scene_glb", "extrude_face", "face_adjacency",
-    "get_attribute", "identity_matrix", "inset_faces", "loft", "loop_cut",
-    "mark_uv_seams", "merge_vertices", "move_vertices", "pack_uv_islands",
-    "planar_uv_map", "plane", "plane_surface", "remesh_voxel",
-    "remove_attribute", "remove_degenerate_faces", "rotation_matrix",
-    "scale_matrix", "set_attribute", "set_corner_uvs", "set_vertex_positions",
-    "set_vertex_uvs", "snap_vertices", "sphere_surface", "split_edges",
-    "subdivide_catmull_clark", "sweep", "to_mesh", "topology_report",
-    "torus", "transform_mesh", "translation_matrix", "triangulate_mesh",
-    "unwrap_uv", "uv_islands", "uv_sphere", "validate_glb",
-    "validate_topology",
+    "fill_boundary_loops", "get_attribute", "identity_matrix", "inset_faces",
+    "loft", "loop_cut", "mark_uv_seams", "merge_vertices", "move_vertices",
+    "orient_faces", "pack_uv_islands", "planar_uv_map", "plane",
+    "plane_surface", "remesh_adaptive", "remesh_voxel", "remove_attribute",
+    "remove_degenerate_faces", "remove_duplicate_faces", "repair_mesh",
+    "rotation_matrix", "scale_matrix", "set_attribute", "set_corner_uvs",
+    "set_vertex_positions", "set_vertex_uvs", "snap_vertices", "sphere_surface",
+    "split_edges", "subdivide_catmull_clark", "suggest_uv_seams", "sweep",
+    "to_mesh", "topology_report", "torus", "transfer_mesh_attributes",
+    "transform_mesh", "translation_matrix", "triangulate_mesh", "unwrap_uv",
+    "uv_islands", "uv_sphere", "validate_glb", "validate_topology",
 ]

@@ -94,14 +94,233 @@ def _profile_parameter(t,profile):
     return left/(left+right)
 
 
-def bevel_edges(mesh: Mesh,width,edges=None,tolerance=1e-8,segments=1,profile=0.5):
-    """Bevel selected edges on closed convex meshes with controllable rounded profiles.
+def _rotate_about_axis(vector,axis,angle):
+    return (vector*np.cos(angle)+np.cross(axis,vector)*np.sin(angle)+
+            axis*np.dot(axis,vector)*(1.0-np.cos(angle)))
 
-    Width may be a scalar or a mapping from canonical edge pairs to independent
-    widths. A segment count greater than one builds a faceted rounded profile.
-    profile=0.5 gives the neutral circular distribution; lower values concentrate
-    profile samples toward the center, higher values toward the ends. The current
-    geometric kernel intentionally rejects open and concave inputs.
+
+def _loop_corner_offsets(mesh):
+    return np.cumsum([0]+[len(face) for face in mesh.faces[:-1]]).tolist()
+
+
+def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
+    """Bevel isolated interior edges on planar-face open or concave surfaces."""
+    adjacency=face_adjacency(mesh)
+    selected=[]
+    occupied=set()
+    offsets=_loop_corner_offsets(mesh)
+    face_normals=[]
+    for fi,face in enumerate(mesh.faces):
+        points=mesh.vertices[np.asarray(face)]
+        normal=_face_normal(points)
+        scale=max(float(np.ptp(points,axis=0).max()),1.0)
+        if np.max(np.abs((points-points[0])@normal))>tolerance*10*scale:
+            raise GeometryError(f"Local bevel requires planar face polygons; face {fi} is non-planar.")
+        face_normals.append(normal)
+
+    for raw in chosen:
+        if len(raw)!=2:
+            raise GeometryError("Each bevel edge must contain two vertex indices.")
+        edge=tuple(sorted(map(int,raw)))
+        if edge not in adjacency:
+            raise GeometryError(f"Edge {edge} is not part of this mesh.")
+        if len(adjacency[edge])!=2:
+            raise GeometryError(f"Local bevel requires an interior manifold edge; {edge} has {len(adjacency[edge])} incident faces.")
+        a,b=edge
+        if a in occupied or b in occupied:
+            raise GeometryError("Local bevel currently requires selected edges to be vertex-disjoint.")
+        occupied.update(edge)
+        value=widths[edge]
+        if not np.isfinite(value) or value<=0:
+            raise GeometryError(f"Bevel width for edge {edge} must be positive and finite.")
+        face_a,face_b=adjacency[edge]
+        def oriented_edge(face):
+            for x,y in zip(face,face[1:]+face[:1]):
+                if (x,y)==(a,b):
+                    return 1
+                if (x,y)==(b,a):
+                    return -1
+            return 0
+        direction_a=oriented_edge(mesh.faces[face_a])
+        direction_b=oriented_edge(mesh.faces[face_b])
+        if direction_a==0 or direction_b==0 or direction_a==direction_b:
+            raise GeometryError(f"Bevel edge {edge} has inconsistent adjacent-face winding.")
+        axis=(mesh.vertices[b]-mesh.vertices[a])
+        length=float(np.linalg.norm(axis))
+        if length<1e-12:
+            raise GeometryError(f"Bevel edge {edge} has zero length.")
+        axis/=length
+        inward_a=np.cross(face_normals[face_a],axis*direction_a)
+        inward_b=np.cross(face_normals[face_b],axis*direction_b)
+        inward_a/=np.linalg.norm(inward_a)
+        inward_b/=np.linalg.norm(inward_b)
+        cosine=float(np.clip(np.dot(inward_a,inward_b),-1.0,1.0))
+        if cosine>0.9999:
+            raise GeometryError(f"Bevel edge {edge} is nearly coplanar and needs no bevel.")
+        if cosine<-0.999:
+            raise GeometryError(f"Bevel edge {edge} has an unstable 180-degree fold.")
+        center=value*(inward_a+inward_b)/(1.0+cosine)
+        radius_a=value*inward_a-center
+        radius_b=value*inward_b-center
+        radius=float(np.linalg.norm(radius_a))
+        if radius<1e-12:
+            raise GeometryError(f"Bevel edge {edge} has a degenerate profile.")
+        angle=float(np.arctan2(np.dot(axis,np.cross(radius_a,radius_b)),
+                               np.dot(radius_a,radius_b)))
+        endpoint_layers=[]
+        for endpoint in edge:
+            layers=[]
+            for layer in range(segments+1):
+                t=0.0 if layer==0 else 1.0 if layer==segments else _profile_parameter(layer/segments,profile)
+                offset=center+_rotate_about_axis(radius_a,axis,angle*t)
+                layers.append(mesh.vertices[endpoint]+offset)
+            endpoint_layers.append(layers)
+        # Keep enough room at both ends so independent bevel strips do not fold over.
+        shortest=min(
+            np.linalg.norm(mesh.vertices[v]-mesh.vertices[other])
+            for fi in (face_a,face_b)
+            for v in edge
+            for other in mesh.faces[fi]
+            if other!=v and tuple(sorted((v,other)))!=edge
+        )
+        if value>=0.5*shortest:
+            raise GeometryError(f"Bevel width for edge {edge} is too large for its adjacent face edges.")
+        selected.append({
+            "edge":edge,"a":a,"b":b,"fa":face_a,"fb":face_b,
+            "dir":direction_a,"layers_a":endpoint_layers[0],
+            "layers_b":endpoint_layers[1],
+        })
+
+    vertices=list(mesh.vertices.copy())
+    vertex_sources=[]
+    for record in selected:
+        record["ids_a"]=[]
+        record["ids_b"]=[]
+        for endpoint,layers,key in (
+            (record["a"],record["layers_a"],"ids_a"),
+            (record["b"],record["layers_b"],"ids_b")
+        ):
+            ids=[]
+            for point in layers:
+                ids.append(len(vertices))
+                vertices.append(point)
+                vertex_sources.append(endpoint)
+            record[key]=ids
+
+    replacements={}
+    for record in selected:
+        replacements[(record["fa"],record["a"])]=record["ids_a"][0]
+        replacements[(record["fa"],record["b"])]=record["ids_b"][0]
+        replacements[(record["fb"],record["a"])]=record["ids_a"][-1]
+        replacements[(record["fb"],record["b"])]=record["ids_b"][-1]
+
+    faces=[]
+    face_sources=[]
+    corner_sources=[]
+    for fi,face in enumerate(mesh.faces):
+        faces.append(tuple(replacements.get((fi,v),v) for v in face))
+        face_sources.append(fi)
+        corner_sources.extend(range(offsets[fi],offsets[fi]+len(face)))
+
+    def source_corner(fi,vertex):
+        face=mesh.faces[fi]
+        try:
+            local=face.index(vertex)
+        except ValueError as exc:
+            raise GeometryError("Bevel lost a source face corner.") from exc
+        return offsets[fi]+local
+
+    generated_face_sources=[]
+    generated_corner_specs=[]
+    for record in selected:
+        a,b,fa,fb=record["a"],record["b"],record["fa"],record["fb"]
+        ca_fa,cb_fa=source_corner(fa,a),source_corner(fa,b)
+        ca_fb,cb_fb=source_corner(fb,a),source_corner(fb,b)
+        for layer in range(segments):
+            t0=layer/segments
+            t1=(layer+1)/segments
+            a0,a1=record["ids_a"][layer:layer+2]
+            b0,b1=record["ids_b"][layer:layer+2]
+            if record["dir"]==1:
+                new_face=(b0,a0,a1,b1)
+            else:
+                new_face=(a0,b0,b1,a1)
+            faces.append(new_face)
+            face_sources.append(None)
+            generated_face_sources.append((fa,fb,(t0+t1)*0.5))
+            for vertex,layer_t in (
+                ((b,layer),t0),((a,layer),t0),
+                ((a,layer+1),t1),((b,layer+1),t1)
+            ) if record["dir"]==1 else (
+                ((a,layer),t0),((b,layer),t0),
+                ((b,layer+1),t1),((a,layer+1),t1)
+            ):
+                endpoint,layer_id=vertex
+                if endpoint==a:
+                    pair=(ca_fa,ca_fb)
+                else:
+                    pair=(cb_fa,cb_fb)
+                generated_corner_specs.append((pair[0],pair[1],layer_t))
+        if record["dir"]==1:
+            cap_a=[a]+list(reversed(record["ids_a"]))
+            cap_b=[b]+list(record["ids_b"])
+            cap_a_layers=[None]+list(reversed(range(segments+1)))
+            cap_b_layers=[None]+list(range(segments+1))
+        else:
+            cap_a=[a]+list(record["ids_a"])
+            cap_b=[b]+list(reversed(record["ids_b"]))
+            cap_a_layers=[None]+list(range(segments+1))
+            cap_b_layers=[None]+list(reversed(range(segments+1)))
+        for cap,endpoint,layers in (
+            (cap_a,a,cap_a_layers),(cap_b,b,cap_b_layers)
+        ):
+            faces.append(tuple(cap))
+            face_sources.append(None)
+            generated_face_sources.append((fa,fb,0.5))
+            source_pair=(source_corner(fa,endpoint),source_corner(fb,endpoint))
+            for layer_id in layers:
+                if layer_id is None:
+                    generated_corner_specs.append((source_pair[0],source_pair[1],0.5))
+                else:
+                    generated_corner_specs.append((source_pair[0],source_pair[1],
+                                                   layer_id/segments))
+
+    # Vertex-domain data and legacy vertex UVs duplicate the source endpoint values.
+    source_vertex_ids=list(range(mesh.vertex_count))+vertex_sources
+    vertex_uvs=None if mesh.uvs is None else mesh.uvs[np.asarray(source_vertex_ids)]
+    vertex_attributes={name:values[np.asarray(source_vertex_ids)]
+                       for name,values in mesh.vertex_attributes.items()}
+
+    # Face-domain data stays on original faces and blends across generated strips.
+    face_attributes={}
+    for name,values in mesh.face_attributes.items():
+        additions=[]
+        for fa,fb,t in generated_face_sources:
+            additions.append(_blend_attribute(values,fa,fb,t))
+        face_attributes[name]=np.concatenate((values,np.asarray(additions)),axis=0)
+
+    # Loop-domain UVs and attributes use the two actual incident face corners.
+    def make_corner_domain(values):
+        output=[values[index] for index in corner_sources]
+        for left,right,t in generated_corner_specs:
+            output.append(_blend_attribute(values,left,right,t))
+        return np.asarray(output)
+    corner_uvs=None if mesh.corner_uvs is None else make_corner_domain(mesh.corner_uvs)
+    corner_attributes={name:make_corner_domain(values)
+                       for name,values in mesh.corner_attributes.items()}
+    return Mesh(np.asarray(vertices),faces,vertex_uvs,corner_uvs,
+                vertex_attributes,face_attributes,corner_attributes)
+
+
+def bevel_edges(mesh: Mesh,width,edges=None,tolerance=1e-8,segments=1,
+                profile=0.5,method="auto"):
+    """Bevel selected edges using a convex clip kernel or a local concave/open kernel.
+
+    The auto kernel retains the original clipping construction for closed convex
+    solids. Other surfaces use the local kernel, which supports planar adjacent
+    faces on open and concave meshes when the selected interior edges are
+    vertex-disjoint. Boundary edges and overlapping vertex bevels are rejected
+    rather than generating non-manifold geometry.
     """
     if int(segments)!=segments or segments<1 or segments>32:
         raise GeometryError("Bevel segments must be an integer from 1 to 32.")
@@ -109,38 +328,51 @@ def bevel_edges(mesh: Mesh,width,edges=None,tolerance=1e-8,segments=1,profile=0.
         raise GeometryError("Bevel profile must be in [0, 1].")
     if not np.isfinite(tolerance) or tolerance<=0:
         raise GeometryError("Bevel tolerance must be positive and finite.")
+    if method not in ("auto","clip","local"):
+        raise GeometryError("Bevel method must be 'auto', 'clip', or 'local'.")
     adjacency=face_adjacency(mesh)
-    if any(len(fs)!=2 for fs in adjacency.values()):
-        raise GeometryError("Edge bevel currently requires a closed two-manifold mesh.")
-    normals=[_face_normal(mesh.vertices[np.asarray(face)]) for face in mesh.faces]
-    for fi,face in enumerate(mesh.faces):
-        plane_point=mesh.vertices[face[0]]
-        if np.max((mesh.vertices-plane_point)@normals[fi])>tolerance*10:
-            raise GeometryError("Edge bevel currently supports convex meshes with outward face winding.")
     if isinstance(width,dict):
-        chosen=list(width) if edges is None else [tuple(sorted(map(int,e))) for e in edges]
         widths={tuple(sorted(map(int,key))):float(value) for key,value in width.items()}
+        chosen=list(widths) if edges is None else [tuple(sorted(map(int,e))) for e in edges]
     else:
         chosen=mesh.edges.tolist() if edges is None else [tuple(sorted(map(int,e))) for e in edges]
         widths={tuple(sorted(map(int,key))):float(width) for key in chosen}
     if not chosen:
         return Mesh(mesh.vertices,mesh.faces,mesh.uvs,mesh.corner_uvs,
                     mesh.vertex_attributes,mesh.face_attributes,mesh.corner_attributes)
-    planes=[]
-    for raw in chosen:
-        if len(raw)!=2:
-            raise GeometryError("Each bevel edge must contain two vertex indices.")
-        edge=tuple(sorted(map(int,raw)))
+    for edge in chosen:
         if edge not in adjacency:
             raise GeometryError(f"Edge {edge} is not part of this mesh.")
-        value=widths.get(edge)
-        if value is None or not np.isfinite(value) or value<=0:
+        if edge not in widths or not np.isfinite(widths[edge]) or widths[edge]<=0:
             raise GeometryError(f"Bevel width for edge {edge} must be positive and finite.")
-        face_a,face_b=adjacency[edge]
+    closed_manifold=bool(adjacency) and all(len(incident)==2 for incident in adjacency.values())
+    convex=False
+    if closed_manifold:
+        try:
+            normals=[_face_normal(mesh.vertices[np.asarray(face)]) for face in mesh.faces]
+            convex=all(
+                np.max((mesh.vertices-mesh.vertices[face[0]])@normal)<=tolerance*10
+                for face,normal in zip(mesh.faces,normals)
+            )
+        except GeometryError:
+            convex=False
+    if method=="clip" and not (closed_manifold and convex):
+        raise GeometryError("The clip bevel method requires a closed, outward-wound convex mesh.")
+    if method=="local" or (method=="auto" and not (closed_manifold and convex)):
+        return _local_bevel(mesh,widths,chosen,int(segments),float(profile),float(tolerance))
+
+    normals=[_face_normal(mesh.vertices[np.asarray(face)]) for face in mesh.faces]
+    planes=[]
+    for edge in chosen:
+        incident=adjacency[edge]
+        if len(incident)!=2:
+            raise GeometryError(f"Clip bevel requires a two-manifold edge: {edge}.")
+        face_a,face_b=incident
         normal_a,normal_b=normals[face_a],normals[face_b]
         cosine=float(np.clip(np.dot(normal_a,normal_b),-1.0,1.0))
         if cosine<-0.999:
             raise GeometryError(f"Edge {edge} has an undefined bevel angle.")
+        value=widths[edge]
         center=(mesh.vertices[edge[0]]+mesh.vertices[edge[1]])*0.5-value*(normal_a+normal_b)/(1.0+cosine)
         for step in range(1,int(segments)+1):
             t=_profile_parameter(step/(int(segments)+1),profile)

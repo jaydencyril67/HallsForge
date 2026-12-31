@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hallsforge"
-version = "0.5.0"
+version = "0.6.0"
 description = "A modular procedural 3D geometry and modelling engine."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
 dependencies = ["numpy>=1.26", "scipy>=1.11", "scikit-image>=0.22", "trimesh>=4.0"]
 
 [project.optional-dependencies]

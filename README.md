@@ -1,73 +1,70 @@
 # HallsForge
 
-**A Blender-independent procedural 3D geometry and modelling engine.** HallsForge is a modular Python toolkit for constructing, editing, refining, converting, and exporting geometry for real-time applications such as Godot.
+**A Blender-independent procedural 3D geometry and modelling engine.** HallsForge is a modular Python toolkit for constructing, editing, refining, repairing, converting, and exporting geometry for real-time applications such as Godot.
 
-> **Current milestone: Core 0.5.0 — Geometry Core.** This milestone adds connected-chart conformal UV unwrapping, bevel data transfer, topology diagnostics, voxel remeshing, and glTF custom vertex streams for mesh attributes, normals and tangents.
+> **Current milestone: Core 0.6.0 — Geometry Processing.** This milestone adds local beveling for isolated interior edges on open/concave surfaces, rotation-aware UV packing and seam suggestions, barycentric attribute transfer, adaptive conforming refinement, and conservative topology repair.
 
-## Geometry and modelling systems
+## Geometry systems
 
-| System | Current working capabilities |
+| System | Current capabilities |
 | --- | --- |
-| Mesh data | Shared geometric vertices, polygon faces, vertex/face/corner attribute domains |
-| Primitives | Cube, plane, UV sphere, cylinder, cone, torus |
-| Transforms | Translation, rotation, scaling, composed affine transforms and mirrored winding correction |
-| Topology | Face adjacency, edge loops/rings, topology reports, manifold/winding checks, welding and cleanup |
-| Vertex editing | Move, position-set, nearest-target vertex snapping |
-| Edge editing | Selected-edge splitting, quad-strip loop cuts, boundary-loop bridging |
-| Face editing | Planar simple-polygon n-gon inset, recessed depth and face extrusion |
-| Modifiers | Attribute-aware Catmull-Clark subdivision; profiled multi-segment bevel with source-data transfer |
-| UVs | Per-corner seams, connected chart detection, LSCM unwrap, automatic closed-mesh cuts and island packing |
-| Shading data | Face, vertex and split corner normals; UV-aware tangent frames |
-| Remeshing | Uniform voxel remesh of closed solids with a voxel budget guard |
-| Curves | Arbitrary-degree Bézier curves and Catmull-Rom interpolating splines |
-| Surfaces | Parametric surfaces, bicubic Bézier patches, lofts and advanced sweeps |
+| Mesh data | Shared geometric vertices and vertex/face/corner attribute domains |
+| Topology | Edge loops/rings, topology reports, face orientation repair, hole filling, duplicate and degenerate face cleanup |
+| Vertex editing | Move, exact position-set, nearest-target snapping |
+| Edge editing | Edge splitting, quad-strip loop cuts, boundary-loop bridging |
+| Face editing | Planar n-gon inset, recessed depth and face extrusion |
+| Bevels | Profiled convex-solid clipping bevel; local multi-segment bevel on isolated interior edges of open/concave planar-faced surfaces |
+| Modifiers | Attribute-aware Catmull-Clark subdivision |
+| UVs | Per-corner seams, LSCM connected charts, sharp-edge seam suggestions, rotated grid/shelf packing |
+| Attribute transfer | Nearest-source-triangle barycentric transfer across changed topology |
+| Remeshing | Uniform voxel remesh and adaptive conforming edge refinement |
+| Shading | Face, vertex and split corner normals; UV-aware tangent frames |
+| Curves/surfaces | Bézier and Catmull-Rom curves, parametric and bicubic Bézier patches, lofts and sweeps |
 | Implicit/volume | Gaussian metaballs, scalar voxel grids and marching-cubes extraction |
-| Boolean | Union, difference and intersection using optional Manifold3D |
+| Boolean | Union, difference and intersection with optional Manifold3D |
 | Scene graph | Parent/child transforms and linked shared-mesh instances |
-| Export | GLB with UV seams, standard normals/tangents, custom vertex/face/corner streams and shared scene geometry |
-| CI | Full test suite on pushes and pull requests, plus workflow dispatch |
+| Export | GLB with UV seams, normals, tangents and custom vertex/face/corner streams |
 
-## Connected UV unwrapping
+## Generalized bevel coverage
 
-UV connectivity is represented per-corner, independently from the shared geometric vertex graph. Marking a seam therefore creates separate chart vertices without duplicating the source mesh positions.
+The default bevel method chooses a kernel based on the source mesh:
 
-unwrap_uv constructs each connected chart, opens closed components with a deterministic spanning-tree seam when no seam has been marked, and solves a least-squares conformal mapping (LSCM) system with the chart boundary constrained to a circle. The resulting charts are packed into the unit UV square.
+- **Closed convex solids:** the clipping-plane bevel kernel remains available for selected edges and per-edge widths.
+- **Open or concave surfaces:** the local bevel kernel supports isolated selected *interior manifold edges*, with planar adjacent polygon faces, per-edge widths and up to 32 profile segments.
 
-A chart must be topologically disk-like with one boundary loop. Components with multiple holes or handles need additional user-defined seams. The automatic seam strategy is a deterministic starter, not an artistic seam-placement system. Island packing currently uses a regular grid and does not rotate charts to optimize texture usage.
+The local kernel adds a bevel strip and endpoint caps, and transfers vertex, face and corner values (including UVs). It currently rejects selected boundary edges, non-manifold edges, overlapping selected-edge vertices, non-planar adjacent faces, nearly coplanar folds and widths that exceed local clearance. It is a useful generalized path, not yet a complete arbitrary-junction bevel solver. Vertex-corner patch generation for several bevelled edges meeting at one vertex remains future work.
 
-SciPy is a direct dependency because the conformal solver uses sparse least-squares linear algebra.
+Use bevel_edges(mesh, width, edges=[...], method="auto"). Set method="local" to explicitly request the local edge-strip kernel or method="clip" for the closed-convex clipping kernel.
 
-## Beveling and data transfer
+## UV seam placement and packing
 
-The bevel modifier still uses a clipping-plane construction for closed, consistently wound convex solids. It supports selected edges, per-edge widths, up to 32 segments and a profile control.
+suggest_uv_seams(mesh, sharp_angle_degrees=45) returns boundary edges and manifold folds at or above the selected dihedral threshold. The result can be passed to unwrap_uv(mesh, seams=...).
 
-Generated bevel geometry now receives transferred vertex, face and corner values, including both legacy vertex UVs and per-corner UV seams. Transfer samples the nearest source surface triangles. This preserves usable data through typical bevels, but categorical attributes at newly created bevel surfaces inherit a nearest source value; it is not a substitute for a full general-purpose topology kernel.
+Connected-chart unwrapping uses LSCM with per-corner chart vertices. Closed components without supplied seams get an automatic spanning-tree cut. Packing now supports rotated grid cells and a rotation-aware shelf heuristic when columns=None. Packing remains deterministic; it does not yet use a full MaxRects optimizer or material-aware texel-density constraints.
 
-Open and concave bevel inputs remain unsupported and are rejected. Generalized local beveling on arbitrary manifold and non-manifold topology remains a future geometry-core task.
+## Attribute transfer
 
-## Mesh attributes and GLB export
+transfer_mesh_attributes(source, target) samples the closest source triangle for every target vertex and target face loop. Continuous vertex and corner values use barycentric interpolation; categorical values choose the strongest barycentric contributor. Face-domain values inherit the nearest source face.
 
-Numeric vertex, face and corner attributes are emitted as glTF custom vertex attributes using HallsForge semantics such as _HF_VERTEX_WEIGHT, _HF_FACE_MATERIAL_ID and _HF_CORNER_COLOR. Face- and corner-domain values are expanded to the exported triangle-corner layout as needed. Custom attributes must be numeric scalar, vec2, vec3 or vec4 values.
+Both remesh_voxel and remesh_adaptive transfer attributes by default. A max_distance guard is available to reject transfers that are too far from the source surface. UV seams are sampled per target corner; when a target point lies exactly on a source seam, the nearest-triangle tie may select either side.
 
-Normals and UV-derived tangents are also written to the standard glTF NORMAL and TANGENT attributes. Tangents are generated when UV coordinates are present. Attribute names are sanitized into stable glTF semantic identifiers; names that sanitize to the same semantic should be avoided.
+## Adaptive remeshing
 
-## Topology diagnostics
+remesh_adaptive(mesh, target_edge_length) triangulates the input and conformingly splits shared edges that exceed the requested length. A vertex budget and iteration limit prevent unbounded refinement. Optional Laplacian smoothing can preserve boundary vertices.
 
-topology_report(mesh) reports boundary and non-manifold edges, shared-edge winding conflicts, face components, isolated vertices and Euler characteristic. validate_topology can enforce manifold, closed-surface and consistent-orientation requirements.
+This version is a refinement remesher: it splits long edges but does not collapse short edges or optimize a target valence. It therefore cannot reduce polygon count, and refinement may increase it substantially. For uniform closed-solid reconstruction use remesh_voxel(mesh, pitch=...), which fills the voxel grid and extracts an isosurface.
 
-## Voxel remeshing
+Voxel remeshing produces new topology. Attributes are transferred back from the source surface by default, but sharp material boundaries and UV seam ties can require manual correction.
 
-remesh_voxel(mesh, pitch=...) voxelizes a closed positive-volume solid, fills its interior and extracts a uniform-grid isosurface. It produces new topology and intentionally does not copy source UVs or custom attributes. A configurable voxel budget prevents accidental requests for excessively large grids.
+## Topology repair
 
-## Scene instancing
+orient_faces propagates winding consistency through manifold edge adjacency and can orient closed components outward. fill_boundary_loops caps simple directed boundary loops. remove_duplicate_faces, remove_degenerate_faces and merge_vertices provide conservative cleanup. repair_mesh combines these operations and returns both the repaired mesh and a topology report.
 
-Scene instances share the exact same Mesh object in memory while carrying independent transforms. Scene GLB export references the shared glTF geometry from multiple nodes rather than duplicating the geometry payload.
+Repair rejects non-manifold edges and contradictory/non-orientable components rather than guessing. Hole filling currently requires simple directed loops; branched boundaries, intersecting shells and complex multi-loop repairs need dedicated remeshing/repair algorithms.
 
-## Boolean backend
+## GLB and mesh data
 
-Boolean operations require closed, consistently wound positive-volume solids. Install the optional native backend with:
-
-    python -m pip install -e ".[booleans]"
+Numeric vertex, face and corner attributes are emitted as glTF custom vertex attributes using HallsForge semantics such as _HF_VERTEX_WEIGHT, _HF_FACE_MATERIAL_ID and _HF_CORNER_COLOR. Face- and corner-domain values are expanded onto the exported triangle-corner layout. Normals and UV-derived tangents are written to standard glTF NORMAL and TANGENT attributes.
 
 ## Install
 
@@ -75,61 +72,29 @@ Requires Python 3.11 or newer.
 
     python -m pip install -e ".[dev,booleans]"
 
+SciPy is used by the LSCM UV solver.
+
 ## Quick start
 
-Unwrap and export a connected mesh:
+Bevel a selected crease on an open folded surface:
 
-    from hallsforge import uv_sphere, unwrap_uv, export_glb
+    result = bevel_edges(mesh, 0.08, edges=[(4, 9)], segments=4)
 
-    sphere = unwrap_uv(uv_sphere(radius=1.25, segments=48, rings=24))
-    export_glb(sphere, "assets/sphere.glb")
+Refine long triangles and retain source attributes:
 
-Add custom domains and export them:
+    refined = remesh_adaptive(mesh, target_edge_length=0.15)
 
-    import numpy as np
-    from hallsforge import Mesh, export_glb
+Transfer data onto a new topology:
 
-    mesh = Mesh.cube()
-    mesh = Mesh(mesh.vertices, mesh.faces,
-        vertex_attributes={"wear": np.linspace(0, 1, mesh.vertex_count)},
-        face_attributes={"material_id": np.arange(mesh.face_count)})
-    export_glb(mesh, "assets/annotated_cube.glb")
+    mapped = transfer_mesh_attributes(source_mesh, remeshed_mesh)
 
-Inspect and remesh a closed solid:
+Repair winding and fill simple boundary holes:
 
-    from hallsforge import Mesh, topology_report, remesh_voxel
-
-    cube = Mesh.cube()
-    print(topology_report(cube))
-    remeshed = remesh_voxel(cube, pitch=0.1)
+    repaired, report = repair_mesh(mesh, orient=True, fill_holes=True)
 
 ## Run tests
 
     python -m pytest -q
-
-## Source layout
-
-- mesh.py — polygon mesh and attribute-domain storage
-- primitives.py — procedural primitive generators
-- transforms.py — affine matrix tools
-- topology.py — edge paths, diagnostics, welding, cleanup and extrusion
-- editing.py — inset, bridge, loop cut, edge split and vertex snapping
-- modifiers.py — beveling and attribute-aware Catmull-Clark
-- attributes.py / uv.py — named attributes, seams, LSCM charts and packing
-- normals.py — face/vertex/corner normals and tangent generation
-- remesh.py — voxel-based solid remeshing
-- paths.py / surfaces.py — lofts, sweeps and parametric/Bézier surface patches
-- scene.py — hierarchical scene graph and linked instances
-- booleans.py / implicit.py / volume.py — Boolean, implicit and volumetric geometry
-- export.py — GLB streams and validation
-
-## Roadmap
-
-1. Generalized open/concave beveling for broader manifold topology.
-2. Seam-aware robust UV parameterization for multiply connected and high-genus surfaces.
-3. Multiple UV sets, improved island packing and seam-aware attribute editing.
-4. Adaptive/feature-preserving remeshing, repair and mesh optimization.
-5. Full material/image-texture pipeline, richer scene assets and stronger Godot integration.
 
 ## License
 

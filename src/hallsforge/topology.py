@@ -2,7 +2,7 @@
 import numpy as np
 
 from .errors import GeometryError
-from .mesh import Mesh
+from .mesh import Mesh, _triangulate
 
 
 def _face_normal(points):
@@ -93,6 +93,201 @@ def validate_topology(mesh: Mesh,*,require_manifold=False,require_closed=False,
     if require_consistent_orientation and not report["is_consistently_oriented"]:
         raise GeometryError("Mesh contains inconsistent shared-edge winding.")
     return report
+
+
+def remove_duplicate_faces(mesh: Mesh,*,ignore_winding=True):
+    """Remove faces that repeat an existing vertex cycle or vertex set."""
+    seen=set()
+    kept=[]
+    for fi,face in enumerate(mesh.faces):
+        key=tuple(sorted(face)) if ignore_winding else tuple(face)
+        if key not in seen:
+            seen.add(key)
+            kept.append(fi)
+    if len(kept)==len(mesh.faces):
+        return mesh
+    if not kept:
+        raise GeometryError("Duplicate-face cleanup removed every face.")
+    offsets=np.cumsum([0]+[len(face) for face in mesh.faces[:-1]]).tolist()
+    corner_ids=np.concatenate([
+        np.arange(offsets[fi],offsets[fi]+len(mesh.faces[fi])) for fi in kept
+    ])
+    return Mesh(mesh.vertices,[mesh.faces[fi] for fi in kept],mesh.uvs,
+                None if mesh.corner_uvs is None else mesh.corner_uvs[corner_ids],
+                mesh.vertex_attributes,
+                {k:v[np.asarray(kept)] for k,v in mesh.face_attributes.items()},
+                {k:v[corner_ids] for k,v in mesh.corner_attributes.items()})
+
+
+def orient_faces(mesh: Mesh,*,outward=True):
+    """Repair shared-edge winding conflicts using face-component parity propagation."""
+    adjacency=face_adjacency(mesh)
+    if any(len(incident)>2 for incident in adjacency.values()):
+        raise GeometryError("Face orientation repair does not cross non-manifold edges.")
+    edge_occurrences={}
+    for fi,face in enumerate(mesh.faces):
+        for a,b in zip(face,face[1:]+face[:1]):
+            edge=(min(a,b),max(a,b))
+            edge_occurrences.setdefault(edge,[]).append((fi,1 if (a,b)==edge else -1))
+    graph=[[] for _ in mesh.faces]
+    for edge,records in edge_occurrences.items():
+        if len(records)==2:
+            (a,da),(b,db)=records
+            graph[a].append((b,da==db))
+            graph[b].append((a,da==db))
+    flips={}
+    components=[]
+    for seed in range(mesh.face_count):
+        if seed in flips:
+            continue
+        flips[seed]=False
+        stack=[seed]
+        component=[]
+        while stack:
+            current=stack.pop()
+            component.append(current)
+            for neighbor,same_direction in graph[current]:
+                required=bool(flips[current]) ^ bool(same_direction)
+                if neighbor in flips:
+                    if flips[neighbor]!=required:
+                        raise GeometryError("Mesh contains a non-orientable or contradictory face component.")
+                else:
+                    flips[neighbor]=required
+                    stack.append(neighbor)
+        components.append(tuple(component))
+    result_faces=[
+        tuple(reversed(face)) if flips[fi] else face
+        for fi,face in enumerate(mesh.faces)
+    ]
+    if outward:
+        for component in components:
+            component_set=set(component)
+            closed=all(
+                len(incident)==2
+                for edge,incident in adjacency.items()
+                if any(fi in component_set for fi in incident)
+            )
+            if not closed:
+                continue
+            tri=[]
+            for fi in component:
+                tri.extend(_triangulate(mesh.vertices,result_faces[fi]))
+            triangles=np.asarray(tri,dtype=np.int64)
+            p=mesh.vertices[triangles]
+            volume=float(np.einsum("ij,ij->i",p[:,0],
+                                   np.cross(p[:,1],p[:,2])).sum()/6.0)
+            if abs(volume)<1e-12:
+                continue
+            if volume<0:
+                for fi in component:
+                    result_faces[fi]=tuple(reversed(result_faces[fi]))
+                    flips[fi]=not flips[fi]
+    offsets=np.cumsum([0]+[len(face) for face in mesh.faces[:-1]]).tolist()
+    corner_ids=np.concatenate([
+        np.arange(offsets[fi],offsets[fi]+len(face))[::-1]
+        if flips[fi] else np.arange(offsets[fi],offsets[fi]+len(face))
+        for fi,face in enumerate(mesh.faces)
+    ])
+    return Mesh(mesh.vertices,result_faces,mesh.uvs,
+                None if mesh.corner_uvs is None else mesh.corner_uvs[corner_ids],
+                mesh.vertex_attributes,mesh.face_attributes,
+                {k:v[corner_ids] for k,v in mesh.corner_attributes.items()})
+
+
+def _triangulate_face(mesh,face_index):
+    return _triangulate(mesh.vertices,mesh.faces[face_index])
+
+
+def fill_boundary_loops(mesh: Mesh,*,max_loop_edges=256):
+    """Cap simple directed boundary loops while carrying face and corner data."""
+    if int(max_loop_edges)!=max_loop_edges or max_loop_edges<3:
+        raise GeometryError("max_loop_edges must be an integer >= 3.")
+    adjacency=face_adjacency(mesh)
+    outgoing={}
+    incoming={}
+    source_face={}
+    for fi,face in enumerate(mesh.faces):
+        for a,b in zip(face,face[1:]+face[:1]):
+            edge=(min(a,b),max(a,b))
+            if len(adjacency[edge])!=1:
+                continue
+            if a in outgoing or b in incoming:
+                raise GeometryError("Boundary is branching or inconsistently oriented; repair winding before filling.")
+            outgoing[a]=b
+            incoming[b]=a
+            source_face[(a,b)]=fi
+    if not outgoing:
+        return mesh
+    if set(outgoing)!=set(incoming):
+        raise GeometryError("Boundary loops do not form closed directed cycles.")
+    unseen=set(outgoing)
+    loops=[]
+    while unseen:
+        start=min(unseen)
+        current=start
+        loop=[]
+        while current not in loop:
+            if current not in outgoing:
+                raise GeometryError("Boundary loop is open or has inconsistent winding.")
+            loop.append(current)
+            unseen.discard(current)
+            current=outgoing[current]
+            if len(loop)>max_loop_edges:
+                raise GeometryError("Boundary loop exceeds max_loop_edges.")
+        if current!=start or len(loop)<3:
+            raise GeometryError("Boundary loop is self-intersecting or has fewer than three vertices.")
+        loops.append(loop)
+
+    offsets=np.cumsum([0]+[len(face) for face in mesh.faces[:-1]]).tolist()
+    def source_corner(fi,vertex):
+        face=mesh.faces[fi]
+        return offsets[fi]+face.index(vertex)
+    faces=list(mesh.faces)
+    face_sources=list(range(mesh.face_count))
+    corner_ids=list(range(mesh.corner_count))
+    for loop in loops:
+        cap=tuple(reversed(loop))
+        faces.append(cap)
+        first_edge=(loop[0],outgoing[loop[0]])
+        source=source_face[first_edge]
+        face_sources.append(source)
+        for vertex in cap:
+            candidates=[]
+            for edge,fi in source_face.items():
+                if vertex in edge:
+                    candidates.append((fi,source_corner(fi,vertex)))
+            if not candidates:
+                raise GeometryError("Could not map a boundary cap corner to source data.")
+            # Prefer the face associated with a boundary edge incident to this vertex.
+            corner_ids.append(next((corner for fi,corner in candidates if fi==source),
+                                   candidates[0][1]))
+    corner_ids=np.asarray(corner_ids,dtype=int)
+    return Mesh(mesh.vertices,faces,mesh.uvs,
+                None if mesh.corner_uvs is None else mesh.corner_uvs[corner_ids],
+                mesh.vertex_attributes,
+                {k:v[np.asarray(face_sources)] for k,v in mesh.face_attributes.items()},
+                {k:v[corner_ids] for k,v in mesh.corner_attributes.items()})
+
+
+def repair_mesh(mesh: Mesh,*,weld_tolerance=0.0,remove_degenerate=True,
+                remove_duplicates=True,orient=True,fill_holes=False,
+                outward=True,max_hole_edges=256):
+    """Run conservative topology repair while preserving all surviving mesh data."""
+    result=mesh
+    if weld_tolerance:
+        result=merge_vertices(result,tolerance=weld_tolerance)
+    if remove_degenerate:
+        result=remove_degenerate_faces(result)
+    if remove_duplicates:
+        result=remove_duplicate_faces(result)
+    if orient:
+        result=orient_faces(result,outward=outward)
+    if fill_holes:
+        result=fill_boundary_loops(result,max_loop_edges=max_hole_edges)
+        if orient:
+            result=orient_faces(result,outward=outward)
+    report=topology_report(result)
+    return result,report
 
 
 def edge_ring(mesh: Mesh,edge):
