@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <meta name="color-scheme" content="dark">
   <style>
-    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #09070f; }
-    model-viewer { display: block; width: 100%; height: 100%; --poster-color: #09070f; background: #09070f; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #171a21; }
+    model-viewer { display: block; width: 100%; height: 100%; --poster-color: #171a21; background: #171a21; }
     #hint {
       position: absolute; left: 12px; right: 12px; bottom: 12px;
       color: #b9abc9; text-align: center; font: 11px system-ui, sans-serif;
@@ -15,13 +15,16 @@
     #hint.ready { color: #b7a0d7; opacity: .75; }
   </style>
   <script>
+    const debug = (message) => console.info("HALLSFORGE_DEBUG:" + message);
     window.hallsForgePreviewStart = function () {
       const hint = document.getElementById("hint");
       if (hint && hint.textContent === "Starting the 3D viewer…") hint.textContent = "Preparing the 3D engine…";
+      debug("Viewer HTML initialized; user agent=" + navigator.userAgent);
     };
     window.hallsForgePreviewFailure = function (message) {
       const hint = document.getElementById("hint");
       if (hint) hint.textContent = message || "The 3D engine could not start.";
+      debug("FAILURE: " + (message || "The 3D engine could not start."));
       console.error("HALLSFORGE_PREVIEW_ERROR:" + (message || "The 3D engine could not start."));
     };
   </script>
@@ -34,13 +37,19 @@
       let sourceIndex = 0;
       function loadNext() {
         if (sourceIndex >= sources.length) {
-          window.hallsForgePreviewFailure("Could not load the 3D viewer library. Check your connection and retry.");
+          window.hallsForgePreviewFailure("Could not load the 3D viewer library from either CDN. Check internet access, DNS, or WebView network restrictions.");
           return;
         }
+        const source = sources[sourceIndex++];
+        debug("Loading viewer library " + source);
         const script = document.createElement("script");
         script.type = "module";
-        script.src = sources[sourceIndex++];
-        script.onerror = loadNext;
+        script.src = source;
+        script.onload = () => debug("Viewer library script loaded from " + source);
+        script.onerror = () => {
+          debug("Viewer library failed from " + source);
+          loadNext();
+        };
         document.head.appendChild(script);
       }
       loadNext();
@@ -60,41 +69,84 @@
     let ready = false;
 
     window.addEventListener("error", (event) => {
-      if (event.message) window.hallsForgePreviewFailure("3D viewer error: " + event.message.slice(0, 120));
+      if (event.message) {
+        debug("Window error: " + event.message + " at " + event.filename + ":" + event.lineno);
+        window.hallsForgePreviewFailure("3D viewer error: " + event.message.slice(0, 160));
+      }
     });
 
     window.addEventListener("unhandledrejection", (event) => {
       const message = String(event.reason || "Unknown viewer error");
-      window.hallsForgePreviewFailure("3D viewer error: " + message.slice(0, 120));
+      debug("Unhandled promise rejection: " + message);
+      window.hallsForgePreviewFailure("3D viewer error: " + message.slice(0, 160));
     });
 
     model.addEventListener("progress", (event) => {
       if (ready) return;
       const value = Math.round((event.detail.totalProgress || 0) * 100);
       hint.textContent = value > 0 ? "Loading model… " + value + "%" : "Loading generated model…";
+      if (value === 0 || value === 100 || value % 25 === 0) debug("Model transfer progress=" + value + "%");
     });
 
     model.addEventListener("load", () => {
       ready = true;
       hint.textContent = "MODEL READY  ·  DRAG TO ORBIT  ·  PINCH TO ZOOM";
       hint.classList.add("ready");
+      let dimensions = "unavailable";
+      try { dimensions = JSON.stringify(model.getDimensions()); } catch (error) {}
+      debug("MODEL_LOAD event received; dimensions=" + dimensions);
       console.info("HALLSFORGE_PREVIEW_READY");
     });
 
     model.addEventListener("error", (event) => {
       const detail = event.detail && (event.detail.type || event.detail.message);
+      debug("model-viewer error event; detail=" + JSON.stringify(event.detail || {}));
       window.hallsForgePreviewFailure("Could not render this GLB" + (detail ? ": " + detail : ".") + " Retry the preview.");
     });
 
-    customElements.whenDefined("model-viewer").then(() => {
-      model.src = modelUrl;
+    model.addEventListener("model-visibility", (event) => {
+      debug("Model visibility changed: " + JSON.stringify(event.detail || {}));
+    });
+
+    document.addEventListener("webglcontextlost", () => {
+      debug("WebGL context lost");
+      window.hallsForgePreviewFailure("The device graphics context was lost while rendering the model.");
+    }, true);
+
+    customElements.whenDefined("model-viewer").then(async () => {
+      debug("model-viewer custom element registered");
+      try {
+        const response = await fetch(modelUrl, { cache: "no-store" });
+        debug("GLB fetch response: HTTP " + response.status + " " + response.statusText +
+          "; content-type=" + (response.headers.get("content-type") || "missing"));
+        if (!response.ok) throw new Error("GLB request returned HTTP " + response.status);
+        const buffer = await response.arrayBuffer();
+        if (buffer.byteLength < 20) throw new Error("GLB response is too small: " + buffer.byteLength + " bytes");
+        const view = new DataView(buffer);
+        const magic = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
+        const version = view.getUint32(4, true);
+        const declaredLength = view.getUint32(8, true);
+        debug("GLB header: magic=" + magic + "; version=" + version +
+          "; declaredBytes=" + declaredLength + "; receivedBytes=" + buffer.byteLength);
+        if (magic !== "glTF") throw new Error("Invalid GLB magic header: " + magic);
+        if (version !== 2) throw new Error("Unsupported GLB version: " + version);
+        if (declaredLength !== buffer.byteLength) debug("WARNING: GLB declared length does not match received byte count");
+        model.src = modelUrl;
+        debug("GLB passed basic header checks; assigned to model-viewer");
+      } catch (error) {
+        debug("GLB preflight failed: " + String(error));
+        window.hallsForgePreviewFailure("GLB load check failed: " + String(error).slice(0, 170));
+      }
     }).catch((error) => {
-      window.hallsForgePreviewFailure("3D engine initialization failed: " + String(error).slice(0, 100));
+      window.hallsForgePreviewFailure("3D engine initialization failed: " + String(error).slice(0, 150));
     });
 
     setTimeout(() => {
       if (!customElements.get("model-viewer")) {
-        window.hallsForgePreviewFailure("The 3D viewer library did not initialize. Check your connection and retry.");
+        window.hallsForgePreviewFailure("The 3D viewer library did not initialize within 25 seconds. Check internet access or CDN availability.");
+      } else if (!ready) {
+        debug("Timeout: model-viewer registered but no model load event was received");
+        window.hallsForgePreviewFailure("The viewer started, but the GLB did not finish loading. Check the diagnostics panel.");
       }
     }, 25000);
   </script>
