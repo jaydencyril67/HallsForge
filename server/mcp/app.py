@@ -104,7 +104,7 @@ def _b64decode(value: str) -> bytes:
 
 def _make_generation_ref(job_id: str, owner: str) -> str:
     payload = json.dumps(
-        {"job_id": job_id, "sub": owner, "exp": int(time.time()) + 30 * 86400},
+        {"job_id": job_id, "sub_hash": hashlib.sha256(owner.encode()).hexdigest(), "exp": int(time.time()) + 30 * 86400},
         separators=(",", ":"),
     ).encode()
     body = _b64encode(payload)
@@ -121,7 +121,7 @@ def _read_generation_ref(reference: str) -> str:
         payload = json.loads(_b64decode(body))
         if payload.get("exp", 0) < int(time.time()):
             raise ValueError
-        if payload.get("sub") != USER_ID.get():
+        owner = USER_ID.get()\n        if not owner or payload.get("sub_hash") != hashlib.sha256(owner.encode()).hexdigest():
             raise ValueError
         job_id = payload.get("job_id", "")
         if not isinstance(job_id, str) or not JOB_ID_RE.fullmatch(job_id):
