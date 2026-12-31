@@ -142,6 +142,7 @@ private fun HallsForgeApp() {
     }
     val context = LocalContext.current
     var githubToken by remember { mutableStateOf(SecureTokenStore.read(context)) }
+    var connectionOnline by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(githubToken.isBlank()) }
     var script by remember { mutableStateOf(SAMPLE_SCRIPT) }
     var screen by remember { mutableStateOf(ForgeScreen.SCRIPT) }
@@ -157,6 +158,19 @@ private fun HallsForgeApp() {
     var exporting by remember { mutableStateOf(false) }
     var exported by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(githubToken) {
+        connectionOnline = false
+        if (githubToken.isNotBlank()) {
+            while (true) {
+                val token = githubToken
+                connectionOnline = withContext(Dispatchers.IO) {
+                    runCatching { GitHubActionsClient.checkConnection(token); true }.getOrDefault(false)
+                }
+                delay(30_000)
+            }
+        }
+    }
 
     val startGeneration: () -> Unit = {
         if (githubToken.isBlank()) {
@@ -298,7 +312,8 @@ private fun HallsForgeApp() {
                         .padding(horizontal = 22.dp, vertical = 16.dp),
                 ) {
                     AppHeader(
-                        connected = githubToken.isNotBlank(),
+                        connected = connectionOnline,
+                        configured = githubToken.isNotBlank(),
                         onSettings = { showSettings = true },
                     )
                     Spacer(Modifier.height(17.dp))
@@ -463,7 +478,9 @@ private fun rememberFramePhase(periodMillis: Long): Float {
 
 
 @Composable
-private fun AppHeader(connected: Boolean, onSettings: () -> Unit) {
+private fun AppHeader(connected: Boolean, configured: Boolean, onSettings: () -> Unit) {
+    val pulse = rememberFramePhase(1100L)
+    val ledAlpha = if (connected) 0.48f + (0.52f * (0.5f + 0.5f * kotlin.math.sin(pulse * 6.28318f))) else 1f
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -496,14 +513,16 @@ private fun AppHeader(connected: Boolean, onSettings: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Box(
-                Modifier.size(7.dp).background(
-                    if (connected) Color(0xFF8DC6A2) else Color(0xFFE2B77D),
-                    CircleShape,
-                )
+                Modifier.size(8.dp)
+                    .background(
+                        if (connected) Color(0xFF55E58A).copy(alpha = ledAlpha) else if (configured) Color(0xFFE2B77D) else Muted,
+                        CircleShape,
+                    )
+                    .border(1.dp, if (connected) Color(0xFF9BFFC0).copy(alpha = ledAlpha) else Color.Transparent, CircleShape)
             )
             Text(
-                if (connected) "Connected" else "Connect",
-                color = if (connected) Bright else Muted,
+                when { connected -> "Connected"; configured -> "Offline"; else -> "Connect" },
+                color = if (connected) Color(0xFF9BFFC0) else Muted,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
             )
@@ -720,6 +739,7 @@ private fun GenerateScreen(
     onRetry: () -> Unit,
 ) {
     val runLabel = jobId?.take(10)?.uppercase() ?: "Starting"
+    val spinnerPhase = rememberFramePhase(850L)
     val steps = listOf("Prepare worker", "Build geometry", "Run Python script", "Package GLB")
     val thresholds = listOf(14, 48, 88, 100)
     val active = when {
@@ -790,7 +810,7 @@ private fun GenerateScreen(
                     Modifier.fillMaxWidth(progress.coerceIn(0, 100) / 100f)
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(Accent),
+                        .background(if (progress >= 100) Color(0xFF35C978) else Color(0xFFFFC247)),
                 )
             }
         }
@@ -812,21 +832,23 @@ private fun GenerateScreen(
                     Box(
                         Modifier.size(29.dp)
                             .clip(CircleShape)
-                            .background(if (done) AccentSoft else Panel)
-                            .border(1.dp, if (done) AccentSoft else Hairline, CircleShape),
+                            .background(if (done) Color(0xFF173B29) else Panel)
+                            .border(1.dp, if (done) Color(0xFF35C978) else if (current) Color(0xFFFFC247) else Hairline, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            if (done) "✓" else (index + 1).toString(),
-                            color = if (done) Ink else if (current) AccentSoft else Muted,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                        when {
+                            done -> Text("✓", color = Color(0xFF62E69A), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            current -> Canvas(Modifier.size(16.dp)) {
+                                drawArc(color = Color(0xFFFFC247).copy(alpha = 0.22f), startAngle = 0f, sweepAngle = 360f, useCenter = false, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+                                drawArc(color = Color(0xFFFFC247), startAngle = spinnerPhase * 360f, sweepAngle = 250f, useCenter = false, style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round))
+                            }
+                            else -> Text((index + 1).toString(), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                     Text(
                         label,
                         modifier = Modifier.weight(1f),
-                        color = if (done || current) Bright else Muted,
+                        color = if (done) Color(0xFF75E8A4) else if (current) Color(0xFFFFD16B) else Muted,
                         fontSize = 13.sp,
                         fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
                     )
@@ -836,7 +858,7 @@ private fun GenerateScreen(
                             current -> "In progress"
                             else -> "Waiting"
                         },
-                        color = if (done || current) AccentSoft else Muted,
+                        color = if (done) Color(0xFF62E69A) else if (current) Color(0xFFFFC247) else Muted,
                         fontSize = 10.sp,
                     )
                 }
@@ -1013,7 +1035,7 @@ private fun PreviewScreen(
                             previewReady -> "Model loaded"
                             else -> "Loading model"
                         },
-                        color = Bright,
+                        color = when { previewError != null -> Color(0xFFFF9A9A); previewReady -> Color(0xFF75E8A4); else -> Color(0xFFFFD16B) },
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
                     )
@@ -1091,7 +1113,7 @@ private fun PreviewScreen(
         ) {
             Text("Drag to orbit", color = Muted, fontSize = 10.sp)
             Text("Pinch to zoom", color = Muted, fontSize = 10.sp)
-            Text("GLB ready", color = AccentSoft, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+            Text("GLB ready", color = Color(0xFF75E8A4), fontSize = 10.sp, fontWeight = FontWeight.Medium)
         }
         GlassActionButton(
             text = "Continue to export",
@@ -1159,7 +1181,7 @@ private fun ExportScreen(
                 Text(previewFile?.name ?: "asset.glb", color = Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                 Text(
                     if (exported) "Saved on this device" else "Ready to save",
-                    color = if (exported) Color(0xFF9AC9A8) else AccentSoft,
+                    color = if (exported) Color(0xFF62E69A) else Color(0xFFFFD16B),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Medium,
                 )
@@ -1181,7 +1203,7 @@ private fun ExportScreen(
         if (exportMessage != null) {
             Text(
                 exportMessage,
-                color = if (exported) Color(0xFF9AC9A8) else Color(0xFFE6A3A3),
+                color = if (exported) Color(0xFF62E69A) else Color(0xFFFF9A9A),
                 fontSize = 11.sp,
                 lineHeight = 16.sp,
             )
@@ -1546,6 +1568,10 @@ private object GitHubActionsClient {
     private const val WORKFLOW_FILE = "generate-asset.yml"
     private const val API_VERSION = "2026-03-10"
     private const val MAX_ASSET_BYTES = 50L * 1024L * 1024L
+
+    fun checkConnection(token: String) {
+        apiRequest(token, "GET", "/actions/workflows/generate-asset.yml")
+    }
 
     fun dispatchGeneration(token: String, jobId: String, script: String): Long {
         val inputs = JSONObject()
