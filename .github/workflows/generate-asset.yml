@@ -61,7 +61,7 @@ jobs:
           os.chmod(script_path, 0o444)
 
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
-              env_file.write("HALLSFORGE_JOB_DIR=" + str(job_dir) + "\\n")
+              env_file.write("HALLSFORGE_JOB_DIR=" + str(job_dir) + "\n")
           print("Generation request validated.")
           PY
 
