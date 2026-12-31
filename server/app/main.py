@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -114,7 +114,7 @@ def create_app(
     async def health() -> dict:
         return {"service": "hallsforge-generation-api", "status": "ok", "api_version": "0.1.0"}
 
-    @app.post("/v1/generations", dependencies=[authenticate], status_code=202)
+    @app.post("/v1/generations", dependencies=[Depends(authenticate)], status_code=202)
     async def create_generation(request: GenerationRequest) -> dict:
         if len(request.script.encode("utf-8")) > MAX_SCRIPT_BYTES:
             raise HTTPException(status_code=413, detail="Script exceeds the 64 KB limit.")
@@ -132,14 +132,14 @@ def create_app(
         asyncio.create_task(run_job(job_id, request.script))
         return {"id": job_id, "status": job["status"], "status_url": f"/v1/generations/{job_id}"}
 
-    @app.get("/v1/generations/{job_id}", dependencies=[authenticate])
+    @app.get("/v1/generations/{job_id}", dependencies=[Depends(authenticate)])
     async def generation_status(job_id: str) -> dict:
         job = app.state.jobs.get(job_id)
         if job is None:
             raise HTTPException(status_code=404, detail="Generation was not found.")
         return dict(job)
 
-    @app.get("/v1/generations/{job_id}/asset", dependencies=[authenticate])
+    @app.get("/v1/generations/{job_id}/asset", dependencies=[Depends(authenticate)])
     async def generation_asset(job_id: str):
         job = app.state.jobs.get(job_id)
         if job is None:
