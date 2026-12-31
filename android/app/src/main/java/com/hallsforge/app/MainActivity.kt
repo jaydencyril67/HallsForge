@@ -137,7 +137,7 @@ class MainActivity : ComponentActivity() {
 private fun HallsForgeApp() {
     var showBrandSplash by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
-        delay(1650)
+        delay(3000)
         showBrandSplash = false
     }
     val context = LocalContext.current
