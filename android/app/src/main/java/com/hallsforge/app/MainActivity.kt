@@ -114,8 +114,8 @@ private const val PREFS = "hallsforge_settings"
 private const val APP_ASSET_ORIGIN = "https://appassets.androidplatform.net"
 
 private enum class ForgeScreen(val label: String, val eyebrow: String, val title: String, val subtitle: String) {
-    SCRIPT("SCRIPT", "01 / AUTHOR", "Create something precise.", "Paste your HallsForge Python script and send it to the geometry engine."),
-    GENERATING("BUILD", "02 / GENERATE", "Geometry is in motion.", "Your script is running in an isolated HallsForge worker."),
+    SCRIPT("CREATE", "01 / CREATE", "Create something precise.", "Paste your HallsForge Python script and send it to the geometry engine."),
+    GENERATING("GENERATE", "02 / GENERATE", "Geometry is in motion.", "Your script is running in an isolated HallsForge worker."),
     PREVIEW("PREVIEW", "03 / INSPECT", "Your model is ready.", "Inspect the generated geometry before exporting it."),
     EXPORT("EXPORT", "04 / DELIVER", "Take your asset with you.", "Your GLB is ready to save on this device.")
 }
@@ -276,34 +276,34 @@ private fun HallsForgeApp() {
                         .fillMaxSize()
                         .imePadding()
                         .navigationBarsPadding()
-                        .padding(horizontal = 21.dp, vertical = 13.dp),
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
                 ) {
                     AppHeader(
                         connected = githubToken.isNotBlank(),
                         onSettings = { showSettings = true },
                     )
-                    Spacer(Modifier.height(21.dp))
+                    Spacer(Modifier.height(17.dp))
                     StepRail(
                         active = screen,
                         unlockedThrough = highestScreen,
                         busy = busy,
                         onSelect = ::navigateTo,
                     )
-                    Spacer(Modifier.height(23.dp))
+                    Spacer(Modifier.height(17.dp))
 
                     AnimatedContent(
                         targetState = screen,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         transitionSpec = {
                             if (targetState.ordinal >= initialState.ordinal) {
-                                (fadeIn(tween(230)) + slideInHorizontally(tween(260)) { it / 9 })
-                                    .togetherWith(fadeOut(tween(150)) + slideOutHorizontally(tween(180)) { -it / 12 })
+                                (fadeIn(tween(230)) + slideInHorizontally(tween(260)) { it / 10 })
+                                    .togetherWith(fadeOut(tween(150)) + slideOutHorizontally(tween(180)) { -it / 14 })
                             } else {
-                                (fadeIn(tween(230)) + slideInHorizontally(tween(260)) { -it / 9 })
-                                    .togetherWith(fadeOut(tween(150)) + slideOutHorizontally(tween(180)) { it / 12 })
+                                (fadeIn(tween(230)) + slideInHorizontally(tween(260)) { -it / 10 })
+                                    .togetherWith(fadeOut(tween(150)) + slideOutHorizontally(tween(180)) { it / 14 })
                             }
                         },
-                        label = "forge-workflow-screen",
+                        label = "forge-process-screen",
                     ) { active ->
                         when (active) {
                             ForgeScreen.SCRIPT -> ScriptScreen(
@@ -312,102 +312,45 @@ private fun HallsForgeApp() {
                                 onScriptChange = { script = it; errorMessage = null },
                                 onLoadSample = { script = SAMPLE_SCRIPT; errorMessage = null },
                                 onClear = { script = ""; errorMessage = null },
+                                onGenerate = startGeneration,
                             )
                             ForgeScreen.GENERATING -> GenerateScreen(
                                 progress = progress,
                                 stage = stage,
                                 busy = busy,
                                 errorMessage = errorMessage,
+                                jobId = jobId,
+                                onEditScript = { screen = ForgeScreen.SCRIPT; errorMessage = null },
+                                onRetry = startGeneration,
                             )
                             ForgeScreen.PREVIEW -> PreviewScreen(
                                 previewFile = previewFile,
                                 revision = jobId ?: "preview",
+                                onContinue = {
+                                    highestScreen = ForgeScreen.EXPORT.ordinal
+                                    screen = ForgeScreen.EXPORT
+                                },
                             )
                             ForgeScreen.EXPORT -> ExportScreen(
                                 previewFile = previewFile,
                                 exportMessage = exportMessage,
                                 exporting = exporting,
                                 exported = exported,
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(18.dp))
-                    when (screen) {
-                        ForgeScreen.SCRIPT -> GlassActionButton(
-                            text = "GENERATE MODEL",
-                            detail = "RUN ON HALLSFORGE ENGINE",
-                            enabled = !busy,
-                            onClick = startGeneration,
-                        )
-                        ForgeScreen.GENERATING -> {
-                            if (busy) {
-                                Text(
-                                    "KEEP THIS SCREEN OPEN WHILE THE RUNNER WORKS",
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                                    color = Muted,
-                                    fontSize = 9.sp,
-                                    letterSpacing = 1.25.sp,
-                                )
-                            } else {
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    GhostActionButton(
-                                        text = "EDIT SCRIPT",
-                                        modifier = Modifier.weight(1f),
-                                        onClick = { screen = ForgeScreen.SCRIPT; errorMessage = null },
-                                    )
-                                    GlassActionButton(
-                                        text = "TRY AGAIN",
-                                        modifier = Modifier.weight(1.35f),
-                                        onClick = startGeneration,
-                                    )
-                                }
-                            }
-                        }
-                        ForgeScreen.PREVIEW -> GlassActionButton(
-                            text = "CONTINUE TO EXPORT",
-                            detail = "GLB · READY",
-                            onClick = {
-                                highestScreen = ForgeScreen.EXPORT.ordinal
-                                screen = ForgeScreen.EXPORT
-                            },
-                        )
-                        ForgeScreen.EXPORT -> {
-                            GlassActionButton(
-                                text = when {
-                                    exporting -> "SAVING GLB…"
-                                    exported -> "EXPORTED SUCCESSFULLY"
-                                    else -> "DOWNLOAD GLB"
-                                },
-                                detail = if (exported) "DOWNLOADS / HALLSFORGE" else "SAVE TO THIS DEVICE",
-                                enabled = !exporting && !exported && previewFile != null,
-                                onClick = exportAsset,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            GhostActionButton(
-                                text = "CREATE ANOTHER ASSET",
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = {
+                                onDownload = exportAsset,
+                                onNewAsset = {
                                     screen = ForgeScreen.SCRIPT
                                     highestScreen = ForgeScreen.SCRIPT.ordinal
                                     progress = 0
                                     stage = "Ready for a script"
                                     errorMessage = null
+                                    jobId = null
+                                    previewFile = null
                                     exportMessage = null
                                     exported = false
                                 },
                             )
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "HALLSFORGE ENGINE  ·  GITHUB ACTIONS  ·  GLB",
-                        modifier = Modifier.fillMaxWidth(),
-                        color = Color(0xFF756A83),
-                        fontSize = 8.sp,
-                        letterSpacing = 1.1.sp,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
                 }
                 if (showBrandSplash) {
                     BrandSplash()
@@ -686,33 +629,49 @@ private fun ScriptScreen(
     onScriptChange: (String) -> Unit,
     onLoadSample: () -> Unit,
     onClear: () -> Unit,
+    onGenerate: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Eyebrow("01 / AUTHOR")
-            Text("Create something precise.", color = Bright, fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold)
-            Text("Paste your HallsForge Python script. The engine handles the build.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                Eyebrow("01 / CREATE")
+                Text("Start with a script.", color = Bright, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold)
+                Text("Write the geometry instructions. HallsForge builds the asset.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+            }
+            Text("PYTHON", color = Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
         }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("PYTHON SCRIPT", color = Bright, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
-            Text("HALLSFORGE 0.9", color = Muted, fontSize = 8.sp, letterSpacing = 1.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Box(Modifier.size(7.dp).background(Accent, CircleShape))
+                Text("main.py", color = Bright, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+            }
+            Text("HALLSFORGE 0.9", color = Muted, fontSize = 8.sp, letterSpacing = 0.9.sp)
         }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .heightIn(min = 190.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Brush.linearGradient(listOf(Color(0xD91B1425), Color(0xAA0D0914))))
-                .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(20.dp)),
+                .heightIn(min = 155.dp)
+                .clip(RoundedCornerShape(17.dp))
+                .background(Brush.linearGradient(listOf(Color(0xE51A1424), Color(0xD10B0811))))
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(17.dp)),
         ) {
             Column(Modifier.fillMaxSize()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 11.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -721,17 +680,23 @@ private fun ScriptScreen(
                         Box(Modifier.size(6.dp).background(Color(0xFFFFC66B), CircleShape))
                         Box(Modifier.size(6.dp).background(Accent, CircleShape))
                     }
-                    Text("main.py", color = Muted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
-                    Text("EDITABLE", color = Accent.copy(alpha = 0.8f), fontSize = 8.sp, letterSpacing = 1.sp)
+                    Text("SCRIPT EDITOR", color = Muted, fontSize = 8.sp, letterSpacing = 1.1.sp)
+                    Text("EDITABLE", color = Accent.copy(alpha = 0.9f), fontSize = 8.sp, letterSpacing = 0.8.sp)
                 }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(horizontal = 15.dp, vertical = 9.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                 ) {
                     if (script.isEmpty()) {
-                        Text("from hallsforge import Mesh, export_glb\n\n# Start building your asset…", color = Muted.copy(alpha = 0.65f), fontSize = 12.sp, lineHeight = 20.sp, fontFamily = FontFamily.Monospace)
+                        Text(
+                            "from hallsforge import Mesh, export_glb\n\n# Start building your asset…",
+                            color = Muted.copy(alpha = 0.68f),
+                            fontSize = 12.sp,
+                            lineHeight = 20.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
                     }
                     BasicTextField(
                         value = script,
@@ -748,15 +713,20 @@ private fun ScriptScreen(
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.07f)))
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(script.length.toString() + " CHARACTERS", color = Muted, fontSize = 8.sp, letterSpacing = 0.8.sp)
-                    Text((script.toByteArray(Charsets.UTF_8).size / 1024.0).let { String.format(java.util.Locale.US, "%.1f KB", it) } + " / 48 KB", color = Muted, fontSize = 8.sp)
+                    Text(script.length.toString() + " CHARACTERS", color = Muted, fontSize = 8.sp, letterSpacing = 0.75.sp)
+                    Text(
+                        String.format(java.util.Locale.US, "%.1f KB", script.toByteArray(Charsets.UTF_8).size / 1024.0) + " / 48 KB",
+                        color = Muted,
+                        fontSize = 8.sp,
+                    )
                 }
             }
         }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -768,8 +738,14 @@ private fun ScriptScreen(
             Text("48 KB MAX", color = Muted.copy(alpha = 0.7f), fontSize = 8.sp, letterSpacing = 0.6.sp)
         }
         errorMessage?.let {
-            Text(it, color = Color(0xFFFF9292), fontSize = 11.sp, lineHeight = 16.sp)
+            Text(it, color = Color(0xFFFF9292), fontSize = 10.sp, lineHeight = 15.sp)
         }
+        GlassActionButton(
+            text = "GENERATE MODEL",
+            detail = "SEND SCRIPT TO HALLSFORGE",
+            enabled = script.isNotBlank(),
+            onClick = onGenerate,
+        )
     }
 }
 
@@ -779,8 +755,12 @@ private fun GenerateScreen(
     stage: String,
     busy: Boolean,
     errorMessage: String?,
+    jobId: String?,
+    onEditScript: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     val steps = listOf("PREPARE WORKER", "BUILD GEOMETRY", "RUN PYTHON SCRIPT", "PACKAGE GLB")
+    val thresholds = listOf(14, 48, 88, 100)
     val active = when {
         progress < 14 -> 0
         progress < 48 -> 1
@@ -790,124 +770,202 @@ private fun GenerateScreen(
 
     Column(
         modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.spacedBy(13.dp),
     ) {
-        Eyebrow("02 / GENERATE")
-        Spacer(Modifier.height(8.dp))
-        Text("Geometry is in motion.", color = Bright, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(7.dp))
-        Text("A dedicated runner is constructing your asset.", color = Muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Spacer(Modifier.height(30.dp))
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(172.dp)) {
-            Canvas(Modifier.fillMaxSize()) {
-                drawArc(
-                    color = Color.White.copy(alpha = 0.08f),
-                    startAngle = -90f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    style = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round),
-                )
-                drawArc(
-                    brush = Brush.sweepGradient(listOf(Color(0xFF7546B5).copy(alpha = 0.55f), AccentSoft, Accent)),
-                    startAngle = -90f,
-                    sweepAngle = 360f * progress.coerceIn(0, 100) / 100f,
-                    useCenter = false,
-                    style = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round),
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Eyebrow("02 / GENERATE")
+            Text("Build in progress.", color = Bright, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold)
+            Text("Live activity from the remote HallsForge runner.", color = Muted, fontSize = 11.sp)
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(142.dp)) {
+                Canvas(Modifier.fillMaxSize()) {
+                    drawArc(
+                        color = Color.White.copy(alpha = 0.075f),
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round),
+                    )
+                    drawArc(
+                        brush = Brush.sweepGradient(listOf(Color(0xFF7546B5).copy(alpha = 0.55f), AccentSoft, Accent)),
+                        startAngle = -90f,
+                        sweepAngle = 360f * progress.coerceIn(0, 100) / 100f,
+                        useCenter = false,
+                        style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round),
+                    )
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(progress.toString() + "%", color = Bright, fontSize = 35.sp, fontWeight = FontWeight.Light)
+                    Text(if (busy) "RUNNING" else "STOPPED", color = Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                }
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(progress.toString() + "%", color = Bright, fontSize = 39.sp, fontWeight = FontWeight.Light)
-                Text(if (busy) "BUILDING" else if (errorMessage != null) "FAILED" else "COMPLETE", color = Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(if (busy) "CURRENT OPERATION" else "LAST OPERATION", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(stage, color = Bright, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+                Text("RUN  ·  " + (jobId?.take(10)?.uppercase() ?: "STARTING"), color = Muted, fontSize = 8.sp, letterSpacing = 0.8.sp, fontFamily = FontFamily.Monospace)
             }
         }
-        Spacer(Modifier.height(26.dp))
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(13.dp),
-        ) {
+
+        Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("PROCESS PIPELINE", color = Bright, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.05.sp)
+                Text(progress.toString() + "%", color = Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            }
             steps.forEachIndexed { index, label ->
-                val done = progress >= listOf(14, 48, 88, 100)[index]
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                val done = progress >= thresholds[index]
+                val current = index == active && busy
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     Box(
-                        Modifier
-                            .size(7.dp)
-                            .background(if (done || index == active && busy) Accent else Color.White.copy(alpha = 0.13f), CircleShape),
+                        Modifier.size(8.dp)
+                            .background(
+                                when {
+                                    done -> Accent
+                                    current -> AccentSoft
+                                    else -> Color.White.copy(alpha = 0.13f)
+                                },
+                                CircleShape,
+                            )
                     )
                     Text(
                         label,
-                        color = if (done || index == active) Bright else Muted.copy(alpha = 0.65f),
+                        modifier = Modifier.weight(1f),
+                        color = if (done || current) Bright else Muted.copy(alpha = 0.7f),
                         fontSize = 9.sp,
-                        fontWeight = if (index == active) FontWeight.Bold else FontWeight.Medium,
-                        letterSpacing = 1.05.sp,
+                        fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
+                        letterSpacing = 0.85.sp,
                     )
-                    if (index == active && busy) {
-                        Spacer(Modifier.weight(1f))
-                        Text("RUNNING", color = Accent, fontSize = 8.sp, letterSpacing = 0.8.sp)
-                    } else if (done) {
-                        Spacer(Modifier.weight(1f))
-                        Text("DONE", color = Muted, fontSize = 8.sp, letterSpacing = 0.8.sp)
-                    }
+                    Text(
+                        when {
+                            done -> "DONE"
+                            current -> "ACTIVE"
+                            else -> "QUEUED"
+                        },
+                        color = if (done || current) Accent else Muted.copy(alpha = 0.55f),
+                        fontSize = 7.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.7.sp,
+                    )
                 }
             }
         }
-        Spacer(Modifier.height(25.dp))
+
         Box(
-            Modifier
-                .fillMaxWidth()
-                .height(5.dp)
-                .clip(CircleShape)
+            Modifier.fillMaxWidth().height(5.dp).clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.08f)),
         ) {
             Box(
-                Modifier
-                    .fillMaxWidth(progress.coerceIn(0, 100) / 100f)
-                    .fillMaxHeight()
+                Modifier.fillMaxWidth(progress.coerceIn(0, 100) / 100f).fillMaxHeight()
                     .clip(CircleShape)
                     .background(Brush.horizontalGradient(listOf(Color(0xFF7546B5), Color(0xFFE6D5FF)))),
             )
             if (busy) ShimmerSweep()
         }
-        Spacer(Modifier.height(11.dp))
-        Text(stage.uppercase(), color = Muted, fontSize = 9.sp, letterSpacing = 0.7.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        errorMessage?.let {
-            Spacer(Modifier.height(14.dp))
-            Text(it, color = Color(0xFFFF9292), fontSize = 11.sp, lineHeight = 17.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+
+        if (busy) {
+            Text("KEEP THIS PROCESS SCREEN OPEN WHILE THE RUNNER WORKS", color = Muted, fontSize = 8.sp, letterSpacing = 0.8.sp)
+        } else {
+            errorMessage?.let {
+                Text(it, color = Color(0xFFFF9292), fontSize = 10.sp, lineHeight = 15.sp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                GhostActionButton("EDIT SCRIPT", Modifier.weight(1f), onEditScript)
+                GlassActionButton("TRY AGAIN", modifier = Modifier.weight(1.25f), onClick = onRetry)
+            }
         }
     }
 }
 
 @Composable
-private fun PreviewScreen(previewFile: File?, revision: String) {
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Eyebrow("03 / INSPECT")
-            Text("Your model is ready.", color = Bright, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
-            Text("Drag to orbit · Pinch to zoom · Inspect the geometry.", color = Muted, fontSize = 11.sp)
+private fun PreviewScreen(
+    previewFile: File?,
+    revision: String,
+    onContinue: () -> Unit,
+) {
+    val sizeLabel = previewFile?.let {
+        String.format(java.util.Locale.US, "%.1f KB", it.length() / 1024.0)
+    } ?: "—"
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Eyebrow("03 / PREVIEW")
+                Text("Inspect your model.", color = Bright, fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.SemiBold)
+                Text("Orbit, zoom and check the finished geometry.", color = Muted, fontSize = 10.sp)
+            }
+            Text("3D VIEW", color = Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .clip(RoundedCornerShape(22.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF21172E), Color(0xFF0B0811))))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(22.dp)),
+                .clip(RoundedCornerShape(19.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF21172E), Color(0xFF09070F))))
+                .border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(19.dp)),
             contentAlignment = Alignment.Center,
         ) {
             if (previewFile != null) {
                 ModelPreview(revision = revision)
+                Row(
+                    modifier = Modifier.align(Alignment.TopStart)
+                        .padding(12.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xB90B0812))
+                        .border(1.dp, Color.White.copy(alpha = 0.13f), CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(Modifier.size(6.dp).background(Accent, CircleShape))
+                    Text("MODEL LOADED", color = Bright, fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                }
+                Text(
+                    "GLB  ·  " + sizeLabel,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(13.dp),
+                    color = Bright.copy(alpha = 0.78f),
+                    fontSize = 8.sp,
+                    fontFamily = FontFamily.Monospace,
+                )
             } else {
                 Text("No generated model is loaded.", color = Muted, fontSize = 12.sp)
             }
         }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("GLB MODEL", color = Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-            Text("TOUCH GESTURES ENABLED", color = Muted, fontSize = 8.sp, letterSpacing = 0.8.sp)
+            Text("DRAG TO ORBIT", color = Muted, fontSize = 8.sp, letterSpacing = 0.8.sp)
+            Text("PINCH TO ZOOM", color = Muted, fontSize = 8.sp, letterSpacing = 0.8.sp)
+            Text("GLB READY", color = Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
         }
+        GlassActionButton(
+            text = "CONTINUE TO EXPORT",
+            detail = "GLB  ·  READY TO SAVE",
+            enabled = previewFile != null,
+            onClick = onContinue,
+        )
     }
 }
 
@@ -917,6 +975,8 @@ private fun ExportScreen(
     exportMessage: String?,
     exporting: Boolean,
     exported: Boolean,
+    onDownload: () -> Unit,
+    onNewAsset: () -> Unit,
 ) {
     val sizeLabel = previewFile?.let {
         if (it.length() >= 1024L * 1024L) {
@@ -925,55 +985,82 @@ private fun ExportScreen(
             String.format(java.util.Locale.US, "%.0f KB", it.length() / 1024.0)
         }
     } ?: "—"
+
     Column(
         modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.Start,
-        verticalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Eyebrow("04 / DELIVER")
-        Spacer(Modifier.height(10.dp))
-        Text("Take your asset with you.", color = Bright, fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-        Text("One GLB file. Ready for Godot, Blender or another 3D workflow.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
-        Spacer(Modifier.height(34.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(13.dp))
-                    .background(Brush.linearGradient(listOf(AccentSoft, Accent, Color(0xFF6840A0))))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(13.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("3D", color = Ink, fontWeight = FontWeight.Black, fontSize = 14.sp)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("HALLSFORGE ASSET", color = Bright, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
-                Text("output.glb", color = Muted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
-            }
-        }
-        Spacer(Modifier.height(21.dp))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
-        Spacer(Modifier.height(17.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            ExportDetail("FORMAT", "GLB / glTF 2.0")
-            ExportDetail("FILE SIZE", sizeLabel, alignEnd = true)
-        }
-        Spacer(Modifier.height(17.dp))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
-        Spacer(Modifier.height(17.dp))
-        ExportDetail("DESTINATION", "Downloads / HallsForge")
-        if (exportMessage != null) {
-            Spacer(Modifier.height(18.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Eyebrow("04 / EXPORT")
             Text(
-                exportMessage,
-                color = if (exported) Accent else Color(0xFFFF9292),
+                if (exported) "Asset delivered." else "Ready for delivery.",
+                color = Bright,
+                fontSize = 25.sp,
+                lineHeight = 30.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                if (exported) "Your GLB has been saved to this device."
+                else "Review the file details, then save the finished model.",
+                color = Muted,
                 fontSize = 11.sp,
                 lineHeight = 16.sp,
             )
         }
-        if (exported) {
-            Spacer(Modifier.height(9.dp))
-            Text("Your model has been saved on this device.", color = AccentSoft, fontSize = 11.sp)
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(13.dp),
+        ) {
+            Box(
+                Modifier.size(54.dp).clip(RoundedCornerShape(15.dp))
+                    .background(Brush.linearGradient(listOf(AccentSoft, Accent, Color(0xFF6840A0))))
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(15.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("3D", color = Ink, fontWeight = FontWeight.Black, fontSize = 17.sp)
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("HALLSFORGE MODEL", color = Bright, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                Text("hallsforge-" + (previewFile?.name ?: "asset.glb"), color = Muted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                Text(if (exported) "SAVED ON DEVICE" else "READY TO SAVE", color = Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+            }
         }
+
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            ExportDetail("FORMAT", "GLB / glTF 2.0")
+            ExportDetail("FILE SIZE", sizeLabel, alignEnd = true)
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
+        ExportDetail("DESTINATION", "Downloads / HallsForge")
+
+        if (exportMessage != null) {
+            Text(
+                exportMessage,
+                color = if (exported) AccentSoft else Color(0xFFFF9292),
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+        }
+
+        Spacer(Modifier.weight(1f))
+        GlassActionButton(
+            text = when {
+                exporting -> "SAVING MODEL…"
+                exported -> "EXPORTED SUCCESSFULLY"
+                else -> "DOWNLOAD GLB"
+            },
+            detail = if (exported) "DOWNLOADS / HALLSFORGE" else "SAVE MODEL TO THIS DEVICE",
+            enabled = !exporting && !exported && previewFile != null,
+            onClick = onDownload,
+        )
+        GhostActionButton(
+            text = "CREATE ANOTHER ASSET",
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onNewAsset,
+        )
     }
 }
 
