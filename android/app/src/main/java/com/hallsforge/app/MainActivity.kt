@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -101,7 +102,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-private val Ink = Color(0xFF070B10)
+private val Ink = Color(0xFF07070D)
 private val Panel = Color(0xFF111A23)
 private val PanelInner = Color(0xFF0B121A)
 private val Accent = Color(0xFF63E6CF)
@@ -122,14 +123,20 @@ private enum class ForgeScreen(val label: String, val eyebrow: String, val title
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(7, 11, 16)
-        window.navigationBarColor = android.graphics.Color.rgb(7, 11, 16)
+        window.statusBarColor = android.graphics.Color.rgb(7, 7, 13)
+        window.navigationBarColor = android.graphics.Color.rgb(7, 7, 13)
+        window.decorView.systemUiVisibility = 0
         setContent { HallsForgeApp() }
     }
 }
 
 @Composable
 private fun HallsForgeApp() {
+    var showBrandSplash by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(1650)
+        showBrandSplash = false
+    }
     val context = LocalContext.current
     var githubToken by remember { mutableStateOf(SecureTokenStore.read(context)) }
     var showSettings by remember { mutableStateOf(githubToken.isBlank()) }
@@ -402,6 +409,9 @@ private fun HallsForgeApp() {
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                 }
+                if (showBrandSplash) {
+                    BrandSplash()
+                }
             }
         }
     }
@@ -416,6 +426,98 @@ private fun HallsForgeApp() {
                 showSettings = false
             },
         )
+    }
+}
+
+@Composable
+private fun BrandSplash() {
+    val pulse by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = tween(durationMillis = 1100),
+        label = "brand-splash-pulse",
+    )
+    Box(
+        modifier = Modifier.fillMaxSize().background(
+            Brush.radialGradient(
+                colors = listOf(Color(0xFF211039), Color(0xFF0D0A16), Color(0xFF07070D)),
+                radius = 1050f,
+            )
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height * 0.43f)
+            val radius = size.minDimension * 0.30f
+            drawCircle(Color(0x333F1B70), radius * 1.32f, center)
+            drawCircle(
+                brush = Brush.sweepGradient(
+                    listOf(Color(0xFF9D65FF), Color(0xFF442078), Color(0xFFE1C8FF), Color(0xFF9D65FF)),
+                    center,
+                ),
+                radius = radius,
+                center = center,
+                style = Stroke(width = 5.dp.toPx()),
+            )
+            drawCircle(
+                Color(0xFFB98BFF),
+                radius * 0.92f,
+                center,
+                style = Stroke(width = 1.2.dp.toPx()),
+            )
+            val h = Path().apply {
+                moveTo(center.x - radius * .38f, center.y - radius * .55f)
+                lineTo(center.x - radius * .17f, center.y - radius * .55f)
+                lineTo(center.x - radius * .17f, center.y - radius * .10f)
+                lineTo(center.x + radius * .17f, center.y - radius * .10f)
+                lineTo(center.x + radius * .17f, center.y - radius * .55f)
+                lineTo(center.x + radius * .38f, center.y - radius * .55f)
+                lineTo(center.x + radius * .38f, center.y + radius * .55f)
+                lineTo(center.x + radius * .17f, center.y + radius * .55f)
+                lineTo(center.x + radius * .17f, center.y + radius * .10f)
+                lineTo(center.x - radius * .17f, center.y + radius * .10f)
+                lineTo(center.x - radius * .17f, center.y + radius * .55f)
+                lineTo(center.x - radius * .38f, center.y + radius * .55f)
+                close()
+            }
+            drawPath(h, Brush.linearGradient(
+                listOf(Color(0xFFFFFFFF), Color(0xFF9FA9BC), Color(0xFFECE8F5)),
+                Offset(center.x - radius, center.y - radius),
+                Offset(center.x + radius, center.y + radius),
+            ))
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(top = 250.dp),
+        ) {
+            Text(
+                "HALLSFORGE",
+                color = Color(0xFFF5F1FF),
+                fontSize = 27.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 5.sp,
+            )
+            Spacer(Modifier.height(9.dp))
+            Text(
+                "GEOMETRY, FORGED.",
+                color = Color(0xFFB58AEF),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 2.8.sp,
+            )
+            Spacer(Modifier.height(28.dp))
+            Box(
+                Modifier.width(92.dp).height(2.dp)
+                    .background(Color(0xFF332347), RoundedCornerShape(2.dp))
+            ) {
+                Box(
+                    Modifier.fillMaxWidth(pulse).height(2.dp)
+                        .background(
+                            Brush.horizontalGradient(listOf(Color(0xFF6335A0), Color(0xFFD8B8FF))),
+                            RoundedCornerShape(2.dp),
+                        )
+                )
+            }
+        }
     }
 }
 
