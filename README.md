@@ -306,7 +306,7 @@ The signed publishing workflow is the APK release workflow and is manual-dispatc
 
 ## Live Supabase Asset Library
 
-The Android app reads published generation scripts dynamically through the HallsForge gateway. The gateway connects directly to Supabase PostgreSQL using one server-side Render variable, `DATABASE_URL`; no Supabase API key is placed in the APK.
+The Android app includes a private **Creator Studio** for two administrator identities. Administrators can create drafts, edit or delete scripts, publish approved scripts to the live catalogue, and test scripts through the isolated generation workflow before inspecting the resulting GLB in the built-in 3D viewer. Configure `HALLSFORGE_ADMIN_1_TOKEN` and `HALLSFORGE_ADMIN_2_TOKEN` (plus optional display-name variables) on Render; the old single admin token remains a migration fallback for administrator 1. The Android app reads published generation scripts dynamically through the HallsForge gateway. The gateway connects directly to Supabase PostgreSQL using one server-side Render variable, `DATABASE_URL`; no Supabase API key is placed in the APK.
 
 Run [`supabase/hallsforge_library.sql`](supabase/hallsforge_library.sql) once in Supabase SQL Editor. In Render, set `DATABASE_URL` to the PostgreSQL connection string from Supabase → Connect → Connection string. Keep it private. If Render cannot reach the direct database host, use the Supabase pooler connection string. Optionally set `HALLSFORGE_LIBRARY_ADMIN_TOKEN` for protected management endpoints.
 
