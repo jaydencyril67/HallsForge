@@ -64,6 +64,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -393,8 +394,13 @@ private fun HallsForgeApp() {
         screen = ForgeScreen.entries[index]
     }
 
-    BackHandler(enabled = showSidebar) { showSidebar = false }
-    BackHandler(enabled = showAssets) { showAssets = false }
+    BackHandler(enabled = showSidebar || showAssets || showLibrary) {
+        when {
+            showSidebar -> showSidebar = false
+            showAssets -> showAssets = false
+            showLibrary -> showLibrary = false
+        }
+    }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -703,6 +709,8 @@ private fun HallsForgeApp() {
                         unlockedThrough = highestScreen,
                         busy = busy,
                         onNavigate = { index ->
+                            showAssets = false
+                            showLibrary = false
                             navigateTo(index)
                             showSidebar = false
                         },
@@ -1662,6 +1670,7 @@ private fun ModelPreview(
     onPreviewReady: () -> Unit,
     onDebug: (String) -> Unit,
 ) {
+    val currentPreviewFile by rememberUpdatedState(previewFile)
     AndroidView(
         modifier = Modifier.fillMaxSize().clipToBounds(),
         factory = { ctx ->
@@ -1673,7 +1682,7 @@ private fun ModelPreview(
                                 setStatusCodeAndReasonPhrase(404, "Not Found")
                             }
                         }
-                        val file = File(ctx.cacheDir, "preview.glb")
+                        val file = currentPreviewFile
                         if (!file.isFile || file.length() < 20L) {
                             return WebResourceResponse(null, null, null).apply {
                                 setStatusCodeAndReasonPhrase(404, "Generated model missing")
