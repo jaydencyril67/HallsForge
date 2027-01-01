@@ -16,6 +16,8 @@ import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -194,6 +196,11 @@ private fun HallsForgeApp() {
     val scope = rememberCoroutineScope()
     var showSidebar by remember { mutableStateOf(false) }
     var showAssets by remember { mutableStateOf(false) }
+    var showTextures by remember { mutableStateOf(false) }
+    var textureItems by remember { mutableStateOf<List<HallsForgeTexture>>(emptyList()) }
+    var textureLoading by remember { mutableStateOf(false) }
+    var textureError by remember { mutableStateOf<String?>(null) }
+    var textureNotice by remember { mutableStateOf<String?>(null) }
     var savedAssets by remember { mutableStateOf<List<HallsForgeSavedAsset>>(emptyList()) }
     var assetsLoading by remember { mutableStateOf(false) }
     var assetsError by remember { mutableStateOf<String?>(null) }
@@ -241,6 +248,70 @@ private fun HallsForgeApp() {
                 assetsError = exception.message ?: "Could not load saved assets."
             } finally {
                 assetsLoading = false
+            }
+        }
+    }
+
+    val refreshTextures: () -> Unit = {
+        textureLoading = true
+        textureError = null
+        scope.launch {
+            try {
+                textureItems = withContext(Dispatchers.IO) {
+                    HallsForgeTextureStore.list(context)
+                }
+            } catch (exception: Exception) {
+                textureError = exception.message ?: "Could not load the texture library."
+            } finally {
+                textureLoading = false
+            }
+        }
+    }
+
+    val texturePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { selectedUris ->
+        if (selectedUris.isNotEmpty()) {
+            textureLoading = true
+            textureError = null
+            textureNotice = null
+            scope.launch {
+                try {
+                    val outcomes = withContext(Dispatchers.IO) {
+                        selectedUris.map { uri ->
+                            runCatching { HallsForgeTextureStore.importTexture(context, uri) }
+                        }
+                    }
+                    textureItems = withContext(Dispatchers.IO) {
+                        HallsForgeTextureStore.list(context)
+                    }
+                    val imported = outcomes.mapNotNull { it.getOrNull() }
+                    val failures = outcomes.mapNotNull { it.exceptionOrNull() }
+                    val addedCount = imported.count { !it.duplicate }
+                    val duplicateCount = imported.count { it.duplicate }
+                    textureNotice = buildString {
+                        append("Imported ")
+                        append(addedCount)
+                        append(if (addedCount == 1) " new texture" else " new textures")
+                        if (duplicateCount > 0) {
+                            append(" · ")
+                            append(duplicateCount)
+                            append(" duplicate")
+                            if (duplicateCount != 1) append("s")
+                            append(" skipped")
+                        }
+                        append(".")
+                    }
+                    if (failures.isNotEmpty()) {
+                        textureError = failures.take(3).joinToString(" · ") {
+                            it.message ?: "One selected image could not be imported."
+                        }
+                    }
+                } catch (exception: Exception) {
+                    textureError = exception.message ?: "Texture import failed."
+                } finally {
+                    textureLoading = false
+                }
             }
         }
     }
@@ -631,10 +702,11 @@ private fun HallsForgeApp() {
         screen = ForgeScreen.entries[index]
     }
 
-    BackHandler(enabled = showSidebar || showAssets || showLibrary) {
+    BackHandler(enabled = showSidebar || showAssets || showTextures || showLibrary) {
         when {
             showSidebar -> showSidebar = false
             showAssets -> showAssets = false
+            showTextures -> showTextures = false
             showLibrary -> showLibrary = false
         }
     }
@@ -673,6 +745,7 @@ private fun HallsForgeApp() {
                             configured = gatewayUrl.isNotBlank(),
                             pageLabel = when {
                                 showAssets -> "My assets"
+                                showTextures -> "Texture library"
                                 showLibrary -> "Script library"
                                 screen == ForgeScreen.SCRIPT -> "Create"
                                 screen == ForgeScreen.GENERATING -> "Generation"
@@ -791,6 +864,60 @@ private fun HallsForgeApp() {
                                             assetsNotice = "Asset removed from this device."
                                         } catch (exception: Exception) {
                                             assetsError = exception.message ?: "Could not delete this asset."
+                                        }
+                                    }
+                                },
+                            )
+                        } else if (showTextures) {
+                            HallsForgeTexturesScreen(
+                                textures = textureItems,
+                                loading = textureLoading,
+                                error = textureError,
+                                notice = textureNotice,
+                                onImport = {
+                                    texturePicker.launch(arrayOf("image/jpeg", "image/png", "image/webp"))
+                                },
+                                onRefresh = refreshTextures,
+                                onBack = { showTextures = false },
+                                onUpdateDetails = { selected, updatedName, group, mapType ->
+                                    scope.launch {
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                HallsForgeTextureStore.updateDetails(
+                                                    context, selected.id, updatedName, group, mapType
+                                                )
+                                            }
+                                            refreshTextures()
+                                            textureNotice = "Updated " + updatedName + " and its material map assignment."
+                                        } catch (exception: Exception) {
+                                            textureError = exception.message ?: "Could not update this texture."
+                                        }
+                                    }
+                                },
+                                onToggle = { selected, enabled ->
+                                    scope.launch {
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                HallsForgeTextureStore.setEnabled(context, selected.id, enabled)
+                                            }
+                                            refreshTextures()
+                                            textureNotice = selected.name +
+                                                if (enabled) " is ready for Step 2." else " is disabled for Step 2."
+                                        } catch (exception: Exception) {
+                                            textureError = exception.message ?: "Could not update this texture."
+                                        }
+                                    }
+                                },
+                                onDelete = { selected ->
+                                    scope.launch {
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                HallsForgeTextureStore.delete(context, selected.id)
+                                            }
+                                            refreshTextures()
+                                            textureNotice = selected.name + " was removed from this device."
+                                        } catch (exception: Exception) {
+                                            textureError = exception.message ?: "Could not remove this texture."
                                         }
                                     }
                                 },
@@ -1006,16 +1133,19 @@ private fun HallsForgeApp() {
                         active = screen,
                         librarySelected = showLibrary,
                         assetsSelected = showAssets,
+                        texturesSelected = showTextures,
                         unlockedThrough = highestScreen,
                         busy = busy,
                         onNavigate = { index ->
                             showAssets = false
+                            showTextures = false
                             showLibrary = false
                             navigateTo(index)
                             showSidebar = false
                         },
                         onAssets = {
                             showSidebar = false
+                            showTextures = false
                             showLibrary = false
                             showAssets = true
                             assetsNotice = null
@@ -1024,8 +1154,17 @@ private fun HallsForgeApp() {
                         onLibrary = {
                             showSidebar = false
                             showAssets = false
+                            showTextures = false
                             showLibrary = true
                             refreshLibrary()
+                        },
+                        onTextures = {
+                            showSidebar = false
+                            showAssets = false
+                            showLibrary = false
+                            showTextures = true
+                            textureNotice = null
+                            refreshTextures()
                         },
                         onAdmin = {
                             showSidebar = false
@@ -1116,11 +1255,13 @@ private fun ForgeSidebar(
     active: ForgeScreen,
     librarySelected: Boolean,
     assetsSelected: Boolean,
+    texturesSelected: Boolean,
     unlockedThrough: Int,
     busy: Boolean,
     onNavigate: (Int) -> Unit,
     onAssets: () -> Unit,
     onLibrary: () -> Unit,
+    onTextures: () -> Unit,
     onAdmin: () -> Unit,
     onSettings: () -> Unit,
     onDismiss: () -> Unit,
@@ -1169,12 +1310,13 @@ private fun ForgeSidebar(
         Spacer(Modifier.height(27.dp))
         Text("WORKSPACE", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
         Spacer(Modifier.height(9.dp))
-        ForgeNavItem("01", "CREATE", !librarySelected && !assetsSelected && active == ForgeScreen.SCRIPT, !busy) { onNavigate(0) }
+        ForgeNavItem("01", "CREATE", !librarySelected && !assetsSelected && !texturesSelected && active == ForgeScreen.SCRIPT, !busy) { onNavigate(0) }
         ForgeNavItem("AST", "MY ASSETS", assetsSelected, true, onAssets)
+        ForgeNavItem("TEX", "TEXTURE LIBRARY", texturesSelected, true, onTextures)
         ForgeNavItem("LIB", "SCRIPT LIBRARY", librarySelected, true, onLibrary)
-        ForgeNavItem("02", "RUN", !librarySelected && !assetsSelected && runSelected, !busy && unlockedThrough >= 1) { onNavigate(1) }
-        ForgeNavItem("03", "VIEW", !librarySelected && !assetsSelected && active == ForgeScreen.PREVIEW, !busy && unlockedThrough >= 2) { onNavigate(2) }
-        ForgeNavItem("04", "EXPORT", !librarySelected && !assetsSelected && active == ForgeScreen.EXPORT, !busy && unlockedThrough >= 3) { onNavigate(3) }
+        ForgeNavItem("02", "RUN", !librarySelected && !assetsSelected && !texturesSelected && runSelected, !busy && unlockedThrough >= 1) { onNavigate(1) }
+        ForgeNavItem("03", "VIEW", !librarySelected && !assetsSelected && !texturesSelected && active == ForgeScreen.PREVIEW, !busy && unlockedThrough >= 2) { onNavigate(2) }
+        ForgeNavItem("04", "EXPORT", !librarySelected && !assetsSelected && !texturesSelected && active == ForgeScreen.EXPORT, !busy && unlockedThrough >= 3) { onNavigate(3) }
         Spacer(Modifier.weight(1f))
         Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
         Spacer(Modifier.height(12.dp))
