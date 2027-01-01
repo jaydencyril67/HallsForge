@@ -144,13 +144,13 @@ internal object HallsForgeAdminClient {
     }
 }
 
-private val AdminInk = Color(0xFF050707)
-private val AdminPanel = Color(0xFF101414)
-private val AdminInner = Color(0xFF090C0C)
-private val AdminAccent = Color(0xFFE6EBE7)
-private val AdminMuted = Color(0xFF858E88)
-private val AdminBright = Color(0xFFF2F5F2)
-private val AdminLine = Color(0xFF222A26)
+private val AdminInk = Color(0xFF030304)
+private val AdminPanel = Color(0xFF101114)
+private val AdminInner = Color(0xFF090A0C)
+private val AdminAccent = Color(0xFFF4F6F8)
+private val AdminMuted = Color(0xFF9B9DA5)
+private val AdminBright = Color(0xFFF3F4F6)
+private val AdminLine = Color(0xFF292B31)
 
 @Composable
 internal fun HallsForgeAdminStudio(
@@ -279,7 +279,7 @@ internal fun HallsForgeAdminStudio(
                         }
                     }
                 }
-                message?.let { Text(it, color = if (it.startsWith("Welcome")) Color(0xFF43D18A) else Color(0xFFEF7777), fontSize = 10.sp) }
+                message?.let { Text(it, color = if (it.startsWith("Welcome")) Color(0xFFD0D6DF) else Color(0xFFEF7777), fontSize = 10.sp) }
             }
             return
         }
@@ -321,7 +321,7 @@ internal fun HallsForgeAdminStudio(
                         Text(entry.name, color = AdminBright, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Text("${entry.slug} · v${entry.version} · Engine ${entry.engineVersion}", color = AdminMuted, fontSize = 9.sp)
                     }
-                    Text(if (entry.published) "PUBLISHED" else "DRAFT", color = if (entry.published) Color(0xFF9ED6B0) else AdminMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text(if (entry.published) "PUBLISHED" else "DRAFT", color = if (entry.published) Color(0xFFD9DDE3) else AdminMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
