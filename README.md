@@ -281,7 +281,7 @@ SciPy is used by the LSCM UV solver. Manifold3D is optional and provides Boolean
 
 ## Run tests and build the live-work asset
 
-The 0.12.0 test suite covers specialised asset construction, per-component UVs, geometry-only GLB output with UVs and grey vertex colours, deterministic mesh relief and clay studio camera framing.
+The 0.12.0 test suite covers specialised asset construction, per-component UVs, geometry-only GLB output with UVs and medium-dark grey vertex colours, deterministic mesh relief and clay studio camera framing.
 
     python -m pytest -q
     python examples/live_work.py --output artifacts/hallsforge-0.12.0-live-work.glb
