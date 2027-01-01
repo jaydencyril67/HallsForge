@@ -58,7 +58,7 @@ jobs:
           forge_door=false
           while IFS= read -r path; do
             case "$path" in
-              pyproject.toml|tests/test_forge_door_script.py|server/gateway/default_scripts/forge_door.py|src/hallsforge/*)
+              pyproject.toml|tests/test_forge_door_script.py|tests/test_library.py|server/gateway/default_scripts/forge_door.py|src/hallsforge/*)
                 forge_door=true
                 break
                 ;;
@@ -94,7 +94,7 @@ jobs:
     timeout-minutes: 20
     concurrency:
       group: hallsforge-ci-forge-door-${{ github.ref }}
-      cancel-in-progress: false
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
