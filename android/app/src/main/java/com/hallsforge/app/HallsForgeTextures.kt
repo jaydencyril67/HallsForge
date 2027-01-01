@@ -454,7 +454,11 @@ internal object HallsForgeTextureStore {
             keywords.firstOrNull { keyword ->
                 val key = keyword.lowercase(Locale.ROOT)
                     .replace(Regex("[^a-z0-9]+"), "_")
-                normalized.contains(key)
+                if (key == "ao") {
+                    Regex("(^|_)ao(_|$)").containsMatchIn(normalized)
+                } else {
+                    normalized.contains(key)
+                }
             }?.let { role to it }
         } ?: return "Unassigned" to "Other"
 
