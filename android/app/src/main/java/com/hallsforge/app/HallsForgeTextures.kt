@@ -131,9 +131,9 @@ internal object HallsForgeTextureStore {
      * generation jobs. The original library files are never rewritten.
      */
     fun createBundle(context: Context): File {
-        val enabled = list(context).filter { it.enabledForUse && it.mapType != "Other" }
+        val enabled = list(context)
         require(enabled.isNotEmpty()) {
-            "No textures are enabled. Enable at least one map or switch to Textureless mode."
+            "No textures have been uploaded yet. Import at least one texture in the Texture Library."
         }
         require(enabled.size <= 128) { "A generation can use at most 128 texture maps." }
         val totalBytes = enabled.sumOf { it.sizeBytes }
@@ -526,8 +526,6 @@ private val TextureAccent = Color(0xFFD9DDE3)
 @Composable
 internal fun HallsForgeTexturesScreen(
     textures: List<HallsForgeTexture>,
-    textureMode: String,
-    onTextureModeChange: (String) -> Unit,
     loading: Boolean,
     error: String?,
     notice: String?,
@@ -535,7 +533,6 @@ internal fun HallsForgeTexturesScreen(
     onRefresh: () -> Unit,
     onBack: () -> Unit,
     onUpdateDetails: (HallsForgeTexture, String, String, String) -> Unit,
-    onToggle: (HallsForgeTexture, Boolean) -> Unit,
     onDelete: (HallsForgeTexture) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
@@ -584,27 +581,6 @@ internal fun HallsForgeTexturesScreen(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextureFilterChip("TEXTURED", textureMode == "TEXTURED") {
-                onTextureModeChange("TEXTURED")
-            }
-            TextureFilterChip("TEXTURELESS", textureMode == "TEXTURELESS") {
-                onTextureModeChange("TEXTURELESS")
-            }
-        }
-        Text(
-            if (textureMode == "TEXTURED")
-                "Enabled PBR maps are bundled for generation. Original library images remain unchanged."
-            else
-                "Geometry-only clay output. Imported textures stay stored and are not sent to the worker.",
-            color = TextureMuted,
-            fontSize = 8.sp,
-            lineHeight = 12.sp,
-        )
         Box(
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                 .background(TextureInner).border(1.dp, TextureLine, RoundedCornerShape(10.dp))
@@ -715,7 +691,6 @@ internal fun HallsForgeTexturesScreen(
                             texture = texture,
                             onPreview = { details = texture },
                             onOrganize = { editing = texture },
-                            onToggle = { onToggle(texture, !texture.enabledForUse) },
                             onDelete = { deleting = texture },
                         )
                     }
@@ -726,7 +701,6 @@ internal fun HallsForgeTexturesScreen(
                         texture = texture,
                         onPreview = { details = texture },
                         onOrganize = { editing = texture },
-                        onToggle = { onToggle(texture, !texture.enabledForUse) },
                         onDelete = { deleting = texture },
                     )
                 }
@@ -734,7 +708,7 @@ internal fun HallsForgeTexturesScreen(
         }
 
         Text(
-            "Enabled maps are uploaded as a temporary, checksum-verified generation bundle. The reusable originals stay in this library.",
+            "Uploaded textures stay in this library. Choose whether to include them from the generation page.",
             color = TextureMuted,
             fontSize = 8.sp,
             lineHeight = 11.sp,
@@ -781,7 +755,6 @@ private fun TextureCard(
     texture: HallsForgeTexture,
     onPreview: () -> Unit,
     onOrganize: () -> Unit,
-    onToggle: () -> Unit,
     onDelete: () -> Unit,
 ) {
     var menuExpanded by remember(texture.id) { mutableStateOf(false) }
@@ -819,10 +792,6 @@ private fun TextureCard(
                         onClick = { menuExpanded = false; onOrganize() },
                     )
                     DropdownMenuItem(
-                        text = { Text(if (texture.enabledForUse) "Disable" else "Enable", color = TextureBright, fontSize = 12.sp) },
-                        onClick = { menuExpanded = false; onToggle() },
-                    )
-                    DropdownMenuItem(
                         text = { Text("Remove", color = Color(0xFFFF9A9A), fontSize = 12.sp) },
                         onClick = { menuExpanded = false; onDelete() },
                     )
@@ -849,12 +818,6 @@ private fun TextureCard(
             color = TextureMuted,
             fontSize = 7.sp,
             maxLines = 1,
-        )
-        Text(
-            if (texture.enabledForUse) "READY FOR STEP 2" else "DISABLED FOR STEP 2",
-            color = if (texture.enabledForUse) TextureAccent else TextureMuted,
-            fontSize = 7.sp,
-            fontWeight = FontWeight.SemiBold,
         )
     }
 }
