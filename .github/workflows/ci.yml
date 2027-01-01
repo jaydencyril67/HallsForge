@@ -8,17 +8,71 @@ on:
 permissions:
   contents: read
 
-# Keep only the newest run for each branch. Rapid engine commits should not
-# leave obsolete geometry suites consuming runners or appearing stuck.
-concurrency:
-  group: hallsforge-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
+  detect_changes:
+    name: Detect Forge Door change scope
+    runs-on: ubuntu-latest
+    outputs:
+      forge_door: ${{ steps.detect.outputs.forge_door }}
+    concurrency:
+      group: hallsforge-ci-detect-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Detect Forge Door regression inputs
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "forge_door=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            base_sha="$PUSH_BEFORE"
+          else
+            base_sha="$PR_BASE"
+          fi
+
+          # New branches or an unavailable base are treated conservatively:
+          # run the regression instead of accidentally skipping coverage.
+          if [[ -z "$base_sha" || "$base_sha" =~ ^0+$ ]]; then
+            echo "forge_door=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git cat-file -e "${base_sha}^{commit}" 2>/dev/null; then
+            if ! git fetch --no-tags --depth=1 origin "$base_sha"; then
+              echo "Unable to resolve base commit; running Forge Door regression."
+              echo "forge_door=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+
+          changed_files="$(git diff --name-only "$base_sha" "$GITHUB_SHA")"
+          forge_door=false
+          while IFS= read -r path; do
+            case "$path" in
+              pyproject.toml|tests/test_forge_door_script.py|server/gateway/default_scripts/forge_door.py|src/hallsforge/*)
+                forge_door=true
+                break
+                ;;
+            esac
+          done <<< "$changed_files"
+          echo "forge_door=$forge_door" >> "$GITHUB_OUTPUT"
+
   python-tests:
     name: Python geometry and gateway tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency:
+      group: hallsforge-ci-python-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -34,8 +88,13 @@ jobs:
 
   forge-door-regression:
     name: Forge Door geometry regression
+    needs: detect_changes
+    if: needs.detect_changes.outputs.forge_door == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency:
+      group: hallsforge-ci-forge-door-${{ github.ref }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -53,6 +112,9 @@ jobs:
     name: Geometry scaling benchmarks
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency:
+      group: hallsforge-ci-benchmarks-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -79,6 +141,9 @@ jobs:
     name: Live-work GLB and project validation
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency:
+      group: hallsforge-ci-live-work-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -110,6 +175,9 @@ jobs:
     name: Android debug APK verification
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    concurrency:
+      group: hallsforge-ci-android-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
       - name: Set up Java 17
