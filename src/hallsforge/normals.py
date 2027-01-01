@@ -88,14 +88,12 @@ def compute_corner_normals(mesh: Mesh, *, sharp_edges=None, split_angle_degrees=
     threshold = float(np.cos(np.deg2rad(split_angle_degrees)))
     incident_faces = [[] for _ in range(mesh.vertex_count)]
     incident_edges = [[] for _ in range(mesh.vertex_count)]
-    corner_lookup = {}
     offsets = np.cumsum(
         [0] + [len(face) for face in mesh.faces[:-1]], dtype=np.int64
     )
     for face_index, face in enumerate(mesh.faces):
-        for local_index, vertex in enumerate(face):
+        for vertex in face:
             incident_faces[vertex].append(face_index)
-            corner_lookup[(face_index, vertex)] = int(offsets[face_index]) + local_index
 
     for edge, incident in adjacency.items():
         incident_edges[edge[0]].append((edge, incident))
@@ -134,7 +132,10 @@ def compute_corner_normals(mesh: Mesh, *, sharp_edges=None, split_angle_degrees=
                 raise GeometryError("Could not compute a stable corner normal.")
             normal = weighted / length
             for face_index in component:
-                result[corner_lookup[(face_index, vertex)]] = normal
+                start = int(offsets[face_index])
+                for local_index, corner_vertex in enumerate(mesh.faces[face_index]):
+                    if corner_vertex == vertex:
+                        result[start + local_index] = normal
     return result
 
 
