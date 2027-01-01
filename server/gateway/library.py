@@ -77,8 +77,6 @@ def _admin_accounts() -> list[tuple[str, str]]:
     accounts: list[tuple[str, str]] = []
     for index in (1, 2):
         token = os.getenv(f"HALLSFORGE_ADMIN_{index}_TOKEN", "").strip()
-        if index == 1 and not token:
-            token = os.getenv("HALLSFORGE_LIBRARY_ADMIN_TOKEN", "").strip()
         if token:
             name = os.getenv(f"HALLSFORGE_ADMIN_{index}_NAME", f"Administrator {index}").strip()
             accounts.append((name or f"Administrator {index}", token))
