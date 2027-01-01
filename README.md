@@ -1,8 +1,8 @@
 # HallsForge
 
-**HallsForge 0.18.0 — Specialised procedural asset generation and geometry realism.**
+**HallsForge 0.19.0 — Specialised procedural asset generation and geometry realism.**
 
-HallsForge is a Blender-independent, modular Python engine for constructing, editing, refining, repairing, evaluating, saving and exporting production-ready assets for real-time applications such as Godot. Version 0.18.0 improves existing operations without weakening geometry quality: built-in asset builders reuse exact repeated component meshes and cache deterministic UV unwraps; scene-level mesh pooling and export-time content matching keep repeated geometry shared across nodes; lossless attribute-aware GLB vertex compaction reuses complete matching exported records while retaining UV seams and split attributes; quality-guarded LOD generation composes the existing quadric simplifier; and mesh storage profiling reports exact NumPy payload sizes. Existing exact closest-surface transfer now uses a conservative centroid spatial index shared across vertex, face and corner domains; local dynamic-topology edge discovery is vectorized; bevel data restoration reuses the accelerated sampler; and graph evaluation uses bounded LRU caching with fewer defensive copies. It preserves the existing generators, APIs, UV workflow, texture-free GLB export and clay-preview direction; no new feature categories are introduced. HallsForge exports grey, untextured geometry with UV coordinates and standard vertex colours; default GLBs contain no material, texture or image payload. Image maps and final game materials remain under the consuming project's control.
+HallsForge is a Blender-independent, modular Python engine for constructing, editing, refining, repairing, evaluating, saving and exporting production-ready assets for real-time applications such as Godot. Version 0.19.0 upgrades the existing engine without adding feature categories: built-in assemblies continue to share exact repeated meshes and cached UV builds; scene-level pooling and lossless export matching preserve repeated components, UV seams and split attributes; topology- and feature-guarded LOD simplification and exact storage reporting remain intact. Geometry-only GLBs now store standard normalized 8-bit vertex colours (4 bytes rather than 16 per exported vertex) and omit derived tangent frames by default when no material is exported. Pass `include_tangents=True` to retain them; PBR-material exports keep tangents enabled by default. Contact occlusion is scaled to each component, and the existing clay preview uses balanced key/fill/rim lighting, ACES tone mapping and softer shadows. Positions, normals, UVs, topology, custom attributes and physical surface detail remain intact. HallsForge still exports map-free grey geometry by default; final image maps and game materials remain under the consuming project's control.
 
 > **Product direction:** HallsForge is a script-driven 3D asset generator with an Android APK interface. The engine exposes component selection, proportional transforms, snapping, sculpt layers and multiresolution APIs. The Android client focuses on generation, persistent asset management, 3D preview and export rather than direct touch-based mesh editing. Each successful generation is saved automatically to the device's private HallsForge asset library with its GLB, original Python source and creation metadata. The My Assets sidebar provides search, reopen-in-viewer, re-download, source restoration, rename and confirmed deletion. Saved assets remain available after app restarts and are stored separately from the temporary preview cache; they are local to that device rather than cloud-synced.
 
@@ -16,7 +16,7 @@ Custom scenes keep the original independent-mesh behavior by default. Opt in wit
 
 GLB export also matches final exported geometry across separate nodes. Reuse is allowed only when positions, indices, UVs, normals, tangents, vertex colours, and requested custom streams are byte-identical. World-placement-dependent clay shading is evaluated first, so different orientation or contact shading remains separate. This does not weld vertices, flatten components, quantise geometry, remove bevels, reduce subdivision, or discard attributes. Repeated references reduce duplicate mesh payloads; actual runtime GPU allocation still depends on the consuming renderer and importer.
 
-### 0.18.0 quality-preserving optimization, asset generation and clay presentation
+### 0.19.0 quality-preserving optimization, asset generation and clay presentation
 
 | System | Capabilities |
 | --- | --- |
@@ -40,7 +40,7 @@ Polish geometry and export a finished neutral-clay asset:
 
 ### Specialised asset generators
 
-The 0.18.0 asset library builds component-based scenes. Every component remains a separately addressable scene node with real geometry; identical component shapes reuse one UV-mapped mesh datablock.
+The 0.19.0 asset library builds component-based scenes. Every component remains a separately addressable scene node with real geometry; identical component shapes reuse one UV-mapped mesh datablock.
 
     from hallsforge import build_asset, export_scene_glb
 
@@ -62,6 +62,8 @@ The 0.18.0 asset library builds component-based scenes. Every component remains 
 Use asset_generator_names() to discover the built-in recipes. The gear generator is a geometry-first spur-gear block-out, not a manufacturing-grade involute gear solver. Builders are starting systems for extending asset-specific construction, not a claim that every product category has a finished one-click generator.
 
 ### Quality-preserving optimization
+
+Default geometry-only GLB exports use the core glTF normalized `UNSIGNED_BYTE` format for `COLOR_0`, reducing colour storage from 16 bytes to 4 bytes per exported vertex. Since a map-free clay asset has no normal-map material, derived tangent frames are skipped by default; pass `include_tangents=True` when a downstream material workflow needs them. Explicit PBR-material exports keep tangents enabled by default. This does not weld vertices by position alone, quantise positions, alter topology, simplify the source mesh or discard UV seams and custom attributes.
 
 `build_lod_chain` composes the existing quadric-error simplifier into progressively lighter mesh levels. It retains boundary and sharp-feature guards by default, checks manifold topology and winding after each reduction, never edits the source mesh, and omits levels that cannot be reduced safely. `mesh_storage_report` reports exact NumPy array payload bytes by mesh domain; it deliberately does not mislabel CPU array sizes or GLB metadata as measured GPU VRAM.
 
@@ -291,11 +293,11 @@ These are engine APIs and viewport-adapter primitives. The Android client does n
 
 ## Scope and limitations
 
-HallsForge 0.18.0 is a growing geometry engine, not a claim of complete Blender parity. It does not include full Blender Geometry Nodes or dynamic-topology parity, arbitrary branching non-manifold beveling, a native Android mesh-editing viewport, or a full animation/rigging system. Image texture authoring, PBR map generation and final game-material assignment remain outside the HallsForge export pipeline. The GLB carries UV coordinates so the consuming game can assign its own maps. Neutral grey is stored in `COLOR_0` vertex data rather than an exported PBR material. Beveling supports closed convex edges, supported manifold folds and isolated open-boundary edges; ambiguous mixed junctions and branching non-manifold edge fans are rejected rather than producing invalid topology.
+HallsForge 0.19.0 is a growing geometry engine, not a claim of complete Blender parity. It does not include full Blender Geometry Nodes or dynamic-topology parity, arbitrary branching non-manifold beveling, a native Android mesh-editing viewport, or a full animation/rigging system. Image texture authoring, PBR map generation and final game-material assignment remain outside the HallsForge export pipeline. The GLB carries UV coordinates so the consuming game can assign its own maps. Neutral grey is stored in `COLOR_0` vertex data rather than an exported PBR material. Beveling supports closed convex edges, supported manifold folds and isolated open-boundary edges; ambiguous mixed junctions and branching non-manifold edge fans are rejected rather than producing invalid topology.
 
 GLB is the exchange target for Godot. The editable `.hfp` project preserves the procedural graph and its parameters so modelling work can be reopened and evaluated again.
 
-The default clay export is now geometry-aware rather than a flat constant tint. A fixed studio key/fill model shades face orientation and smooth curves; bevels and convex ridges receive restrained highlights; concave folds and close component junctions receive darker cavity/contact values. These are per-corner standard glTF vertex colours derived from the mesh and assembled scene. They do not create or embed textures, normal maps, roughness maps, metallic maps, lights or a PBR material.
+The default clay export is geometry-aware rather than a flat constant tint. A balanced studio key/fill/rim model shades face orientation and smooth curves; bevels and convex ridges receive restrained highlights; concave folds and close component junctions receive darker cavity/contact values. Contact falloff is component-scale-aware so small hardware beside a large assembly does not inherit the whole assembly's broad occlusion radius. These are per-corner standard glTF vertex colours derived from the mesh and assembled scene. They do not create or embed textures, normal maps, roughness maps, metallic maps, lights or a PBR material.
 
 ## Install
 
@@ -307,11 +309,11 @@ SciPy is used by the LSCM UV solver. Manifold3D is optional and provides Boolean
 
 ## Run tests and build the live-work asset
 
-The 0.18.0 test suite also checks indexed surface sampling against exhaustive closest-triangle projection, cache LRU eviction and defensive ownership. Existing coverage continues to exercise asset builders, UVs, geometry-only GLB output, physical relief, normals, polygon triangulation, remeshing, sculpt refinement and bevel topology.
+The 0.19.0 test suite also checks indexed surface sampling against exhaustive closest-triangle projection, cache LRU eviction and defensive ownership. Existing coverage continues to exercise asset builders, UVs, geometry-only GLB output, physical relief, normals, polygon triangulation, remeshing, sculpt refinement and bevel topology.
 
     python -m pytest -q
-    python examples/live_work.py --output artifacts/hallsforge-0.18.0-live-work.glb
-    python benchmarks/geometry_benchmarks.py --output artifacts/hallsforge-0.18.0-benchmarks.json
+    python examples/live_work.py --output artifacts/hallsforge-0.19.0-live-work.glb
+    python benchmarks/geometry_benchmarks.py --output artifacts/hallsforge-0.19.0-benchmarks.json
 
 The automated checks run the Python suite, measure bevel/subdivision/voxel-remesh/GLB-export timing and memory at increasing mesh sizes, build the neutral-clay live-work GLB and editable `.hfp` project, and upload benchmark results. They also assemble and verify an Android debug APK.
 

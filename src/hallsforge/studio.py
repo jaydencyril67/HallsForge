@@ -19,10 +19,10 @@ class ClayStudioProfile:
 
     name: str = "HallsForge Neutral Clay Studio"
     environment: str = "neutral"
-    tone_mapping: str = "neutral"
-    exposure: float = 0.85
+    tone_mapping: str = "aces"
+    exposure: float = 1.0
     shadow_intensity: float = 1.0
-    shadow_softness: float = 0.82
+    shadow_softness: float = 0.9
     field_of_view_degrees: float = 32.0
     camera_azimuth_degrees: float = 35.0
     camera_elevation_degrees: float = 68.0

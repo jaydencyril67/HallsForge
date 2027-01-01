@@ -236,7 +236,7 @@ def _semantic_name(name):
     return value
 
 
-def _attribute_payload(values):
+def _attribute_payload(values, *, semantic=None):
     array=np.asarray(values)
     if array.ndim==1:
         array=array[:,None]
@@ -244,7 +244,21 @@ def _attribute_payload(values):
         array=array.reshape((array.shape[0],-1))
     if array.ndim!=2 or array.shape[1] not in (1,2,3,4):
         raise ExportError("glTF custom attributes must be scalar or have 2, 3, or 4 components.")
-    if array.dtype.kind=="f":
+
+    # COLOR_0 is a core glTF normalized integer stream. Eight-bit UNORM colour
+    # uses 4 bytes per vertex instead of 16; maximum channel rounding error is
+    # 0.5/255, with no change to geometry, normals, UVs or topology.
+    normalized=False
+    if semantic=="COLOR_0":
+        if array.shape[1] not in (3,4) or array.dtype.kind not in "fiu":
+            raise ExportError("COLOR_0 must contain three or four numeric colour channels.")
+        colour=np.asarray(array,dtype=np.float64)
+        if not np.isfinite(colour).all() or np.any(colour<0.0) or np.any(colour>1.0):
+            raise ExportError("COLOR_0 channels must be finite values in [0, 1].")
+        payload=np.ascontiguousarray(np.rint(colour*255.0),dtype=np.uint8)
+        component_type=5121
+        normalized=True
+    elif array.dtype.kind=="f":
         if not np.isfinite(array).all():
             raise ExportError("Cannot export a custom attribute containing non-finite values.")
         payload=np.ascontiguousarray(array,dtype="<f4")
@@ -279,10 +293,9 @@ def _attribute_payload(values):
             payload=np.ascontiguousarray(array,dtype="<f4")
             component_type=5126
     else:
-        raise ExportError(f"Cannot export custom attribute dtype {array.dtype}; use numeric data.")
+        raise ExportError(f"Cannot export a custom attribute dtype {array.dtype}; use numeric data.")
     gltf_type={1:"SCALAR",2:"VEC2",3:"VEC3",4:"VEC4"}[payload.shape[1]]
-    return payload,component_type,gltf_type
-
+    return payload,component_type,gltf_type,normalized
 
 def _patch_glb_streams(data,streams_by_mesh,*,strip_materials=False):
     if not streams_by_mesh:
@@ -318,7 +331,7 @@ def _patch_glb_streams(data,streams_by_mesh,*,strip_materials=False):
             attributes=primitive.setdefault("attributes",{})
             vertex_count=json_data["accessors"][attributes["POSITION"]]["count"]
             for semantic,values in streams.items():
-                payload,component_type,gltf_type=_attribute_payload(values)
+                payload,component_type,gltf_type,normalized=_attribute_payload(values,semantic=semantic)
                 if len(payload)!=vertex_count:
                     raise ExportError(
                         f"Stream {semantic} has {len(payload)} values but mesh {mesh_name!r} has {vertex_count} vertices."
@@ -330,9 +343,9 @@ def _patch_glb_streams(data,streams_by_mesh,*,strip_materials=False):
                         continue
                     if not semantic.startswith(("NORMAL","TANGENT")):
                         raise ExportError(f"Generated stream {semantic} conflicts with an existing glTF attribute.")
-                if semantic in semantic_registry and semantic_registry[semantic]!=(payload.shape[1],component_type):
+                if semantic in semantic_registry and semantic_registry[semantic]!=(payload.shape[1],component_type,normalized):
                     raise ExportError(f"Custom semantic {semantic} has inconsistent formats across meshes.")
-                semantic_registry[semantic]=(payload.shape[1],component_type)
+                semantic_registry[semantic]=(payload.shape[1],component_type,normalized)
                 while len(binary)%4:
                     binary.append(0)
                 byte_offset=len(binary)
@@ -344,11 +357,14 @@ def _patch_glb_streams(data,streams_by_mesh,*,strip_materials=False):
                     "byteLength":len(raw),"target":34962
                 })
                 accessor_index=len(json_data["accessors"])
-                json_data["accessors"].append({
+                accessor={
                     "bufferView":view_index,"byteOffset":0,
                     "componentType":component_type,"count":vertex_count,
                     "type":gltf_type
-                })
+                }
+                if normalized:
+                    accessor["normalized"]=True
+                json_data["accessors"].append(accessor)
                 attributes[semantic]=accessor_index
             primitive.setdefault("extras",{})["hallsforge_custom_streams"]=[
                 name for name in streams if name.startswith("_HF_")
@@ -395,12 +411,16 @@ def _write_glb(trimesh_scene,path,streams_by_mesh=None,*,geometry_only=False):
 
 
 def export_glb(mesh: Mesh,path,name="HallsForge Asset",*,
-               include_normals=True,include_tangents=True,
+               include_normals=True,include_tangents: bool | None=None,
                include_custom_attributes=True,material: Material | None=None):
     if not isinstance(mesh,Mesh):
         raise TypeError("export_glb expects a HallsForge Mesh.")
     if not len(mesh.triangulated_faces()):
         raise ExportError("Cannot export an empty mesh.")
+    if include_tangents is None:
+        include_tangents = material is not None
+    elif not isinstance(include_tangents,bool):
+        raise TypeError("include_tangents must be boolean or None.")
     try:
         import trimesh
         geometry,streams=_to_trimesh(
@@ -419,12 +439,16 @@ def export_glb(mesh: Mesh,path,name="HallsForge Asset",*,
 
 
 
-def export_scene_glb(scene,path,*,include_normals=True,include_tangents=True,
+def export_scene_glb(scene,path,*,include_normals=True,include_tangents: bool | None=None,
                      include_custom_attributes=True,material: Material | None=None):
     """Export shared scene geometry and mesh-level vertex streams to GLB."""
     from .scene import Scene
     if not isinstance(scene,Scene):
         raise TypeError("export_scene_glb expects a HallsForge Scene.")
+    if include_tangents is None:
+        include_tangents = material is not None
+    elif not isinstance(include_tangents,bool):
+        raise TypeError("include_tangents must be boolean or None.")
     try:
         import trimesh
         output=trimesh.Scene(base_frame=scene.root.name)

@@ -10,6 +10,10 @@ from .normals import compute_corner_normals, compute_face_normals, compute_verte
 
 _STUDIO_KEY_LIGHT = np.asarray((-0.45, -0.55, 0.72), dtype=float)
 _STUDIO_KEY_LIGHT /= np.linalg.norm(_STUDIO_KEY_LIGHT)
+_STUDIO_FILL_LIGHT = np.asarray((0.58, -0.18, 0.79), dtype=float)
+_STUDIO_FILL_LIGHT /= np.linalg.norm(_STUDIO_FILL_LIGHT)
+_STUDIO_RIM_LIGHT = np.asarray((0.18, 0.88, 0.44), dtype=float)
+_STUDIO_RIM_LIGHT /= np.linalg.norm(_STUDIO_RIM_LIGHT)
 
 
 def _transform_points(points, transform):
@@ -55,9 +59,6 @@ def scene_ambient_occlusion(instances):
         return {}
 
     all_samples = np.vstack([record[3] for record in records])
-    diagonal = float(np.linalg.norm(np.ptp(all_samples, axis=0)))
-    radius = max(diagonal * 0.075, 0.035)
-    decay = max(radius * 0.48, 1e-5)
     strength = 0.34
     result = {}
 
@@ -68,6 +69,11 @@ def scene_ambient_occlusion(instances):
         ]
         if not other_samples:
             continue
+        # Size contact falloff to the target component. Small hinges or
+        # fasteners beside a large assembly retain fine-scale contact shading.
+        component_extent = float(np.linalg.norm(np.ptp(world_vertices, axis=0)))
+        radius = max(component_extent * 0.075, 1e-6)
+        decay = max(radius * 0.48, 1e-6)
         tree = cKDTree(np.vstack(other_samples))
         distances, _ = tree.query(world_vertices, k=1)
         occlusion = 1.0 - strength * np.exp(-distances / decay)
@@ -182,17 +188,22 @@ def compute_clay_colors(
         raise GeometryError("Clay shading encountered a zero-length transformed normal.")
     world_normals /= normal_lengths[:, None]
 
-    directional = np.clip(world_normals @ _STUDIO_KEY_LIGHT, 0.0, 1.0)
+    key = np.clip(world_normals @ _STUDIO_KEY_LIGHT, 0.0, 1.0)
+    fill = np.clip(world_normals @ _STUDIO_FILL_LIGHT, 0.0, 1.0)
+    rim = np.clip(world_normals @ _STUDIO_RIM_LIGHT, 0.0, 1.0)
     upward_fill = np.clip(world_normals[:, 2], 0.0, 1.0)
     ridge, cavity = _crease_masks(mesh)
-    # Broad ambient fill keeps the dark side readable; the key light separates
-    # front/top planes, while geometric creases add restrained ridge/cavity depth.
+    # Balanced key/fill/rim response separates planes while preserving a
+    # readable dark side. Existing ridge and cavity masks keep bevels and
+    # recesses legible without new texture or material payloads.
     shade = (
-        0.46
-        + 0.62 * directional
-        + 0.04 * upward_fill
-        + 0.07 * ridge[sample_indices]
-        - 0.18 * cavity[sample_indices]
+        0.38
+        + 0.48 * key
+        + 0.16 * fill
+        + 0.06 * rim
+        + 0.035 * upward_fill
+        + 0.075 * ridge[sample_indices]
+        - 0.16 * cavity[sample_indices]
     )
 
     if ambient_occlusion is not None:

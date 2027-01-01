@@ -6,7 +6,7 @@ import pytest
 
 from hallsforge import (
     DEFAULT_CLAY, DEFAULT_POLISHED_METAL, GeometryError, Material, Mesh,
-    NodeGraph, SceneNode, export_glb, polish_mesh, topology_report, uv_sphere,
+    NodeGraph, SceneNode, export_glb, polish_mesh, topology_report, unwrap_uv, uv_sphere,
 )
 from hallsforge.shading import scene_ambient_occlusion
 
@@ -27,16 +27,18 @@ def test_default_export_contains_grey_vertex_colour_without_materials_or_maps(tm
     glb_bytes = target.read_bytes()
     binary_start = 20 + struct.unpack_from("<I", glb_bytes, 12)[0] + 8
     byte_offset = binary_start + buffer_view.get("byteOffset", 0) + colour.get("byteOffset", 0)
-    colours = np.frombuffer(
-        glb_bytes, dtype="<f4", count=colour["count"] * 4, offset=byte_offset
+    packed_colours = np.frombuffer(
+        glb_bytes, dtype=np.uint8, count=colour["count"] * 4, offset=byte_offset
     ).reshape((-1, 4))
+    colours = packed_colours.astype(np.float32) / 255.0
 
     assert "materials" not in document
     assert "textures" not in document
     assert "images" not in document
     assert "material" not in primitive
     assert colour["type"] == "VEC4"
-    assert colour["componentType"] == 5126
+    assert colour["componentType"] == 5121
+    assert colour["normalized"] is True
     assert colour["count"] == document["accessors"][primitive["attributes"]["POSITION"]]["count"]
     assert np.allclose(colours[:, 3], DEFAULT_CLAY.base_color[3])
     assert len(np.unique(np.round(colours[:, :3], 4), axis=0)) >= 4
@@ -179,3 +181,44 @@ def test_curved_geometry_gets_continuous_directional_clay_values(tmp_path):
 
     assert len(np.unique(np.round(values[:, :3], 4), axis=0)) > 20
     assert float(np.ptp(values[:, :3].mean(axis=1))) > 0.08
+
+
+
+def test_geometry_only_export_omits_derived_tangents_by_default_but_keeps_opt_in(tmp_path):
+    mesh = unwrap_uv(Mesh.cube())
+
+    compact_document = _glb_json(export_glb(mesh, tmp_path / "compact.glb"))
+    compact_attributes = compact_document["meshes"][0]["primitives"][0]["attributes"]
+    assert "POSITION" in compact_attributes
+    assert "NORMAL" in compact_attributes
+    assert "TEXCOORD_0" in compact_attributes
+    assert "TANGENT" not in compact_attributes
+
+    tangent_document = _glb_json(export_glb(
+        mesh, tmp_path / "with-tangents.glb", include_tangents=True
+    ))
+    tangent_attributes = tangent_document["meshes"][0]["primitives"][0]["attributes"]
+    assert "TANGENT" in tangent_attributes
+
+    material_document = _glb_json(export_glb(
+        mesh, tmp_path / "material.glb", material=Material(name="Normal-map ready")
+    ))
+    material_attributes = material_document["meshes"][0]["primitives"][0]["attributes"]
+    assert "TANGENT" in material_attributes
+
+
+def test_contact_occlusion_is_stable_for_uniformly_scaled_components():
+    def contact_value(scale):
+        target = SceneNode("Target", Mesh.cube())
+        blocker = SceneNode("Blocker", Mesh.cube(size=0.2))
+        target_transform = np.eye(4, dtype=float)
+        target_transform[:3, :3] *= scale
+        blocker_transform = np.eye(4, dtype=float)
+        blocker_transform[:3, :3] *= scale
+        blocker_transform[:3, 3] = (0.6 * scale, 0.6 * scale, 0.6 * scale)
+        values = scene_ambient_occlusion([
+            (target, target_transform), (blocker, blocker_transform)
+        ])
+        return float(values[id(target)].min())
+
+    assert contact_value(0.01) == pytest.approx(contact_value(10.0), abs=1e-6)

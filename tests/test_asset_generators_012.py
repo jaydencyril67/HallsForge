@@ -177,7 +177,7 @@ def test_clay_studio_profile_frames_objects_without_changing_the_glb(tmp_path):
     assert camera["distance"] > 2.0
     settings = CLAY_STUDIO.to_dict()
     assert settings["environment"] == "neutral"
-    assert settings["tone_mapping"] == "neutral"
+    assert settings["tone_mapping"] == "aces"
     assert "texture" not in settings
     with pytest.raises(GeometryError):
         CLAY_STUDIO.camera_for_bounds(np.zeros((2, 3)))

@@ -4,7 +4,7 @@ plugins {
 }
 
 val hallsForgeVersionCode = providers.gradleProperty("hallsforgeVersionCode")
-    .orNull?.toIntOrNull() ?: 8
+    .orNull?.toIntOrNull() ?: 9
 val hallsForgeVersionName = providers.gradleProperty("hallsforgeVersionName")
     .orNull ?: "0.19.0"
 
