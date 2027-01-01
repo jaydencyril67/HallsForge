@@ -247,7 +247,7 @@ The local kernel transfers vertex, face and corner values, including UVs. Bounda
 
 ## UVs and attributes
 
-`suggest_uv_seams(mesh, sharp_angle_degrees=45)` returns boundary edges and manifold folds at or above the selected dihedral threshold. `unwrap_uv(mesh, seams=...)` supports connected-chart LSCM unwrapping and deterministic island packing.
+`suggest_uv_seams(mesh, sharp_angle_degrees=45)` returns boundary edges and manifold folds at or above the selected dihedral threshold. `unwrap_uv(mesh, seams=...)` uses connected-chart LSCM unwrapping and rotation-aware MaxRects packing while preserving chart aspect ratios and reserving a gutter around each island. `uv_quality_report(mesh, check_overlaps=True)` measures triangle stretch, UV coverage, flipped/degenerate triangles and overlapping UV triangles. `validate_uv(mesh, check_overlaps=True, require_unit_square=True)` applies explicit atlas checks; overlap testing stays opt-in because stacked UVs are valid in many workflows.
 
 `transfer_mesh_attributes(source, target)` samples the closest source triangle for every target vertex and target face loop. Continuous values are interpolated; categorical values use the strongest barycentric contributor. UV seam ties can still require manual correction.
 
