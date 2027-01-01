@@ -421,6 +421,7 @@ def _register_builtins():
     from .quality import simplify_mesh, smooth_mesh
     from .retopology import project_to_surface, retopo_relax
     from .sculpt import sculpt_brush
+    from .surface_detail import surface_relief
     from .remesh import remesh_adaptive, remesh_quads, remesh_voxel
     from .transforms import transform_mesh
 
@@ -470,6 +471,11 @@ def _register_builtins():
     )
     OPERATIONS.register(
         "modifier.polish", with_geometry(polish_mesh),
+        required_inputs=("geometry",), input_types={"geometry": "mesh"},
+        output_type="mesh",
+    )
+    OPERATIONS.register(
+        "modifier.surface_relief", with_geometry(surface_relief),
         required_inputs=("geometry",), input_types={"geometry": "mesh"},
         output_type="mesh",
     )
