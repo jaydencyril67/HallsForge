@@ -37,9 +37,16 @@ def run_benchmarks(output: Path):
             lambda current=uv_mesh: compute_tangents(current)
         )
         row["uv_corner_count"] = uv_mesh.corner_count
+        transfer_source = Mesh(
+            uv_mesh.vertices, uv_mesh.faces,
+            corner_uvs=uv_mesh.corner_uvs,
+            vertex_attributes={"weight": np.linalg.norm(uv_mesh.vertices, axis=1)},
+            face_attributes={"region": np.arange(uv_mesh.face_count, dtype=np.int32)},
+            corner_attributes={"loop_id": np.arange(uv_mesh.corner_count, dtype=np.int32)},
+        )
         transfer_target = subdivide_catmull_clark(mesh, iterations=1)
         _, row["operations"]["attribute_transfer"] = measure(
-            lambda source=mesh, target=transfer_target: transfer_mesh_attributes(source, target)
+            lambda source=transfer_source, target=transfer_target: transfer_mesh_attributes(source, target)
         )
         row["attribute_transfer_target_vertices"] = transfer_target.vertex_count
         _, row["operations"]["subdivision"] = measure(lambda current=mesh: subdivide_catmull_clark(current, iterations=1))
