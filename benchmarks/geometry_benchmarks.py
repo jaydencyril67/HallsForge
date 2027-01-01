@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse, json, resource, tempfile, time, tracemalloc
 from pathlib import Path
 import numpy as np
-from hallsforge import Mesh, bevel_edges, export_glb, mesh_quality_report, remesh_voxel, subdivide_catmull_clark
+from hallsforge import Mesh, bevel_edges, export_glb, mesh_quality_report, remesh_voxel, subdivide_catmull_clark, face_adjacency
 
 ENGINE_VERSION = "0.10.0"
 
@@ -28,10 +28,32 @@ def run_benchmarks(output: Path):
         row = {"subdivision_level": level, "input_vertices": mesh.vertex_count,
                "input_faces": mesh.face_count, "operations": {}}
         _, row["operations"]["subdivision"] = measure(lambda current=mesh: subdivide_catmull_clark(current, iterations=1))
-        edges = mesh.edges
-        lengths = np.linalg.norm(mesh.vertices[edges[:, 0]] - mesh.vertices[edges[:, 1]], axis=1)
-        _, row["operations"]["bevel"] = measure(lambda current=mesh, edge=tuple(map(int, edges[0])), width=float(lengths.min()) * 0.04:
-            bevel_edges(current, width, edges=[edge], segments=2))
+        adjacency = face_adjacency(mesh)
+        face_normals = []
+        for face in mesh.faces:
+            points = mesh.vertices[np.asarray(face, dtype=int)]
+            normal = np.sum(np.cross(points, np.roll(points, -1, axis=0)), axis=0)
+            length = float(np.linalg.norm(normal))
+            face_normals.append(normal / length if length > 1e-12 else np.zeros(3))
+        candidates = []
+        for edge, incident in adjacency.items():
+            if len(incident) != 2:
+                continue
+            cosine = float(np.clip(np.dot(face_normals[incident[0]], face_normals[incident[1]]), -1.0, 1.0))
+            if cosine < 0.99999 and cosine > -0.999:
+                candidates.append((cosine, edge))
+        candidates.sort(key=lambda item: item[0])
+        lengths = np.linalg.norm(mesh.vertices[mesh.edges[:, 0]] - mesh.vertices[mesh.edges[:, 1]], axis=1)
+        bevel_width = float(lengths.min()) * 0.04
+        def bevel_sample(current=mesh, choices=candidates, width=bevel_width):
+            last_error = None
+            for _, edge in choices[:24]:
+                try:
+                    return bevel_edges(current, width, edges=[edge], segments=2, method="clip")
+                except Exception as exc:
+                    last_error = exc
+            raise RuntimeError("No stable two-face crease was available for the bevel benchmark.") from last_error
+        _, row["operations"]["bevel"] = measure(bevel_sample)
         extent = float(np.max(mesh.bounds[1] - mesh.bounds[0]))
         remeshed, row["operations"]["voxel_remesh"] = measure(lambda current=mesh, pitch=extent / 18.0:
             remesh_voxel(current, pitch, max_voxels=500_000))

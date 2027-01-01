@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import numpy as np
 from .errors import GeometryError
 from .mesh import Mesh
-from .topology import face_adjacency
+from .topology import face_adjacency, edge_loop, edge_ring
 from .transforms import compose_transform
 
 
@@ -77,6 +77,20 @@ def select_faces(mesh: Mesh, indices) -> MeshSelection:
         selected_edges.update(tuple(sorted((a, b))) for a, b in zip(face, face[1:] + face[:1]))
     return MeshSelection("face", tuple(sorted(selected_vertices)),
                          tuple(sorted(selected_edges)), faces)
+
+
+def select_edge_loop(mesh: Mesh, edge) -> MeshSelection:
+    """Select the ordered quad edge loop passing through a seed edge."""
+    if not isinstance(mesh, Mesh):
+        raise TypeError("select_edge_loop expects a HallsForge Mesh.")
+    return select_edges(mesh, edge_loop(mesh, edge))
+
+
+def select_edge_ring(mesh: Mesh, edge) -> MeshSelection:
+    """Select opposite edges across the quad faces connected to a seed edge."""
+    if not isinstance(mesh, Mesh):
+        raise TypeError("select_edge_ring expects a HallsForge Mesh.")
+    return select_edges(mesh, edge_ring(mesh, edge))
 
 
 def transform_gizmo(mesh: Mesh, selection: MeshSelection) -> dict:
@@ -163,5 +177,5 @@ def snap_selection(mesh: Mesh, selection: MeshSelection, *, mode="grid",
                 mesh.vertex_attributes, mesh.face_attributes, mesh.corner_attributes)
 
 
-__all__ = ["MeshSelection", "select_vertices", "select_edges", "select_faces",
+__all__ = ["MeshSelection", "select_vertices", "select_edges", "select_faces",\n           "select_edge_loop", "select_edge_ring",
            "transform_gizmo", "transform_selection", "snap_selection"]

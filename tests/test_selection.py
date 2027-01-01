@@ -43,3 +43,15 @@ def test_invalid_component_and_snap_inputs_are_rejected():
         select_edges(mesh, [(0, 20)])
     with pytest.raises(GeometryError):
         snap_selection(mesh, select_vertices(mesh, [0]), mode="vertex")
+
+from hallsforge import select_edge_loop, select_edge_ring
+
+
+def test_edge_loop_and_edge_ring_selection_helpers():
+    mesh = Mesh.cube()
+    seed = tuple(map(int, mesh.edges[0]))
+    loop = select_edge_loop(mesh, seed)
+    ring = select_edge_ring(mesh, seed)
+    assert loop.mode == "edge" and seed in loop.edges
+    assert ring.mode == "edge" and seed in ring.edges
+    assert len(loop.edges) >= 1 and len(ring.edges) >= 1
