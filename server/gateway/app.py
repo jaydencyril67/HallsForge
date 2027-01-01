@@ -47,7 +47,7 @@ GLOBAL_DAILY_LIMIT = _positive_limit("HALLSFORGE_GLOBAL_DAILY_LIMIT", 100, 1000)
 
 app = FastAPI(title="HallsForge Generation Gateway", version="0.11.0")
 _submission_lock = asyncio.Lock()
-_RATE_KEY_PATTERN = re.compile(r"\\[client:([0-9a-f]{32})\\]")
+_RATE_KEY_PATTERN = re.compile(r"\[client:([0-9a-f]{32})\]")
 
 
 class JobRequest(BaseModel):
@@ -363,7 +363,7 @@ async def job_error(run_id: int, job_id: str):
                         continue
                     with zipped.open(info) as log_file:
                         log = log_file.read(2 * 1024 * 1024).decode("utf-8", errors="replace")
-                    found = re.search(r"GENERATION_ERROR:\\s*([^\\r\\n]+)", log)
+                    found = re.search(r"GENERATION_ERROR:\s*([^\r\n]+)", log)
                     if found:
                         return {"error": found.group(1).strip()}
         except zipfile.BadZipFile as exc:
