@@ -201,12 +201,12 @@ def test_default_forge_door_migrates_builtins_and_refreshes_only_untouched_stock
     assert saved["params"][5] == ENGINE_VERSION
     assert saved["params"][6:8] == (True, 5)
     assert saved["params"][8] == "A hybrid architectural entry door with double-sided panel geometry, curved mouldings, machined hardware, UVs and physical surface detail."
-    assert saved["params"][9] == "\\""""Forge Door — hybrid architectural entry assembly%"
+    assert saved["params"][9] == '"""Forge Door — hybrid architectural entry assembly%'
     script = saved["params"][4]
     assert script.startswith('"""Forge Door')
     assert "surface_relief(" in script
     assert "surface_grooves(" in script
-    assert "export_scene_glb(scene, \\"output.glb\\")" in script
+    assert 'export_scene_glb(scene, "output.glb")' in script
 
 
 def test_gateway_startup_attempts_default_library_seed(monkeypatch):
