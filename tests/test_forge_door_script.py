@@ -1,21 +1,32 @@
 from __future__ import annotations
 
+import os
 import runpy
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from hallsforge import validate_glb
 
 
-def test_forge_door_default_script_generates_valid_geometry_only_glb(tmp_path, monkeypatch):
+@pytest.fixture(scope="module")
+def forge_door_asset(tmp_path_factory):
+    """Build the expensive default asset once for all structural assertions."""
     repository_root = Path(__file__).resolve().parents[1]
     script_path = repository_root / "server" / "gateway" / "default_scripts" / "forge_door.py"
-    monkeypatch.chdir(tmp_path)
+    output_dir = tmp_path_factory.mktemp("forge-door")
+    previous_cwd = Path.cwd()
+    os.chdir(output_dir)
+    try:
+        namespace = runpy.run_path(str(script_path))
+    finally:
+        os.chdir(previous_cwd)
+    return namespace, output_dir / "output.glb"
 
-    namespace = runpy.run_path(str(script_path))
-    output = tmp_path / "output.glb"
 
+def test_forge_door_default_script_generates_valid_geometry_only_glb(forge_door_asset):
+    namespace, output = forge_door_asset
     assert output.is_file()
     assert 20 < output.stat().st_size < 50 * 1024 * 1024
     validate_glb(output)
@@ -48,12 +59,8 @@ def test_forge_door_default_script_generates_valid_geometry_only_glb(tmp_path, m
     assert any("Right door leaf Rear lower panel" in name for name in names)
 
 
-def test_forge_door_uses_sculpted_joinery_and_complete_mechanical_hardware(tmp_path, monkeypatch):
-    repository_root = Path(__file__).resolve().parents[1]
-    script_path = repository_root / "server" / "gateway" / "default_scripts" / "forge_door.py"
-    monkeypatch.chdir(tmp_path)
-
-    namespace = runpy.run_path(str(script_path))
+def test_forge_door_uses_sculpted_joinery_and_complete_mechanical_hardware(forge_door_asset):
+    namespace, _output = forge_door_asset
     nodes = [node for node, _world_transform in namespace["scene"].mesh_instances()]
     names = {node.name for node in nodes}
     cores = [node for node in nodes if node.name.endswith("structural core")]
