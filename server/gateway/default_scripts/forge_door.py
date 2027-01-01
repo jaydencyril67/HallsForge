@@ -257,10 +257,17 @@ def add_front_torus(name, major, minor, position, side):
     )
 
 
-def add_swept_curve(name, points, radius, *, sides=10, samples=20,
-                    profile_depth=0.72, taper=False):
-    """Sweep an oval, optionally tapered cross-section along a curve."""
-    curve = BezierCurve(np.asarray(points, dtype=float))
+@lru_cache(maxsize=128)
+def _cached_swept_mesh(relative_points, radius, sides, samples,
+                       profile_depth, taper):
+    """Build one UV-mapped swept detail for every identical local curve shape.
+
+    Curve placement is deliberately excluded from this cache key. The mesh is
+    authored relative to its first control point, then each scene component is
+    positioned with its own node transform. This preserves separate named
+    components while letting repeated mouldings share one exact mesh buffer.
+    """
+    curve = BezierCurve(np.asarray(relative_points, dtype=float))
     profile = np.asarray([
         (
             radius * math.cos(2.0 * math.pi * index / sides),
@@ -275,11 +282,30 @@ def add_swept_curve(name, points, radius, *, sides=10, samples=20,
             parameters, (0.0, 0.10, 0.24, 0.76, 0.91, 1.0),
             (0.62, 0.90, 1.00, 0.98, 0.84, 0.56),
         )
-    mesh = sweep(
+    return sweep(
         profile, curve.sample(samples), cap_ends=True,
         path_samples=samples, generate_uvs=True, scale=taper_scale,
     )
-    return add_mesh(name, mesh)
+
+
+def add_swept_curve(name, points, radius, *, sides=10, samples=20,
+                    profile_depth=0.72, taper=False):
+    """Sweep a reusable local profile and place it without changing its shape."""
+    control_points = np.asarray(points, dtype=float)
+    origin = control_points[0].copy()
+    # Curves that differ only by world-space placement now have one exact
+    # canonical shape. Rounding at 1e-12 metres removes translation-subtraction
+    # noise only; it is far below any representable visual/modeling tolerance.
+    relative_points = np.round(control_points - origin, decimals=12)
+    cache_points = tuple(
+        tuple(float(value) for value in point)
+        for point in relative_points
+    )
+    mesh = _cached_swept_mesh(
+        cache_points, float(radius), int(sides), int(samples),
+        float(profile_depth), bool(taper),
+    )
+    return add_mesh(name, mesh, position=origin)
 
 
 def add_sculpted_field(name, width, height, center_x, center_z, side, seed):
