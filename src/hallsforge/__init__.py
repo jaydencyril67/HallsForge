@@ -53,7 +53,8 @@ from .quality import collapse_edge, mesh_quality_report, simplify_mesh, smooth_m
 from .retopology import project_to_surface, retopo_relax
 from .sculpt import sculpt_brush, SculptLayerStack, MultiresolutionMesh
 from .selection import (MeshSelection, select_vertices, select_edges, select_faces,
-                        transform_gizmo, transform_selection, snap_selection)
+                        select_edge_loop, select_edge_ring, transform_gizmo,
+                        transform_selection, snap_selection)
 
 __version__ = "0.10.0"
 
