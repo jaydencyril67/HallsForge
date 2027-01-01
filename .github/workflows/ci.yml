@@ -29,8 +29,25 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev,booleans,gateway]"
-      - name: Run the complete test suite
-        run: python -m pytest -q -ra --tb=short --durations=20 -n 4 --dist loadscope tests
+      - name: Run Python tests excluding the isolated Forge Door regression
+        run: python -m pytest -q -ra --tb=short --durations=20 -n 4 --dist loadscope --ignore=tests/test_forge_door_script.py tests
+
+  forge-door-regression:
+    name: Forge Door geometry regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install package and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,booleans,gateway]"
+      - name: Build and validate the default Forge Door
+        run: python -m pytest -q -ra --tb=short --durations=10 tests/test_forge_door_script.py
 
   geometry-benchmarks:
     name: Geometry scaling benchmarks
