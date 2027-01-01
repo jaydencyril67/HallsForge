@@ -201,3 +201,48 @@ def test_scene_instances_share_mesh_and_export_one_geometry():
         loaded=trimesh.load(path,force="scene")
         assert len(loaded.geometry)==1
         np.testing.assert_allclose(loaded.bounds.mean(axis=0),[1.5,0,0],atol=1e-6)
+
+
+def test_tangent_accumulation_keeps_uv_seams_separate():
+    vertices = np.asarray([
+        (0.0, 0.0, 0.0),
+        (1.0, 0.0, 0.0),
+        (0.0, 1.0, 0.0),
+        (0.0, 0.0, 1.0),
+    ])
+    mesh = Mesh(
+        vertices,
+        [(0, 1, 2), (0, 3, 1)],
+        corner_uvs=np.asarray([
+            (0.0, 0.0), (1.0, 0.0), (0.0, 1.0),
+            (2.0, 0.0), (3.0, 0.0), (2.0, 1.0),
+        ]),
+    )
+    normals = np.asarray([
+        (0.0, 0.0, 1.0), (0.0, 0.0, 1.0), (0.0, 0.0, 1.0),
+        (0.0, 1.0, 0.0), (0.0, 1.0, 0.0), (0.0, 1.0, 0.0),
+    ])
+    tangents = compute_tangents(mesh, normals=normals)
+
+    # Vertex zero has two UV islands and therefore two independent tangent axes.
+    np.testing.assert_allclose(tangents[0, :3], (1.0, 0.0, 0.0), atol=1e-7)
+    np.testing.assert_allclose(tangents[3, :3], (0.0, 0.0, 1.0), atol=1e-7)
+    np.testing.assert_allclose(
+        np.einsum("ij,ij->i", normals, tangents[:, :3]), 0.0, atol=1e-7
+    )
+
+
+def test_tangent_generation_falls_back_for_degenerate_uv_triangles():
+    mesh = Mesh.cube()
+    mesh.corner_uvs = np.zeros((mesh.corner_count, 2), dtype=float)
+    normals = compute_corner_normals(mesh, split_angle_degrees=180.0)
+    tangents = compute_tangents(mesh, normals=normals)
+
+    assert np.isfinite(tangents).all()
+    np.testing.assert_allclose(
+        np.linalg.norm(tangents[:, :3], axis=1), 1.0, atol=1e-7
+    )
+    np.testing.assert_allclose(
+        np.einsum("ij,ij->i", normals, tangents[:, :3]), 0.0, atol=1e-7
+    )
+    np.testing.assert_array_equal(tangents[:, 3], np.ones(mesh.corner_count))
