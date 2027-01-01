@@ -1,7 +1,7 @@
 """Build a geometry-only coupe assembly to exercise HallsForge end-to-end.
 
 Run from the repository root:
-    python examples/live_work.py --output artifacts/hallsforge-0.11.0-live-work.glb
+    python examples/live_work.py --output artifacts/hallsforge-0.12.0-live-work.glb
 """
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ def _make_project():
         graph, output_node="body_finish",
         modifier_stacks={"body": stack},
         metadata={
-            "title": "HallsForge 0.11.0 Coupe Live Work",
+            "title": "HallsForge 0.12.0 Coupe Live Work",
             "description": "Editable procedural coupe assembly with detailed geometry and a neutral clay GLB finish.",
             "units": "metres",
             "geometry_stage": "real mesh geometry with a matte, untextured light-grey clay material embedded in the GLB",
@@ -85,7 +85,7 @@ def _make_project():
     )
 
 
-def build_live_work(output_path="artifacts/hallsforge-07-live-work.glb",
+def build_live_work(output_path="artifacts/hallsforge-0.12.0-live-work.glb",
                     project_path=None):
     output = Path(output_path)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -100,7 +100,7 @@ def build_live_work(output_path="artifacts/hallsforge-07-live-work.glb",
     if reopened_body.vertex_count != body.vertex_count:
         raise RuntimeError("Saved project did not reproduce the body mesh.")
 
-    scene = Scene("HallsForge 0.10 Coupe Assembly")
+    scene = Scene("HallsForge 0.12 Coupe Assembly")
     scene.add(SceneNode("Body Shell", body))
     scene.add(SceneNode("Cabin Shell", cabin))
 
@@ -221,7 +221,7 @@ def build_live_work(output_path="artifacts/hallsforge-07-live-work.glb",
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", default="artifacts/hallsforge-07-live-work.glb")
+    parser.add_argument("--output", default="artifacts/hallsforge-0.12.0-live-work.glb")
     parser.add_argument("--project", default=None)
     args = parser.parse_args()
     print(json.dumps(build_live_work(args.output, args.project), indent=2))
