@@ -4,7 +4,7 @@ import io
 import struct
 import tempfile
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -128,7 +128,7 @@ def test_rate_limit_survives_gateway_restart_using_github_run_history(monkeypatc
 
 
 def test_global_daily_limit_protects_the_gateway_from_distributed_abuse(monkeypatch):
-    now = datetime.now(timezone.utc).isoformat()
+    now = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
     recent_runs = [
         _run(f"{index:032x}", f"{index:032x}", run_id=30000 + index, created_at=now)
         for index in range(gateway.GLOBAL_DAILY_LIMIT)
