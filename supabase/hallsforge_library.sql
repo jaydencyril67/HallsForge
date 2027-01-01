@@ -9,7 +9,7 @@ create table if not exists public.hallsforge_library_scripts (
     category text not null check (char_length(category) between 1 and 50),
     description text not null default '',
     script text not null check (octet_length(script) between 1 and 49152),
-    engine_version text not null default '0.13.0',
+    engine_version text not null default '0.14.0',
     version integer not null default 1 check (version >= 1),
     published boolean not null default false,
     sort_order integer not null default 0,
@@ -18,7 +18,7 @@ create table if not exists public.hallsforge_library_scripts (
 );
 
 alter table public.hallsforge_library_scripts
-    alter column engine_version set default '0.13.0';
+    alter column engine_version set default '0.14.0';
 
 create index if not exists hallsforge_library_published_engine_order_idx
     on public.hallsforge_library_scripts (published, engine_version, sort_order, name);
@@ -51,25 +51,25 @@ values
 ('ornate-panel-door','Ornate Panel Door','Architecture','A component-based panel door with real recessed geometry and UV coordinates.',
 $script$from hallsforge import build_asset, export_scene_glb
 door = build_asset("door", panel_rows=2, panel_columns=1)
-export_scene_glb(door, "output.glb")$script$,'0.13.0',true,10),
+export_scene_glb(door, "output.glb")$script$,'0.14.0',true,10),
 ('framed-window','Framed Window','Architecture','A framed window with vertical and horizontal mullions built as separate mesh components.',
 $script$from hallsforge import build_asset, export_scene_glb
 window = build_asset("window", vertical_mullions=2, horizontal_mullions=1)
-export_scene_glb(window, "output.glb")$script$,'0.13.0',true,20),
+export_scene_glb(window, "output.glb")$script$,'0.14.0',true,20),
 ('modern-staircase','Modern Staircase','Architecture','A configurable staircase with twelve steps and supporting rails.',
 $script$from hallsforge import build_asset, export_scene_glb
 stairs = build_asset("staircase", step_count=12, include_rails=True)
-export_scene_glb(stairs, "output.glb")$script$,'0.13.0',true,30),
+export_scene_glb(stairs, "output.glb")$script$,'0.14.0',true,30),
 ('studio-table','Studio Table','Furniture','A clean furniture base model with a wide top and four supports.',
 $script$from hallsforge import build_asset, export_scene_glb
 table = build_asset("table", width=1.6, depth=0.9)
-export_scene_glb(table, "output.glb")$script$,'0.13.0',true,40),
+export_scene_glb(table, "output.glb")$script$,'0.14.0',true,40),
 ('spur-gear','Spur Gear','Industrial','A geometry-first spur gear block-out with twenty-four teeth.',
 $script$from hallsforge import build_asset, export_scene_glb
 gear = build_asset("gear", teeth=24, root_radius=0.3)
-export_scene_glb(gear, "output.glb")$script$,'0.13.0',true,50),
+export_scene_glb(gear, "output.glb")$script$,'0.14.0',true,50),
 ('forge-door','Forge Door','Architecture','A slim, fully framed architectural double door with two independent panelled leaves, layered casing, sculpted geometric detail, UVs and paired hardware.',
-$script$"""Forge Door — slim dual-leaf architectural entrance for HallsForge 0.13.0.
+$script$"""Forge Door — slim dual-leaf architectural entrance for HallsForge 0.14.0.
 
 A matched pair of independent, slim door leaves inside a fully modelled frame.
 The design uses layered casing, recessed and raised panels, precision beads,
@@ -718,7 +718,7 @@ add_hinges("Right door leaf", LEAF_CENTRES[1], 1)
 # Geometry-only export: every visible component is a UV-mapped mesh.
 # No material, texture image, sampler or PBR map payload is authored.
 export_scene_glb(scene, "output.glb")
-$script$,'0.13.0',true,5)
+$script$,'0.14.0',true,5)
 on conflict (slug) do update
 set script = excluded.script,
     description = excluded.description
@@ -727,16 +727,16 @@ where public.hallsforge_library_scripts.version = 1
   and public.hallsforge_library_scripts.category = excluded.category
   and public.hallsforge_library_scripts.description =
       'A hybrid architectural entry door with double-sided panel geometry, curved mouldings, machined hardware, UVs and physical surface detail.'
-  and public.hallsforge_library_scripts.engine_version in ('0.12.0', excluded.engine_version)
+  and public.hallsforge_library_scripts.engine_version in ('0.12.0', '0.13.0', excluded.engine_version)
   and public.hallsforge_library_scripts.script like
       '"""Forge Door — hybrid architectural entry assembly%';
 
 
--- Promote the built-in catalogue scripts from the previous engine release.
+-- Promote built-in catalogue scripts from earlier compatible engine releases.
 -- Their source remains untouched; only the compatible-engine marker changes.
 update public.hallsforge_library_scripts
-set engine_version = '0.13.0'
-where engine_version = '0.12.0'
+set engine_version = '0.14.0'
+where engine_version in ('0.12.0', '0.13.0')
   and slug in (
       'ornate-panel-door', 'framed-window', 'modern-staircase',
       'studio-table', 'spur-gear', 'forge-door'
