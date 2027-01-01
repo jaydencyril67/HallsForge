@@ -5,6 +5,7 @@ from hallsforge import (
     GeometryError, Mesh, NodeGraph, plane, project_to_surface,
     retopo_relax, sculpt_brush, subdivide_catmull_clark,
 )
+from hallsforge.retopology import _closest_point_batch
 
 
 def _grid(peak=0.0):
@@ -119,6 +120,26 @@ def test_project_to_surface_preserves_target_topology_and_snaps_to_reference():
     assert result.faces == target.faces
     np.testing.assert_array_equal(result.corner_uvs, target.corner_uvs)
     np.testing.assert_array_equal(result.vertex_attributes["id"], target.vertex_attributes["id"])
+
+
+
+def test_project_to_surface_spatial_sampler_matches_exhaustive_exact_projection():
+    rng = np.random.default_rng(20270101)
+    reference = subdivide_catmull_clark(
+        Mesh.cube(size=(2.0, 1.5, 1.0)), iterations=2
+    )
+    queries = rng.uniform(
+        low=np.asarray(reference.bounds[0]) - 0.7,
+        high=np.asarray(reference.bounds[1]) + 0.7,
+        size=(48, 3),
+    )
+    target = Mesh(queries, [])
+    actual = project_to_surface(target, reference).vertices
+    triangles = reference.vertices[reference.triangulated_faces()]
+    expected = np.asarray([
+        _closest_point_batch(point, triangles)[0] for point in queries
+    ])
+    np.testing.assert_allclose(actual, expected, atol=1e-8, rtol=1e-8)
 
 
 def test_project_to_surface_obeys_distance_guard():
