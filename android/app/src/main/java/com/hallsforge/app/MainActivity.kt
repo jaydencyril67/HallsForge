@@ -1670,7 +1670,7 @@ private fun ModelPreview(
     onPreviewReady: () -> Unit,
     onDebug: (String) -> Unit,
 ) {
-    val currentPreviewFile by rememberUpdatedState(previewFile)
+    val latestPreviewFile = rememberUpdatedState(previewFile)
     AndroidView(
         modifier = Modifier.fillMaxSize().clipToBounds(),
         factory = { ctx ->
@@ -1682,7 +1682,7 @@ private fun ModelPreview(
                                 setStatusCodeAndReasonPhrase(404, "Not Found")
                             }
                         }
-                        val file = currentPreviewFile
+                        val file = latestPreviewFile.value
                         if (!file.isFile || file.length() < 20L) {
                             return WebResourceResponse(null, null, null).apply {
                                 setStatusCodeAndReasonPhrase(404, "Generated model missing")
