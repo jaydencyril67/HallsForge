@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
+from hallsforge import __version__ as ENGINE_VERSION
 from server.gateway import app as gateway
 
 
@@ -48,7 +49,7 @@ def test_gateway_health_never_exposes_server_credential():
     assert response.status_code == 200
     assert response.json() == {
         "status": "ok",
-        "engine_version": "0.12.0",
+        "engine_version": ENGINE_VERSION,
         "github_configured": True,
     }
     assert "test-server-token" not in response.text
