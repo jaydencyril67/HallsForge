@@ -14,8 +14,6 @@ import numpy as np
 from .errors import GeometryError
 from .finishing import polish_mesh
 from .mesh import Mesh
-from .paths import loft
-from .primitives import cylinder
 from .scene import Scene, SceneNode
 from .transforms import compose_transform
 from .uv import unwrap_uv
@@ -241,6 +239,8 @@ def make_window(
     horizontal = _count(horizontal_mullions, "horizontal_mullions", 0, 6)
     if frame_width * 2 >= min(width, height) * 0.5:
         raise GeometryError("frame_width is too large for the window dimensions.")
+    if pane_depth >= depth:
+        raise GeometryError("pane_depth must be smaller than the window frame depth.")
     inner_width = width - 2 * frame_width
     inner_height = height - 2 * frame_width
     scene = _new_scene("Architectural Window")
@@ -411,7 +411,7 @@ def make_table(
         apron_z = leg_height - apron_height / 2
         _add_box(
             scene, "Front Apron",
-            (width - 2 * (x - leg_width / 2), apron_depth, apron_height),
+            (2 * x - leg_width, apron_depth, apron_height),
             (0, -y, apron_z),
         )
         _add_box(
@@ -421,7 +421,7 @@ def make_table(
         )
         _add_box(
             scene, "Left Apron",
-            (apron_depth, depth - 2 * (y - leg_width / 2), apron_height),
+            (apron_depth, 2 * y - leg_width, apron_height),
             (-x, 0, apron_z),
         )
         _add_box(
