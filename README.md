@@ -2,7 +2,7 @@
 
 **HallsForge 0.12.0 — Specialised procedural asset generation and geometry realism.**
 
-HallsForge is a Blender-independent, modular Python engine for constructing, editing, refining, repairing, evaluating, saving and exporting production-ready assets for real-time applications such as Godot. Version 0.12.0 adds specialised multi-part asset generators, deterministic physical surface relief, UV-preserving geometry workflows and a refined neutral-clay studio preview. HallsForge exports grey, untextured geometry with UV coordinates; image textures and final game materials remain under the consuming project's control.
+HallsForge is a Blender-independent, modular Python engine for constructing, editing, refining, repairing, evaluating, saving and exporting production-ready assets for real-time applications such as Godot. Version 0.12.0 adds specialised multi-part asset generators, deterministic physical surface relief, UV-preserving geometry workflows and a refined neutral-clay studio preview. HallsForge exports grey, untextured geometry with UV coordinates and standard vertex colours; default GLBs contain no material, texture or image payload. Image maps and final game materials remain under the consuming project's control.
 
 > **Product direction:** HallsForge is a script-driven 3D asset generator with an Android APK interface. The engine exposes component selection, proportional transforms, snapping, sculpt layers and multiresolution APIs. The Android client currently focuses on generation, preview and export rather than direct touch-based mesh editing.
 
@@ -14,7 +14,7 @@ HallsForge is a Blender-independent, modular Python engine for constructing, edi
 | --- | --- |
 | Geometry polishing | Scale-aware, multi-segment bevels on sharp two-face manifold creases; boundary and non-manifold edges are preserved; smooth curved regions remain untouched |
 | Geometry-only GLB | UV-mapped mesh components with normals and tangents; no embedded image textures or PBR map payloads |
-| Default finish | One neutral light-grey clay fallback material for consistent inspection; consuming projects assign their own materials and maps |
+| Default finish | Neutral light-grey `COLOR_0` vertex colours for inspection; no GLB material, texture image, sampler or PBR map payload is emitted |
 | Physical surface detail | Deterministic, masked multi-octave relief displaces actual mesh vertices; optional adaptive refinement controls detail density |
 | Specialised asset builders | Doors, windows, staircases, tables and spur gears are constructed as editable scene components |
 | Clay studio preview | Built-in neutral environment, ACES tone mapping, controlled exposure, soft shadows and automatic camera framing |
@@ -227,7 +227,7 @@ Supported built-in operations are listed in `hallsforge.OPERATIONS.names()`. Pyt
 | Remeshing | Uniform voxel remesh and adaptive conforming edge refinement |
 | Shading data | Face, vertex and split corner normals; UV-aware tangent frames |
 | Surface finish | Scale-aware crease detection and multi-segment topology-aware edge polishing |
-| Export finish | Untextured neutral-grey clay fallback; UVs, normals and tangents remain available for game-side materials |
+| Export finish | Geometry-only GLB with grey `COLOR_0` vertex colours, UVs, normals and tangents; no default material or map payload |
 | Curves and surfaces | Bézier and Catmull-Rom curves, parametric and bicubic Bézier patches, lofts and sweeps |
 | Implicit and volume | Gaussian metaballs, scalar voxel grids and marching-cubes extraction |
 | Boolean | Union, difference and intersection with optional Manifold3D |
@@ -267,7 +267,7 @@ These are engine APIs and viewport-adapter primitives. The Android client does n
 
 ## Scope and limitations
 
-HallsForge 0.12.0 is a growing geometry engine, not a claim of complete Blender parity. It does not include full Blender Geometry Nodes or dynamic-topology parity, arbitrary non-manifold beveling, a native Android mesh-editing viewport, or a full animation/rigging system. Image texture authoring, PBR map generation and final game-material assignment remain outside the HallsForge export pipeline. The GLB carries UV coordinates so the consuming game can assign its own maps. Polishing is deliberately conservative and does not bevel open boundary or non-manifold edges.
+HallsForge 0.12.0 is a growing geometry engine, not a claim of complete Blender parity. It does not include full Blender Geometry Nodes or dynamic-topology parity, arbitrary non-manifold beveling, a native Android mesh-editing viewport, or a full animation/rigging system. Image texture authoring, PBR map generation and final game-material assignment remain outside the HallsForge export pipeline. The GLB carries UV coordinates so the consuming game can assign its own maps. Neutral grey is stored in `COLOR_0` vertex data rather than an exported PBR material. Polishing is deliberately conservative and does not bevel open boundary or non-manifold edges.
 
 GLB is the exchange target for Godot. The editable `.hfp` project preserves the procedural graph and its parameters so modelling work can be reopened and evaluated again.
 
@@ -281,7 +281,7 @@ SciPy is used by the LSCM UV solver. Manifold3D is optional and provides Boolean
 
 ## Run tests and build the live-work asset
 
-The 0.12.0 test suite covers specialised asset construction, per-component UVs, texture-free GLB output, deterministic mesh relief and clay studio camera framing.
+The 0.12.0 test suite covers specialised asset construction, per-component UVs, geometry-only GLB output with UVs and grey vertex colours, deterministic mesh relief and clay studio camera framing.
 
     python -m pytest -q
     python examples/live_work.py --output artifacts/hallsforge-0.12.0-live-work.glb
