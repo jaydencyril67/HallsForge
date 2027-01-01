@@ -1,18 +1,18 @@
 # HallsForge
 
-**HallsForge 0.13.0 — Specialised procedural asset generation and geometry realism.**
+**HallsForge 0.14.0 — Specialised procedural asset generation and geometry realism.**
 
-HallsForge is a Blender-independent, modular Python engine for constructing, editing, refining, repairing, evaluating, saving and exporting production-ready assets for real-time applications such as Godot. Version 0.13.0 strengthens the existing geometry pipeline: polygon triangulation and edge extraction, area-weighted normal calculation, adaptive remeshing, smoothing and deterministic physical surface relief. It preserves the existing generators, APIs, UV workflow, texture-free GLB export and clay-preview direction; no new feature categories are introduced. HallsForge exports grey, untextured geometry with UV coordinates and standard vertex colours; default GLBs contain no material, texture or image payload. Image maps and final game materials remain under the consuming project's control.
+HallsForge is a Blender-independent, modular Python engine for constructing, editing, refining, repairing, evaluating, saving and exporting production-ready assets for real-time applications such as Godot. Version 0.14.0 improves the existing geometry pipeline with vectorized UV-aware tangent generation, seam-preserving tangent accumulation, stable fallback frames for degenerate UV triangles, and repeatable benchmarks for UV unwrap, corner normals and tangent generation. It preserves the existing generators, APIs, UV workflow, texture-free GLB export and clay-preview direction; no new feature categories are introduced. HallsForge exports grey, untextured geometry with UV coordinates and standard vertex colours; default GLBs contain no material, texture or image payload. Image maps and final game materials remain under the consuming project's control.
 
 > **Product direction:** HallsForge is a script-driven 3D asset generator with an Android APK interface. The engine exposes component selection, proportional transforms, snapping, sculpt layers and multiresolution APIs. The Android client currently focuses on generation, preview and export rather than direct touch-based mesh editing.
 
 ## Engine capabilities
 
-### 0.13.0 asset generation, surface realism and clay presentation
+### 0.14.0 asset generation, surface realism and clay presentation
 
 | System | Capabilities |
 | --- | --- |
-| Core pipeline performance | Convex polygon fan triangulation, vectorized unique-edge extraction, area-weighted normal accumulation, single-pass smoothing-fan construction, vectorized adaptive edge refinement and Laplacian smoothing |
+| Core pipeline performance | Convex polygon fan triangulation, vectorized unique-edge extraction, area-weighted normal accumulation, single-pass smoothing-fan construction, vectorized adaptive edge refinement and Laplacian smoothing, vectorized UV-seam-aware tangent accumulation |
 | Geometry polishing | Scale-aware, multi-segment bevels on sharp two-face manifold creases; boundary and non-manifold edges are preserved; smooth curved regions remain untouched |
 | Geometry-only GLB | UV-mapped mesh components with normals and tangents; no embedded image textures or PBR map payloads |
 | Default finish | Neutral medium-dark grey `COLOR_0` vertex colours for inspection; no GLB material, texture image, sampler or PBR map payload is emitted |
@@ -31,7 +31,7 @@ Polish geometry and export a finished neutral-clay asset:
 
 ### Specialised asset generators
 
-The 0.13.0 asset library builds component-based scenes. Every component is a real mesh, receives its own UV unwrap, and remains separately addressable in the scene graph.
+The 0.14.0 asset library builds component-based scenes. Every component is a real mesh, receives its own UV unwrap, and remains separately addressable in the scene graph.
 
     from hallsforge import build_asset, export_scene_glb
 
@@ -268,7 +268,7 @@ These are engine APIs and viewport-adapter primitives. The Android client does n
 
 ## Scope and limitations
 
-HallsForge 0.13.0 is a growing geometry engine, not a claim of complete Blender parity. It does not include full Blender Geometry Nodes or dynamic-topology parity, arbitrary non-manifold beveling, a native Android mesh-editing viewport, or a full animation/rigging system. Image texture authoring, PBR map generation and final game-material assignment remain outside the HallsForge export pipeline. The GLB carries UV coordinates so the consuming game can assign its own maps. Neutral grey is stored in `COLOR_0` vertex data rather than an exported PBR material. Polishing is deliberately conservative and does not bevel open boundary or non-manifold edges.
+HallsForge 0.14.0 is a growing geometry engine, not a claim of complete Blender parity. It does not include full Blender Geometry Nodes or dynamic-topology parity, arbitrary non-manifold beveling, a native Android mesh-editing viewport, or a full animation/rigging system. Image texture authoring, PBR map generation and final game-material assignment remain outside the HallsForge export pipeline. The GLB carries UV coordinates so the consuming game can assign its own maps. Neutral grey is stored in `COLOR_0` vertex data rather than an exported PBR material. Polishing is deliberately conservative and does not bevel open boundary or non-manifold edges.
 
 GLB is the exchange target for Godot. The editable `.hfp` project preserves the procedural graph and its parameters so modelling work can be reopened and evaluated again.
 
@@ -282,11 +282,11 @@ SciPy is used by the LSCM UV solver. Manifold3D is optional and provides Boolean
 
 ## Run tests and build the live-work asset
 
-The 0.13.0 test suite covers the existing asset builders, per-component UVs, geometry-only GLB output, seeded physical relief, smoothing-fan normals, polygon triangulation and remeshing. The upgrade adds faster paths inside existing operations rather than new generator categories.
+The 0.14.0 test suite covers the existing asset builders, per-component UVs, geometry-only GLB output, seeded physical relief, smoothing-fan normals, polygon triangulation and remeshing. The upgrade adds faster paths inside existing operations rather than new generator categories.
 
     python -m pytest -q
-    python examples/live_work.py --output artifacts/hallsforge-0.13.0-live-work.glb
-    python benchmarks/geometry_benchmarks.py --output artifacts/hallsforge-0.13.0-benchmarks.json
+    python examples/live_work.py --output artifacts/hallsforge-0.14.0-live-work.glb
+    python benchmarks/geometry_benchmarks.py --output artifacts/hallsforge-0.14.0-benchmarks.json
 
 The CI workflow runs the Python suite, measures bevel/subdivision/voxel-remesh/GLB-export timing and memory at increasing mesh sizes, builds the neutral-clay live-work GLB and editable `.hfp` project, and uploads benchmark results. Ordinary pushes and pull requests also assemble and verify an Android debug APK.
 
@@ -311,7 +311,7 @@ The Android app includes a private **Creator Studio** for two administrator iden
 
 Run [`supabase/hallsforge_library.sql`](supabase/hallsforge_library.sql) once in Supabase SQL Editor. In Render, set `DATABASE_URL` to the PostgreSQL connection string from Supabase → Connect → Connection string. Keep it private. If Render cannot reach the direct database host, use the Supabase pooler connection string. Set both `HALLSFORGE_ADMIN_1_TOKEN` and `HALLSFORGE_ADMIN_2_TOKEN` for protected management endpoints.
 
-The Android app fetches published catalogue metadata from `GET /v1/library/scripts` and the selected source from `GET /v1/library/scripts/{slug}`. Only published scripts matching engine version `0.13.0` appear. Manage rows through Supabase Table Editor; script edits do not require an APK update.
+The Android app fetches published catalogue metadata from `GET /v1/library/scripts` and the selected source from `GET /v1/library/scripts/{slug}`. Only published scripts matching engine version `0.14.0` appear. Manage rows through Supabase Table Editor; script edits do not require an APK update.
 
 
 ## Android generator app and HallsForge gateway
