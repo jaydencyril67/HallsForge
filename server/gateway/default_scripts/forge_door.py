@@ -58,7 +58,7 @@ def _finish_component_surface(name, mesh):
     if "sculpted field" in label:
         return mesh
     hardware = any(token in label for token in (
-        "hinge", "handle", "escutcheon", "lock", "keyway", "screw",
+        "hinge", "handle", "lever", "escutcheon", "lock", "keyway", "screw",
         "knuckle", "pin", "latch", "strike", "flush bolt", "compression seal",
     ))
     timber = any(token in label for token in (
@@ -74,14 +74,21 @@ def _finish_component_surface(name, mesh):
     seed = sum((index + 1) * ord(character)
                for index, character in enumerate(name)) % 1000003
     groove_spacing = max(0.018, min(0.105, diagonal * (0.055 if timber else 0.045)))
-    target_edge = min(max(0.0045, diagonal / 34.0), groove_spacing / 3.0)
-    if diagonal >= 0.018:
+    # Reserve adaptive refinement for broad structural surfaces. Small
+    # mouldings, fittings and fasteners already carry segmented source meshes;
+    # their sculpt passes below avoid the cost of rebuilding each tiny part.
+    primary_surface = any(token in label for token in (
+        "structural core", "frame jamb", "frame lintel",
+    ))
+    if primary_surface and diagonal >= 0.20:
+        target_edge = max(0.028, min(0.050, diagonal / 46.0))
         try:
             mesh = remesh_adaptive(
-                mesh, target_edge, max_iterations=7,
-                max_vertices=5200, transfer_attributes=True,
+                mesh, target_edge, max_iterations=5,
+                max_vertices=2400, transfer_attributes=True,
             )
         except GeometryError:
+            # Preserve the finished source mesh if a thin member cannot refine.
             pass
     if hardware:
         amplitude = min(0.00016, max(0.000045, diagonal * 0.00012))
