@@ -104,10 +104,17 @@ def _loop_corner_offsets(mesh):
 
 
 def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
-    """Bevel isolated interior edges on planar-face open or concave surfaces."""
+    """Bevel planar adjacent faces, including connected edge junctions.
+
+    Each selected edge gets its own profiled strip. Original face corners are
+    trimmed independently for every incident selected edge. At each source
+    vertex, endpoint profiles are joined into one oriented corner patch by
+    following their shared-face relationships; open profile chains close at
+    the original vertex, while closed chains form a central junction patch.
+    """
     adjacency=face_adjacency(mesh)
     selected=[]
-    occupied=set()
+    edge_records={}
     offsets=_loop_corner_offsets(mesh)
     face_normals=[]
     for fi,face in enumerate(mesh.faces):
@@ -122,14 +129,13 @@ def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
         if len(raw)!=2:
             raise GeometryError("Each bevel edge must contain two vertex indices.")
         edge=tuple(sorted(map(int,raw)))
+        if edge in edge_records:
+            raise GeometryError(f"Bevel edge {edge} was selected more than once.")
         if edge not in adjacency:
             raise GeometryError(f"Edge {edge} is not part of this mesh.")
         if len(adjacency[edge])!=2:
             raise GeometryError(f"Local bevel requires an interior manifold edge; {edge} has {len(adjacency[edge])} incident faces.")
         a,b=edge
-        if a in occupied or b in occupied:
-            raise GeometryError("Local bevel currently requires selected edges to be vertex-disjoint.")
-        occupied.update(edge)
         value=widths[edge]
         if not np.isfinite(value) or value<=0:
             raise GeometryError(f"Bevel width for edge {edge} must be positive and finite.")
@@ -145,7 +151,7 @@ def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
         direction_b=oriented_edge(mesh.faces[face_b])
         if direction_a==0 or direction_b==0 or direction_a==direction_b:
             raise GeometryError(f"Bevel edge {edge} has inconsistent adjacent-face winding.")
-        axis=(mesh.vertices[b]-mesh.vertices[a])
+        axis=mesh.vertices[b]-mesh.vertices[a]
         length=float(np.linalg.norm(axis))
         if length<1e-12:
             raise GeometryError(f"Bevel edge {edge} has zero length.")
@@ -175,7 +181,9 @@ def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
                 offset=center+_rotate_about_axis(radius_a,axis,angle*t)
                 layers.append(mesh.vertices[endpoint]+offset)
             endpoint_layers.append(layers)
-        # Keep enough room at both ends so independent bevel strips do not fold over.
+
+        # A face may have selected edges meeting at one corner. Their trims
+        # must leave a positive-width face section rather than crossing.
         shortest=min(
             np.linalg.norm(mesh.vertices[v]-mesh.vertices[other])
             for fi in (face_a,face_b)
@@ -185,42 +193,18 @@ def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
         )
         if value>=0.5*shortest:
             raise GeometryError(f"Bevel width for edge {edge} is too large for its adjacent face edges.")
-        selected.append({
+        record={
             "edge":edge,"a":a,"b":b,"fa":face_a,"fb":face_b,
             "dir":direction_a,"layers_a":endpoint_layers[0],
             "layers_b":endpoint_layers[1],
-        })
+        }
+        selected.append(record)
+        edge_records[edge]=record
 
     vertices=list(mesh.vertices.copy())
     vertex_sources=[]
-    for record in selected:
-        record["ids_a"]=[]
-        record["ids_b"]=[]
-        for endpoint,layers,key in (
-            (record["a"],record["layers_a"],"ids_a"),
-            (record["b"],record["layers_b"],"ids_b")
-        ):
-            ids=[]
-            for point in layers:
-                ids.append(len(vertices))
-                vertices.append(point)
-                vertex_sources.append(endpoint)
-            record[key]=ids
-
-    replacements={}
-    for record in selected:
-        replacements[(record["fa"],record["a"])]=record["ids_a"][0]
-        replacements[(record["fa"],record["b"])]=record["ids_b"][0]
-        replacements[(record["fb"],record["a"])]=record["ids_a"][-1]
-        replacements[(record["fb"],record["b"])]=record["ids_b"][-1]
-
-    faces=[]
-    face_sources=[]
-    corner_sources=[]
-    for fi,face in enumerate(mesh.faces):
-        faces.append(tuple(replacements.get((fi,v),v) for v in face))
-        face_sources.append(fi)
-        corner_sources.extend(range(offsets[fi],offsets[fi]+len(face)))
+    endpoint_arcs={}
+    corner_spec_by_id={}
 
     def source_corner(fi,vertex):
         face=mesh.faces[fi]
@@ -230,8 +214,100 @@ def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
             raise GeometryError("Bevel lost a source face corner.") from exc
         return offsets[fi]+local
 
+    for record in selected:
+        record["ids_a"]=[]
+        record["ids_b"]=[]
+        for endpoint,layers,key in (
+            (record["a"],record["layers_a"],"ids_a"),
+            (record["b"],record["layers_b"],"ids_b")
+        ):
+            ids=[]
+            for layer,point in enumerate(layers):
+                vertex_id=len(vertices)
+                ids.append(vertex_id)
+                vertices.append(point)
+                vertex_sources.append(endpoint)
+                corner_spec_by_id[vertex_id]=(
+                    source_corner(record["fa"],endpoint),
+                    source_corner(record["fb"],endpoint),
+                    layer/segments,
+                )
+            record[key]=ids
+
+        record["face_endpoint_ids"]={
+            (record["fa"],record["a"]):record["ids_a"][0],
+            (record["fb"],record["a"]):record["ids_a"][-1],
+            (record["fa"],record["b"]):record["ids_b"][0],
+            (record["fb"],record["b"]):record["ids_b"][-1],
+        }
+
+        # Arc direction is the reverse of the shared bevel-strip edge.
+        if record["dir"]==1:
+            endpoint_arcs.setdefault(record["a"],[]).append({
+                "ids":list(reversed(record["ids_a"])),
+                "start_face":record["fb"],"end_face":record["fa"],
+                "record":record,"endpoint":record["a"],
+            })
+            endpoint_arcs.setdefault(record["b"],[]).append({
+                "ids":list(record["ids_b"]),
+                "start_face":record["fa"],"end_face":record["fb"],
+                "record":record,"endpoint":record["b"],
+            })
+        else:
+            endpoint_arcs.setdefault(record["a"],[]).append({
+                "ids":list(record["ids_a"]),
+                "start_face":record["fa"],"end_face":record["fb"],
+                "record":record,"endpoint":record["a"],
+            })
+            endpoint_arcs.setdefault(record["b"],[]).append({
+                "ids":list(reversed(record["ids_b"])),
+                "start_face":record["fb"],"end_face":record["fa"],
+                "record":record,"endpoint":record["b"],
+            })
+
+    faces=[]
+    face_sources=[]
+    corner_sources=[]
+
+    # Rebuild every source face with an incoming and outgoing trim at each
+    # selected corner. Two selected edges can therefore share one face corner.
+    for fi,face in enumerate(mesh.faces):
+        rebuilt=[]
+        rebuilt_sources=[]
+        for local,vertex in enumerate(face):
+            previous=face[local-1]
+            following=face[(local+1)%len(face)]
+            previous_record=edge_records.get(tuple(sorted((previous,vertex))))
+            next_record=edge_records.get(tuple(sorted((vertex,following))))
+            source_id=source_corner(fi,vertex)
+            if previous_record is None and next_record is None:
+                rebuilt.append(vertex)
+                rebuilt_sources.append(source_id)
+                continue
+            if previous_record is not None:
+                rebuilt.append(previous_record["face_endpoint_ids"][(fi,vertex)])
+                rebuilt_sources.append(source_id)
+            if next_record is not None:
+                rebuilt.append(next_record["face_endpoint_ids"][(fi,vertex)])
+                rebuilt_sources.append(source_id)
+        cleaned=[]
+        cleaned_sources=[]
+        for vertex_id,source_id in zip(rebuilt,rebuilt_sources):
+            if not cleaned or cleaned[-1]!=vertex_id:
+                cleaned.append(vertex_id)
+                cleaned_sources.append(source_id)
+        if len(cleaned)>1 and cleaned[0]==cleaned[-1]:
+            cleaned.pop()
+            cleaned_sources.pop()
+        if len(set(cleaned))<3:
+            raise GeometryError(f"Connected bevel trims collapse source face {fi}.")
+        faces.append(tuple(cleaned))
+        face_sources.append(fi)
+        corner_sources.extend(cleaned_sources)
+
     generated_face_sources=[]
     generated_corner_specs=[]
+
     for record in selected:
         a,b,fa,fb=record["a"],record["b"],record["fa"],record["fb"]
         ca_fa,cb_fa=source_corner(fa,a),source_corner(fa,b)
@@ -248,66 +324,107 @@ def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
             faces.append(new_face)
             face_sources.append(None)
             generated_face_sources.append((fa,fb,(t0+t1)*0.5))
-            for vertex,layer_t in (
+            for endpoint,layer_t in (
                 ((b,layer),t0),((a,layer),t0),
                 ((a,layer+1),t1),((b,layer+1),t1)
             ) if record["dir"]==1 else (
                 ((a,layer),t0),((b,layer),t0),
                 ((b,layer+1),t1),((a,layer+1),t1)
             ):
-                endpoint,layer_id=vertex
-                if endpoint==a:
-                    pair=(ca_fa,ca_fb)
-                else:
-                    pair=(cb_fa,cb_fb)
+                vertex,layer_id=endpoint
+                pair=(ca_fa,ca_fb) if vertex==a else (cb_fa,cb_fb)
                 generated_corner_specs.append((pair[0],pair[1],layer_t))
-        if record["dir"]==1:
-            cap_a=[a]+list(reversed(record["ids_a"]))
-            cap_b=[b]+list(record["ids_b"])
-            cap_a_layers=[None]+list(reversed(range(segments+1)))
-            cap_b_layers=[None]+list(range(segments+1))
-        else:
-            cap_a=[a]+list(record["ids_a"])
-            cap_b=[b]+list(reversed(record["ids_b"]))
-            cap_a_layers=[None]+list(range(segments+1))
-            cap_b_layers=[None]+list(reversed(range(segments+1)))
-        for cap,endpoint,layers in (
-            (cap_a,a,cap_a_layers),(cap_b,b,cap_b_layers)
-        ):
-            faces.append(tuple(cap))
-            face_sources.append(None)
-            generated_face_sources.append((fa,fb,0.5))
-            source_pair=(source_corner(fa,endpoint),source_corner(fb,endpoint))
-            for layer_id in layers:
-                if layer_id is None:
-                    generated_corner_specs.append((source_pair[0],source_pair[1],0.5))
-                else:
-                    generated_corner_specs.append((source_pair[0],source_pair[1],
-                                                   layer_id/segments))
 
-    # Vertex-domain data and legacy vertex UVs duplicate the source endpoint values.
+    # Connected profile arcs form directed paths through shared source faces.
+    # Open paths close against the original vertex; cycles become one junction.
+    for vertex,arcs in endpoint_arcs.items():
+        start_lookup={}
+        for index,arc in enumerate(arcs):
+            if arc["start_face"] in start_lookup:
+                raise GeometryError(
+                    f"Ambiguous bevel junction at vertex {vertex}: multiple profiles start on face {arc['start_face']}."
+                )
+            start_lookup[arc["start_face"]]=index
+        successor={}
+        predecessor={}
+        for index,arc in enumerate(arcs):
+            next_index=start_lookup.get(arc["end_face"])
+            if next_index is not None and next_index!=index:
+                if next_index in predecessor and predecessor[next_index]!=index:
+                    raise GeometryError(
+                        f"Ambiguous bevel junction at vertex {vertex}: more than two profiles meet on one face."
+                    )
+                successor[index]=next_index
+                predecessor[next_index]=index
+
+        visited=set()
+        component_starts=[i for i in range(len(arcs)) if i not in predecessor]
+        component_starts.extend(i for i in range(len(arcs)) if i not in component_starts)
+        for start in component_starts:
+            if start in visited:
+                continue
+            chain=[]
+            current=start
+            closed=False
+            while current not in visited:
+                visited.add(current)
+                chain.append(current)
+                next_index=successor.get(current)
+                if next_index is None:
+                    break
+                if next_index==start:
+                    closed=True
+                    break
+                current=next_index
+            ordered_ids=[]
+            for arc_index in chain:
+                ordered_ids.extend(arcs[arc_index]["ids"])
+            if len(set(ordered_ids))!=len(ordered_ids):
+                raise GeometryError(
+                    f"Bevel junction at vertex {vertex} contains duplicate profile vertices."
+                )
+            patch=list(ordered_ids) if closed else [vertex]+ordered_ids
+            if len(patch)<3:
+                raise GeometryError(f"Bevel junction at vertex {vertex} has insufficient profile geometry.")
+            faces.append(tuple(patch))
+            face_sources.append(None)
+            first_record=arcs[chain[0]]["record"]
+            generated_face_sources.append((first_record["fa"],first_record["fb"],0.5))
+            for vertex_id in patch:
+                if vertex_id==vertex:
+                    endpoint=arcs[chain[0]]["endpoint"]
+                    pair=(
+                        source_corner(first_record["fa"],endpoint),
+                        source_corner(first_record["fb"],endpoint),
+                    )
+                    generated_corner_specs.append((pair[0],pair[1],0.5))
+                else:
+                    generated_corner_specs.append(corner_spec_by_id[vertex_id])
+
     source_vertex_ids=list(range(mesh.vertex_count))+vertex_sources
     vertex_uvs=None if mesh.uvs is None else mesh.uvs[np.asarray(source_vertex_ids)]
     vertex_attributes={name:values[np.asarray(source_vertex_ids)]
                        for name,values in mesh.vertex_attributes.items()}
 
-    # Face-domain data stays on original faces and blends across generated strips.
     face_attributes={}
     for name,values in mesh.face_attributes.items():
-        additions=[]
-        for fa,fb,t in generated_face_sources:
-            additions.append(_blend_attribute(values,fa,fb,t))
+        additions=[
+            _blend_attribute(values,fa,fb,t)
+            for fa,fb,t in generated_face_sources
+        ]
         face_attributes[name]=np.concatenate((values,np.asarray(additions)),axis=0)
 
-    # Loop-domain UVs and attributes use the two actual incident face corners.
     def make_corner_domain(values):
         output=[values[index] for index in corner_sources]
         for left,right,t in generated_corner_specs:
             output.append(_blend_attribute(values,left,right,t))
         return np.asarray(output)
+
     corner_uvs=None if mesh.corner_uvs is None else make_corner_domain(mesh.corner_uvs)
-    corner_attributes={name:make_corner_domain(values)
-                       for name,values in mesh.corner_attributes.items()}
+    corner_attributes={
+        name:make_corner_domain(values)
+        for name,values in mesh.corner_attributes.items()
+    }
     return Mesh(np.asarray(vertices),faces,vertex_uvs,corner_uvs,
                 vertex_attributes,face_attributes,corner_attributes)
 
@@ -316,11 +433,11 @@ def bevel_edges(mesh: Mesh,width,edges=None,tolerance=1e-8,segments=1,
                 profile=0.5,method="auto"):
     """Bevel selected edges using a convex clip kernel or a local concave/open kernel.
 
-    The auto kernel retains the original clipping construction for closed convex
-    solids. Other surfaces use the local kernel, which supports planar adjacent
-    faces on open and concave meshes when the selected interior edges are
-    vertex-disjoint. Boundary edges and overlapping vertex bevels are rejected
-    rather than generating non-manifold geometry.
+    The auto kernel retains the clipping construction for closed convex solids.
+    Other surfaces use the local kernel, which supports connected selections of
+    interior manifold edges on planar open/concave faces. Boundary edges and
+    ambiguous vertex fans are rejected rather than generating non-manifold
+    geometry.
     """
     if int(segments)!=segments or segments<1 or segments>32:
         raise GeometryError("Bevel segments must be an integer from 1 to 32.")

@@ -186,3 +186,55 @@ def test_dynamic_topology_sculpt_adds_local_geometry_and_preserves_mask_data():
     assert result.face_count > source.face_count
     assert result.vertex_attributes["weight"].shape == (result.vertex_count,)
     assert np.isfinite(result.vertices).all()
+
+
+
+def _open_three_face_hinge():
+    # Three consistently wound planar triangles share a central vertex. Their
+    # three radial edges are interior manifold edges; the outer perimeter stays open.
+    vertices = np.asarray([
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+    ])
+    faces = [(0, 1, 2), (1, 0, 3), (0, 2, 3)]
+    return Mesh(vertices, faces)
+
+
+def test_local_bevel_joins_two_connected_edges_at_open_surface_corner():
+    source = _open_three_face_hinge()
+    source = Mesh(
+        source.vertices, source.faces,
+        corner_uvs=np.arange(source.corner_count * 2, dtype=float).reshape(-1, 2),
+        vertex_attributes={"source_id": np.arange(source.vertex_count, dtype=float)},
+        face_attributes={"region": np.arange(source.face_count, dtype=np.int32)},
+        corner_attributes={"loop_id": np.arange(source.corner_count, dtype=np.int32)},
+    )
+    result = bevel_edges(
+        source, 0.08, edges=[(0, 1), (0, 2)], segments=3, method="local"
+    )
+    report = topology_report(result)
+    assert report["is_manifold"]
+    assert report["is_consistently_oriented"]
+    assert report["non_manifold_edge_count"] == 0
+    assert report["orientation_conflict_count"] == 0
+    assert result.corner_uvs.shape == (result.corner_count, 2)
+    assert result.vertex_attributes["source_id"].shape == (result.vertex_count,)
+    assert result.face_attributes["region"].shape == (result.face_count,)
+    assert result.corner_attributes["loop_id"].shape == (result.corner_count,)
+    assert result.vertex_count > source.vertex_count
+
+
+def test_local_bevel_closes_three_edge_junction_into_one_corner_patch():
+    source = _open_three_face_hinge()
+    result = bevel_edges(
+        source, 0.07, edges=[(0, 1), (0, 2), (0, 3)],
+        segments=2, method="local"
+    )
+    report = topology_report(result)
+    assert report["is_manifold"]
+    assert report["is_consistently_oriented"]
+    assert report["non_manifold_edge_count"] == 0
+    assert report["orientation_conflict_count"] == 0
+    assert result.face_count > source.face_count
