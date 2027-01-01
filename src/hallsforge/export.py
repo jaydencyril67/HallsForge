@@ -189,7 +189,7 @@ def _export_geometry_signature(geometry, streams):
     """
     import hashlib
 
-    digest = hashlib.blake2b(digest_size=24)
+    digest = hashlib.blake2b(digest_size=32)
 
     def add_array(label, values):
         digest.update(label.encode("utf-8") + b"\\0")
