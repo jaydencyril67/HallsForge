@@ -14,7 +14,7 @@ import numpy as np
 from .errors import GeometryError
 from .finishing import polish_mesh
 from .mesh import Mesh
-from .scene import Scene, SceneNode
+from .scene import Scene, SceneNode, _mesh_fingerprint
 from .transforms import compose_transform
 from .uv import unwrap_uv
 
@@ -33,13 +33,25 @@ def _count(value, name, minimum, maximum):
 
 
 def _new_scene(name):
-    return Scene("HallsForge " + name)
+    # Built-in assemblies contain many repeated component shapes (treads,
+    # risers, posts, mouldings and hardware). Share only exact finished meshes.
+    return Scene("HallsForge " + name, share_identical_meshes=True)
 
 
 def _add_mesh(scene, name, mesh, position=(0, 0, 0), rotation=(0, 0, 0)):
     if not isinstance(mesh, Mesh):
         raise TypeError("Asset components must be HallsForge Mesh objects.")
-    mapped = unwrap_uv(mesh, padding=0.025)
+    if scene.share_identical_meshes:
+        # UV unwrapping is deterministic for an identical input mesh. Cache
+        # the completed result so repeated components skip the expensive
+        # unwrap while retaining exactly the same UV coordinates.
+        cache_key = _mesh_fingerprint(mesh)
+        mapped = scene._uv_mesh_cache.get(cache_key)
+        if mapped is None:
+            mapped = unwrap_uv(mesh, padding=0.025)
+            scene._uv_mesh_cache[cache_key] = mapped
+    else:
+        mapped = unwrap_uv(mesh, padding=0.025)
     node = SceneNode(
         name,
         mapped,
