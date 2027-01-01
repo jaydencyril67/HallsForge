@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hallsforge"
-version = "0.17.0"
-description = "A procedural 3D geometry engine with lossless attribute-aware GLB compaction, quality-preserving LOD generation, mesh storage profiling, specialised UV-mapped asset generators, physical surface detail, neutral clay previews, and GLB export."
+version = "0.18.0"
+description = "A procedural 3D geometry engine with exact shared component meshes, cached UV builds, attribute-aware GLB compaction, quality-preserving LOD generation, physical surface detail, and GLB export."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
