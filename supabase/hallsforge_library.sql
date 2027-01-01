@@ -59,23 +59,23 @@ values
 ('ornate-panel-door','Ornate Panel Door','Architecture','A component-based panel door with real recessed geometry and UV coordinates.',
 $script$from hallsforge import build_asset, export_scene_glb
 door = build_asset("door", panel_rows=2, panel_columns=1)
-export_scene_glb(door, "output.glb")$script$,'0.15.0',true,10),
+export_scene_glb(door, "output.glb")$script$,'0.17.0',true,10),
 ('framed-window','Framed Window','Architecture','A framed window with vertical and horizontal mullions built as separate mesh components.',
 $script$from hallsforge import build_asset, export_scene_glb
 window = build_asset("window", vertical_mullions=2, horizontal_mullions=1)
-export_scene_glb(window, "output.glb")$script$,'0.15.0',true,20),
+export_scene_glb(window, "output.glb")$script$,'0.17.0',true,20),
 ('modern-staircase','Modern Staircase','Architecture','A configurable staircase with twelve steps and supporting rails.',
 $script$from hallsforge import build_asset, export_scene_glb
 stairs = build_asset("staircase", step_count=12, include_rails=True)
-export_scene_glb(stairs, "output.glb")$script$,'0.15.0',true,30),
+export_scene_glb(stairs, "output.glb")$script$,'0.17.0',true,30),
 ('studio-table','Studio Table','Furniture','A clean furniture base model with a wide top and four supports.',
 $script$from hallsforge import build_asset, export_scene_glb
 table = build_asset("table", width=1.6, depth=0.9)
-export_scene_glb(table, "output.glb")$script$,'0.15.0',true,40),
+export_scene_glb(table, "output.glb")$script$,'0.17.0',true,40),
 ('spur-gear','Spur Gear','Industrial','A geometry-first spur gear block-out with twenty-four teeth.',
 $script$from hallsforge import build_asset, export_scene_glb
 gear = build_asset("gear", teeth=24, root_radius=0.3)
-export_scene_glb(gear, "output.glb")$script$,'0.15.0',true,50),
+export_scene_glb(gear, "output.glb")$script$,'0.17.0',true,50),
 ('forge-door','Forge Door','Architecture','A precision-sculpted double-leaf architectural door with deep panel joinery, rounded moulding profiles, detailed hinges, cross-recessed fasteners, latch and shoot-bolt hardware, compression seals, and UV-mapped physical geometry.',
 $script$
 """Forge Door — slim dual-leaf architectural entrance for HallsForge 0.15.0.
@@ -1048,7 +1048,7 @@ add_meeting_latch()
 # Geometry-only export: every visible component is a UV-mapped mesh.
 # No material, texture image, sampler or PBR map payload is authored.
 export_scene_glb(scene, "output.glb")
-$script$,'0.15.0',true,5)
+$script$,'0.17.0',true,5)
 on conflict (slug) do update
 set script = excluded.script,
     description = excluded.description
