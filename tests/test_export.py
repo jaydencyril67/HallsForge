@@ -39,3 +39,22 @@ def test_exporter_accepts_vertex_uvs(tmp_path):
     cube.uvs = uv
     target = export_glb(cube, tmp_path / "uv_asset.glb")
     assert validate_glb(target)
+
+
+def test_default_export_preserves_uvs_without_material_payload(tmp_path):
+    import json
+    import numpy as np
+    cube = Mesh.cube()
+    uv = np.column_stack((np.linspace(0.0, 1.0, cube.vertex_count), np.zeros(cube.vertex_count)))
+    cube.uvs = uv
+    target = export_glb(cube, tmp_path / "geometry_only.glb")
+    data = target.read_bytes()
+    json_size, kind = struct.unpack_from("<II", data, 12)
+    assert kind == 0x4E4F534A
+    document = json.loads(data[20:20 + json_size])
+    primitive = document["meshes"][0]["primitives"][0]
+    assert "TEXCOORD_0" in primitive["attributes"]
+    assert "COLOR_0" in primitive["attributes"]
+    assert "materials" not in document
+    assert "textures" not in document
+    assert "images" not in document
