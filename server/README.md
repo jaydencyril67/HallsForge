@@ -18,7 +18,12 @@ Render injects `PORT`; the Dockerfile uses it automatically.
 The gateway now connects directly to Supabase PostgreSQL using **one Render environment variable**:
 
 - `DATABASE_URL`: paste the PostgreSQL connection string from Supabase → Connect → Connection string. Keep it server-side in Render only. Use the Supabase pooler connection string if the direct host is not reachable from Render.
-- `HALLSFORGE_LIBRARY_ADMIN_TOKEN`: optional, recommended only if using the protected administrator endpoints. Generate a strong token locally; never share it in chat.
+- `HALLSFORGE_ADMIN_1_TOKEN`: private token for the first administrator.
+- `HALLSFORGE_ADMIN_1_NAME`: optional display name for administrator 1.
+- `HALLSFORGE_ADMIN_2_TOKEN`: a different private token for the second administrator.
+- `HALLSFORGE_ADMIN_2_NAME`: optional display name for administrator 2.
+
+Generate two different high-entropy tokens locally and add them as separate Render environment variables. Do not put either token in source control or share them in chat. The previous `HALLSFORGE_LIBRARY_ADMIN_TOKEN` remains supported as a fallback for administrator 1 during migration.
 
 No `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, service-role API key, Supabase Storage, or extra hosting service is needed by this implementation.
 
@@ -28,7 +33,14 @@ Public Android endpoints:
 - `GET /v1/library/scripts` — published metadata compatible with engine 0.12.0.
 - `GET /v1/library/scripts/{slug}` — selected published script source.
 
-Optional administrator endpoints use `Authorization: Bearer <HALLSFORGE_LIBRARY_ADMIN_TOKEN>`:
+The Android **Admin Studio** authenticates either administrator through `POST /v1/admin/session` using a Bearer token. The private workspace supports:
+- creating unpublished drafts;
+- editing and deleting existing scripts;
+- publishing compatible scripts to the public catalogue;
+- testing scripts through the existing isolated generation workflow and inspecting the resulting GLB in the app's 3D viewer.
+
+Both administrators have equal publishing permissions. Tokens are held in Android app memory for the current session only; they are never stored in Supabase or sent to the generation worker. The gateway endpoints are:
+- `POST /v1/admin/session`
 - `GET /v1/admin/library/scripts`
 - `POST /v1/admin/library/scripts`
 - `PUT /v1/admin/library/scripts/{slug}`
