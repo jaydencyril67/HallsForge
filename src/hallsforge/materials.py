@@ -14,10 +14,10 @@ class Material:
     base_color uses normalized RGBA channels in the range [0, 1].
     """
 
-    name: str = "Polished Grey Metal"
-    base_color: tuple[float, ...] = (0.44, 0.47, 0.51, 1.0)
-    metallic_factor: float = 0.84
-    roughness_factor: float = 0.24
+    name: str = "HallsForge Neutral Clay"
+    base_color: tuple[float, ...] = (0.78, 0.79, 0.81, 1.0)
+    metallic_factor: float = 0.0
+    roughness_factor: float = 0.92
     double_sided: bool = False
 
     def __post_init__(self):
@@ -64,11 +64,15 @@ class Material:
         )
 
 
-DEFAULT_POLISHED_METAL = Material(
-    name="HallsForge Polished Grey Metal",
-    base_color=(0.44, 0.47, 0.51, 1.0),
-    metallic_factor=0.84,
-    roughness_factor=0.24,
+DEFAULT_CLAY = Material(
+    name="HallsForge Neutral Clay",
+    base_color=(0.78, 0.79, 0.81, 1.0),
+    metallic_factor=0.0,
+    roughness_factor=0.92,
 )
 
-__all__ = ["DEFAULT_POLISHED_METAL", "Material"]
+# Backwards-compatible import alias. The default export finish is now clay;
+# scripts that need metal should pass an explicit Material instance.
+DEFAULT_POLISHED_METAL = DEFAULT_CLAY
+
+__all__ = ["DEFAULT_CLAY", "DEFAULT_POLISHED_METAL", "Material"]
