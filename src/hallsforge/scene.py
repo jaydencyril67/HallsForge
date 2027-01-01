@@ -182,9 +182,10 @@ class Scene:
                 self._mesh_pool.pop(key,None)
             # The UV cache points at the mapped datablock too; release its
             # final reference when the last component detaches.
-            for cache_key, cached_mesh in list(self._uv_mesh_cache.items()):
-                if cached_mesh is previous:
-                    del self._uv_mesh_cache[cache_key]
+            for cache in (self._uv_mesh_cache, self._box_mesh_cache):
+                for cache_key, cached_mesh in list(cache.items()):
+                    if cached_mesh is previous:
+                        del cache[cache_key]
         return unique
 
     def add(self,node: SceneNode,parent: SceneNode | None=None):
