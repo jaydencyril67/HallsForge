@@ -160,7 +160,7 @@ def compute_clay_colors(
     if base.shape != (4,) or not np.isfinite(base).all():
         raise GeometryError("Clay base colour must be a finite RGBA value.")
 
-    corner_normals = compute_corner_normals(mesh)[corner_ids]
+    corner_normals = compute_corner_normals(mesh)[corner_ids].reshape((-1, 3))
     transform = np.eye(4, dtype=float) if world_transform is None else np.asarray(
         world_transform, dtype=float
     )

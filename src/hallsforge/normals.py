@@ -239,8 +239,10 @@ def compute_tangents(mesh: Mesh, normals=None):
         for axis in range(3)
     ])
 
-    output_tangents = tangent_sums[group_ids].copy()
-    output_bitangents = bitangent_sums[group_ids]
+    # Keep degenerate-UV fallback arithmetic in floating point even when
+    # NumPy returns an integer accumulator for an empty weighted reduction.
+    output_tangents = np.asarray(tangent_sums[group_ids], dtype=float).copy()
+    output_bitangents = np.asarray(bitangent_sums[group_ids], dtype=float)
     output_tangents -= corner_normals * np.einsum(
         "ij,ij->i", corner_normals, output_tangents
     )[:, None]
