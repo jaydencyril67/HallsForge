@@ -23,12 +23,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -638,9 +642,11 @@ internal fun HallsForgeTexturesScreen(
             Text(it, color = TextureAccent, fontSize = 9.sp, lineHeight = 13.sp)
         }
 
-        LazyColumn(
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (loading && textures.isEmpty()) {
@@ -672,7 +678,7 @@ internal fun HallsForgeTexturesScreen(
                 }
             } else if (viewMode == "GROUPED") {
                 grouped.forEach { (groupName, entries) ->
-                    item(key = "group:" + groupName) {
+                    item(key = "group:" + groupName, span = { GridItemSpan(2) }) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 1.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -683,7 +689,7 @@ internal fun HallsForgeTexturesScreen(
                                 color = TextureMuted, fontSize = 8.sp)
                         }
                     }
-                    items(entries, key = { it.id }) { texture ->
+                    items(entries, key = { it.id }, span = { GridItemSpan(1) }) { texture ->
                         TextureCard(
                             texture = texture,
                             onPreview = { details = texture },
@@ -694,7 +700,7 @@ internal fun HallsForgeTexturesScreen(
                     }
                 }
             } else {
-                items(filtered, key = { it.id }) { texture ->
+                items(filtered, key = { it.id }, span = { GridItemSpan(1) }) { texture ->
                     TextureCard(
                         texture = texture,
                         onPreview = { details = texture },
@@ -757,40 +763,78 @@ private fun TextureCard(
     onToggle: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    var menuExpanded by remember(texture.id) { mutableStateOf(false) }
+
     Column(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
             .background(TexturePanel).border(1.dp, TextureLine, RoundedCornerShape(12.dp))
-            .padding(9.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
-        ) {
-            TextureImage(texture.file, Modifier.size(78.dp).clip(RoundedCornerShape(8.dp)))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(texture.name, color = TextureBright, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 2)
-                Text(texture.mapType.uppercase(Locale.ROOT), color = TextureAccent, fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    texture.widthPx.toString() + " × " + texture.heightPx + "  ·  " +
-                        formatTextureBytes(texture.sizeBytes) + "  ·  " + texture.mimeType.substringAfter('/').uppercase(Locale.ROOT),
-                    color = TextureMuted,
-                    fontSize = 8.sp,
-                )
-                Text(
-                    if (texture.enabledForUse) "READY FOR STEP 2" else "DISABLED FOR STEP 2",
-                    color = if (texture.enabledForUse) TextureAccent else TextureMuted,
-                    fontSize = 7.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            TextureImage(
+                texture.file,
+                Modifier.fillMaxWidth().aspectRatio(1.08f).clip(RoundedCornerShape(8.dp)),
+            )
+            Box(modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+                Box(
+                    modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xCC08090B)).clickable { menuExpanded = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("⋮", color = TextureBright, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    modifier = Modifier.background(TexturePanel),
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Preview", color = TextureBright, fontSize = 12.sp) },
+                        onClick = { menuExpanded = false; onPreview() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Organize", color = TextureBright, fontSize = 12.sp) },
+                        onClick = { menuExpanded = false; onOrganize() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (texture.enabledForUse) "Disable" else "Enable", color = TextureBright, fontSize = 12.sp) },
+                        onClick = { menuExpanded = false; onToggle() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Remove", color = Color(0xFFFF9A9A), fontSize = 12.sp) },
+                        onClick = { menuExpanded = false; onDelete() },
+                    )
+                }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            TextureAction("PREVIEW", Modifier.weight(1f), onClick = onPreview)
-            TextureAction("ORGANIZE", Modifier.weight(1f), onClick = onOrganize)
-            TextureAction(if (texture.enabledForUse) "DISABLE" else "ENABLE", Modifier.weight(1f), onClick = onToggle)
-            TextureAction("REMOVE", Modifier.weight(1f), danger = true, onClick = onDelete)
-        }
+        Text(
+            texture.name,
+            color = TextureBright,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            lineHeight = 14.sp,
+        )
+        Text(
+            texture.mapType.uppercase(Locale.ROOT),
+            color = TextureAccent,
+            fontSize = 7.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+        Text(
+            texture.widthPx.toString() + " × " + texture.heightPx + "  ·  " + formatTextureBytes(texture.sizeBytes),
+            color = TextureMuted,
+            fontSize = 7.sp,
+            maxLines = 1,
+        )
+        Text(
+            if (texture.enabledForUse) "READY FOR STEP 2" else "DISABLED FOR STEP 2",
+            color = if (texture.enabledForUse) TextureAccent else TextureMuted,
+            fontSize = 7.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 
