@@ -40,3 +40,8 @@ def test_lod_chain_keeps_source_and_only_adds_valid_reductions():
 def test_lod_chain_rejects_bad_ratios():
     with pytest.raises(GeometryError):
         build_lod_chain(Mesh.cube(), ratios=(0.5, 0.6))
+
+
+def test_lod_chain_does_not_reduce_below_the_minimum_face_budget():
+    source = Mesh.cube()
+    assert build_lod_chain(source, ratios=(0.5,), min_face_count=12) == [source]
