@@ -54,7 +54,7 @@ The library runs through this existing gateway. It does not add another hosting 
 3. Run the complete contents of `supabase/hallsforge_library.sql` from the repository. This creates `public.hallsforge_library_scripts`, enables row-level security, grants table access only to the server-side `service_role`, and inserts five starter scripts for engine `0.12.0`.
 4. In the Render dashboard, open the existing HallsForge gateway Web Service and add:
    - `SUPABASE_URL`: the Project URL shown in Supabase Project Settings → API.
-   - `SUPABASE_SERVICE_ROLE_KEY`: the server-side service-role key from the API keys page. It must never be put in the APK, sent to users, or committed to the repository.
+   - `SUPABASE_SECRET_KEY` (preferred): create/copy a server-side secret key beginning `sb_secret_` in Supabase Settings → API Keys. A legacy `SUPABASE_SERVICE_ROLE_KEY` is also supported. Never put either key in the APK, send it to users, or commit it to the repository.
    - `HALLSFORGE_LIBRARY_ADMIN_TOKEN`: optional, but recommended if managing scripts through the protected gateway API. Generate a strong value locally with `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
 5. Save the Render environment variables and allow the existing service to restart. No new Render service is required.
 
