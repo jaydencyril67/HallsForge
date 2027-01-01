@@ -26,7 +26,7 @@ update public.hallsforge_library_scripts
 set engine_version = '0.18.0'
 where slug in ('ornate-panel-door','framed-window','modern-staircase',
               'studio-table','spur-gear','forge-door')
-  and engine_version in ('0.12.0','0.13.0','0.14.0','0.18.0','0.16.0','0.17.0');
+  and engine_version in ('0.12.0','0.13.0','0.14.0','0.15.0','0.16.0','0.17.0');
 
 create index if not exists hallsforge_library_published_engine_order_idx
     on public.hallsforge_library_scripts (published, engine_version, sort_order, name);
