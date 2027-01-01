@@ -90,6 +90,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
@@ -1588,7 +1589,7 @@ private object HallsForgeGatewayClient {
             .json().optString("error").takeIf { it.isNotBlank() }
 
     fun downloadGeneratedAsset(baseUrl: String, runId: Long, jobId: String, destination: File) {
-        val connection = openConnection(baseUrl, "GET", "/v1/jobs/" + runId + "/asset?job_id=" + jobId)
+        val connection = openConnectionWithRetry(baseUrl, "GET", "/v1/jobs/" + runId + "/asset?job_id=" + jobId)
         try {
             val code = connection.responseCode
             if (code !in 200..299) {
@@ -1669,9 +1670,47 @@ private object HallsForgeGatewayClient {
         return connection
     }
 
+    private fun openConnectionWithRetry(baseUrl: String, method: String, path: String,
+                                        body: JSONObject? = null): HttpURLConnection {
+        // Render Free can return a transient gateway response while its instance wakes.
+        // POST retries reuse the same job ID; the server makes that operation idempotent.
+        val retryDelaysMs = longArrayOf(1000, 2000, 4000, 8000, 12000, 15000, 15000)
+        val transientCodes = setOf(502, 503, 504, 520, 521, 522, 524)
+        var lastFailure: IOException? = null
+
+        for (attempt in 0..retryDelaysMs.size) {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = openConnection(baseUrl, method, path, body)
+                val code = connection.responseCode
+                if (code !in transientCodes) return connection
+
+                lastFailure = IOException("Temporary gateway response: " + code)
+                connection.disconnect()
+            } catch (exception: IOException) {
+                connection?.disconnect()
+                lastFailure = exception
+            }
+
+            if (attempt < retryDelaysMs.size) {
+                try {
+                    Thread.sleep(retryDelaysMs[attempt])
+                } catch (interrupted: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw IllegalStateException("Gateway connection retry was interrupted.", interrupted)
+                }
+            }
+        }
+
+        throw IllegalStateException(
+            "HallsForge gateway is still waking up or temporarily unavailable. Please try again.",
+            lastFailure
+        )
+    }
+
     private fun apiRequest(baseUrl: String, method: String, path: String,
                            body: JSONObject? = null): ApiResponse {
-        val connection = openConnection(baseUrl, method, path, body)
+        val connection = openConnectionWithRetry(baseUrl, method, path, body)
         try {
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
