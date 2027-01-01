@@ -186,7 +186,7 @@ def test_default_forge_door_migrates_builtins_and_refreshes_only_untouched_stock
     migration = calls[0]
     assert "SET engine_version=%s" in migration["sql"]
     assert migration["params"] == (
-        ENGINE_VERSION, ["0.12.0", "0.13.0"],
+        ENGINE_VERSION, ["0.12.0", "0.13.0", "0.14.0"],
         ["ornate-panel-door", "framed-window", "modern-staircase",
          "studio-table", "spur-gear", "forge-door"],
     )
@@ -195,20 +195,22 @@ def test_default_forge_door_migrates_builtins_and_refreshes_only_untouched_stock
     assert "ON CONFLICT (slug) DO UPDATE" in saved["sql"]
     assert "public.hallsforge_library_scripts.version = 1" in saved["sql"]
     assert "description = EXCLUDED.description" in saved["sql"]
-    assert "public.hallsforge_library_scripts.description IN (%s, %s)" in saved["sql"]
+    assert "public.hallsforge_library_scripts.description IN (%s, %s, %s)" in saved["sql"]
     assert "public.hallsforge_library_scripts.script LIKE %s" in saved["sql"]
     assert "OR public.hallsforge_library_scripts.script LIKE %s" in saved["sql"]
-    assert "engine_version IN (EXCLUDED.engine_version, '0.12.0', '0.13.0')" in saved["sql"]
+    assert "engine_version IN (EXCLUDED.engine_version, '0.12.0', '0.13.0', '0.14.0')" in saved["sql"]
     assert saved["params"][0:3] == ("forge-door", "Forge Door", "Architecture")
     assert saved["params"][5] == ENGINE_VERSION
     assert saved["params"][6:8] == (True, 5)
-    assert saved["params"][8:10] == (
+    assert saved["params"][8:11] == (
         "A hybrid architectural entry door with double-sided panel geometry, curved mouldings, machined hardware, UVs and physical surface detail.",
         "A slim, fully framed architectural double door with two independent panelled leaves, layered casing, sculpted geometric detail, UVs and paired hardware.",
+        "A precision-sculpted double-leaf architectural door with deep panel joinery, rounded moulding profiles, detailed hinges, cross-recessed fasteners, latch and shoot-bolt hardware, compression seals, and UV-mapped physical geometry.",
     )
-    assert saved["params"][10:12] == (
+    assert saved["params"][11:14] == (
         "\"\"\"Forge Door — hybrid architectural entry assembly%",
         "\"\"\"Forge Door — slim dual-leaf architectural entrance for HallsForge 0.14.0%",
+        "\"\"\"Forge Door — slim dual-leaf architectural entrance for HallsForge 0.15.0%",
     )
     script = saved["params"][4]
     assert script.startswith('"""Forge Door')
