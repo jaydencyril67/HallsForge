@@ -1,5 +1,5 @@
 -- HallsForge remote asset-script library.
--- Run this file once in Supabase Dashboard > SQL Editor.
+-- Run in Supabase Dashboard > SQL Editor. Safe to re-run for engine compatibility migrations.
 -- The Render gateway connects with its server-side DATABASE_URL. Never put it in the APK.
 
 create table if not exists public.hallsforge_library_scripts (
