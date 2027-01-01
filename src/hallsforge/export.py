@@ -421,8 +421,8 @@ def export_scene_glb(scene,path,*,include_normals=True,include_tangents=True,
                 current=current.parent
             node_path="/".join(reversed(labels))
             # A shared datablock at the same linear transform has identical
-            # local attributes and preview shading. Translation is stored on
-            # the node; AO is already consolidated per shared datablock.
+            # local attributes and node-local preview shading. Translation is
+            # stored on the node; each placement keeps its own contact AO.
             ambient_occlusion=occlusion_by_node.get(id(node))
             context_key=(
                 id(node.mesh),
