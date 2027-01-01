@@ -713,6 +713,7 @@ def _triangle_intersection_area(first,second,tolerance):
 
 def uv_quality_report(mesh: Mesh, *, check_overlaps=False,
                       overlap_tolerance=1e-10,
+                      uv_area_tolerance=1e-14,
                       max_overlap_tests=250000,
                       max_overlap_pairs=10000):
     """Measure UV coverage, triangle distortion and optional island overlap.
@@ -725,6 +726,8 @@ def uv_quality_report(mesh: Mesh, *, check_overlaps=False,
         raise GeometryError("UV quality analysis requires UV coordinates.")
     if not np.isfinite(overlap_tolerance) or overlap_tolerance<0:
         raise GeometryError("UV overlap tolerance must be finite and non-negative.")
+    if not np.isfinite(uv_area_tolerance) or uv_area_tolerance<0:
+        raise GeometryError("UV area tolerance must be finite and non-negative.")
     if (int(max_overlap_tests)!=max_overlap_tests or max_overlap_tests<1 or
         int(max_overlap_pairs)!=max_overlap_pairs or max_overlap_pairs<1):
         raise GeometryError("UV overlap limits must be positive integers.")
@@ -759,9 +762,9 @@ def uv_quality_report(mesh: Mesh, *, check_overlaps=False,
         )
         area_uv=0.5*abs(signed_uv)
         uv_area+=area_uv
-        if signed_uv< -overlap_tolerance:
+        if signed_uv< -uv_area_tolerance:
             flipped+=1
-        if area_uv<=overlap_tolerance:
+        if area_uv<=uv_area_tolerance:
             degenerate_uv+=1
         if length<=1e-12 or cross<=1e-12:
             degenerate_surface+=1
@@ -861,7 +864,7 @@ def uv_quality_report(mesh: Mesh, *, check_overlaps=False,
 def validate_uv(mesh: Mesh, *, check_overlaps=False,
                 require_unit_square=False, allow_overlaps=False,
                 max_degenerate_ratio=0.0, max_stretch_ratio=None,
-                overlap_tolerance=1e-10):
+                overlap_tolerance=1e-10, uv_area_tolerance=1e-14):
     """Validate a UV layout and return its quality report.
 
     Stacked/mirrored islands remain supported by default. Callers can opt into
@@ -877,6 +880,7 @@ def validate_uv(mesh: Mesh, *, check_overlaps=False,
     report=uv_quality_report(
         mesh,check_overlaps=check_overlaps,
         overlap_tolerance=overlap_tolerance,
+        uv_area_tolerance=uv_area_tolerance,
     )
     count=max(report["triangle_count"],1)
     degenerate_ratio=report["degenerate_uv_triangles"]/count
