@@ -13,7 +13,7 @@ client = TestClient(gateway.app)
 @pytest.fixture(autouse=True)
 def library_environment(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://postgres:password@db.example.supabase.co:5432/postgres")
-    monkeypatch.setenv("HALLSFORGE_LIBRARY_ADMIN_TOKEN", "test-library-admin")
+    monkeypatch.setenv("HALLSFORGE_ADMIN_1_TOKEN", "test-library-admin")
 
 
 def test_public_library_lists_only_published_compatible_scripts(monkeypatch):
