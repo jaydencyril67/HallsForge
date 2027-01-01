@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from hallsforge import GeometryError, Mesh, build_lod_chain, mesh_storage_report, topology_report
+from hallsforge import GeometryError, Mesh, build_lod_chain, mesh_storage_report, topology_report, uv_sphere
 
 
 def test_mesh_storage_report_counts_exact_numpy_payloads():
@@ -18,7 +18,7 @@ def test_mesh_storage_report_counts_exact_numpy_payloads():
 
 
 def test_lod_chain_keeps_source_and_only_adds_valid_reductions():
-    source = Mesh.uv_sphere(segments=24, rings=12)
+    source = uv_sphere(segments=24, rings=12)
     original_vertices = source.vertices.copy()
     levels = build_lod_chain(
         source, ratios=(0.75, 0.5), min_face_count=24,
