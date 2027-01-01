@@ -651,9 +651,19 @@ def bevel_edges(mesh: Mesh,width,edges=None,tolerance=1e-8,segments=1,
 
 
 def _restore_bevel_data(source, vertices, faces):
-    """Restore all mesh attribute domains after clipping a bevelled solid."""
+    """Restore mesh attributes after clipping, skipping empty data domains."""
+    # Most procedural primitives are deliberately created without UVs or custom
+    # attributes; their caller maps UVs after beveling, so no surface sampling is
+    # necessary for this common fast path.
+    has_data = (
+        source.uvs is not None
+        or source.corner_uvs is not None
+        or bool(source.vertex_attributes)
+        or bool(source.face_attributes)
+        or bool(source.corner_attributes)
+    )
     target = Mesh(np.asarray(vertices, dtype=float), faces)
-    return transfer_mesh_attributes(source, target)
+    return transfer_mesh_attributes(source, target) if has_data else target
 
 
 def _blend_attribute(values, a, b, t=0.5):
