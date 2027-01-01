@@ -1,10 +1,10 @@
-"""Forge Door — hybrid architectural entry assembly for HallsForge 0.12.0.
+"""Forge Door — slim dual-leaf architectural entrance for HallsForge 0.12.0.
 
-Geometry-first, double-sided door with a structural frame, stepped panel
-architecture, curved mouldings, sculpted surface relief, machined grooves,
-ornamental medallion, and complete mechanical hardware. Every visible detail
-is real mesh geometry with UV coordinates; no image textures or PBR materials
-are authored here.
+A matched pair of independent, slim door leaves inside a fully modelled frame.
+The design uses layered casing, recessed and raised panels, precision beads,
+subtle fluting, a centre astragal, paired lever hardware and real hinges.
+All detail is mesh geometry with UV coordinates: no image textures, materials,
+or PBR payloads are authored by this script.
 """
 from __future__ import annotations
 
@@ -30,38 +30,52 @@ from hallsforge import (
     uv_sphere,
 )
 
-WIDTH = 1.08
-HEIGHT = 2.24
-THICKNESS = 0.082
-HALF_THICKNESS = THICKNESS / 2.0
+# Overall dimensions in metres. The two leaves are independently modelled.
+OPENING_WIDTH = 1.34
+HEIGHT = 2.28
+LEAF_GAP = 0.012
+LEAF_WIDTH = (OPENING_WIDTH - LEAF_GAP) / 2.0
+LEAF_CENTRES = (-((LEAF_WIDTH + LEAF_GAP) / 2.0),
+                 (LEAF_WIDTH + LEAF_GAP) / 2.0)
+LEAF_THICKNESS = 0.058
+HALF_THICKNESS = LEAF_THICKNESS / 2.0
+FRAME_WIDTH = 0.115
+FRAME_DEPTH = 0.155
+FRAME_OUTER_WIDTH = OPENING_WIDTH + FRAME_WIDTH * 2.0
+FRAME_HEIGHT = HEIGHT + 0.13
 FRONT = -1
 BACK = 1
 
-scene = Scene("HallsForge Forge Door | Hybrid Architectural Entry")
+scene = Scene("HallsForge Forge Door | Slim Double Leaf Architectural Entry")
 
 
-def add_mesh(name, mesh, position=(0.0, 0.0, 0.0), rotation=(0.0, 0.0, 0.0),
-             scale=(1.0, 1.0, 1.0), *, map_uv=True):
+def add_mesh(name, mesh, position=(0.0, 0.0, 0.0),
+             rotation=(0.0, 0.0, 0.0), scale=(1.0, 1.0, 1.0), *,
+             map_uv=True):
     if map_uv and mesh.corner_uvs is None and mesh.uvs is None:
         mesh = unwrap_uv(mesh, padding=0.025)
     node = SceneNode(
         name,
         mesh,
-        compose_transform(translation=position, rotation=rotation, scale=scale),
+        compose_transform(
+            translation=position,
+            rotation=rotation,
+            scale=scale,
+        ),
     )
     scene.add(node)
     return node
 
 
 def add_box(name, size, position, *, rotation=(0.0, 0.0, 0.0),
-            bevel=0.014):
+            bevel=0.012):
     mesh = Mesh.cube(size=size)
-    if bevel > 0:
+    if bevel > 0.0:
         mesh = polish_mesh(
             mesh,
             bevel_ratio=bevel,
             segments=3,
-            sharp_angle_degrees=32.0,
+            sharp_angle_degrees=34.0,
             profile=0.52,
         )
     return add_mesh(name, mesh, position, rotation)
@@ -72,26 +86,34 @@ def add_cylinder(name, radius, length, position, *, side_axis=False,
     mesh = cylinder(radius=radius, height=length, segments=segments)
     if bevel:
         mesh = polish_mesh(mesh, bevel_ratio=0.008, segments=2)
-    rotation = (-FRONT * math.pi / 2.0, 0.0, 0.0) if side_axis else (0.0, 0.0, 0.0)
+    rotation = (0.0, 0.0, 0.0)
+    if side_axis:
+        rotation = (-FRONT * math.pi / 2.0, 0.0, 0.0)
     return add_mesh(name, mesh, position, rotation)
 
 
 def add_front_torus(name, major, minor, position, side):
-    rotation = (-side * math.pi / 2.0, 0.0, 0.0)
     mesh = torus(
         major_radius=major,
         minor_radius=minor,
-        major_segments=48,
-        minor_segments=12,
+        major_segments=40,
+        minor_segments=10,
     )
-    return add_mesh(name, mesh, position, rotation)
+    return add_mesh(
+        name,
+        mesh,
+        position,
+        (-side * math.pi / 2.0, 0.0, 0.0),
+    )
 
 
-def add_swept_curve(name, control_points, radius, *, sides=10, samples=36):
-    curve = BezierCurve(np.asarray(control_points, dtype=float))
+def add_swept_curve(name, points, radius, *, sides=10, samples=32):
+    curve = BezierCurve(np.asarray(points, dtype=float))
     profile = np.asarray([
-        (radius * math.cos(2.0 * math.pi * index / sides),
-         radius * math.sin(2.0 * math.pi * index / sides))
+        (
+            radius * math.cos(2.0 * math.pi * index / sides),
+            radius * math.sin(2.0 * math.pi * index / sides),
+        )
         for index in range(sides)
     ], dtype=float)
     mesh = sweep(
@@ -104,369 +126,517 @@ def add_swept_curve(name, control_points, radius, *, sides=10, samples=36):
     return add_mesh(name, mesh)
 
 
-def add_surface_field(name, width, height, center_z, side, seed):
-    # A tessellated, double-sided face surface receives actual displacement.
-    detail = plane(width, height, segments=(32, 30))
+def add_sculpted_field(name, width, height, center_x, center_z, side, seed):
+    """Create a true displaced panel field, not a flat decorative texture."""
+    detail = plane(width, height, segments=(26, 30))
     detail = surface_relief(
         detail,
-        amplitude=0.00055,
-        wavelength=0.085,
+        amplitude=0.00034,
+        wavelength=0.075,
         octaves=3,
         persistence=0.48,
         seed=seed,
         preserve_boundary=True,
-        max_vertices=18000,
+        max_vertices=16000,
     )
     detail = surface_grooves(
         detail,
-        spacing=0.115,
-        width=0.010,
-        depth=0.0010,
+        spacing=0.105,
+        width=0.006,
+        depth=0.0007,
         direction=(1.0, 0.0, 0.0),
         preserve_boundary=True,
-        max_vertices=18000,
+        max_vertices=16000,
     )
     detail = surface_dents(
         detail,
         centers=(
-            (-width * 0.27, -height * 0.24, 0.0),
-            (width * 0.23, height * 0.19, 0.0),
+            (-width * 0.28, -height * 0.22, 0.0),
+            (width * 0.25, height * 0.24, 0.0),
         ),
-        radii=(0.035, 0.026),
-        depths=(0.00065, 0.00045),
+        radii=(0.023, 0.018),
+        depths=(0.00035, 0.00025),
         preserve_boundary=True,
-        max_vertices=18000,
+        max_vertices=16000,
     )
     detail = unwrap_uv(detail, padding=0.025)
-    rotation = (math.pi / 2.0 if side == FRONT else -math.pi / 2.0, 0.0, 0.0)
-    face_y = side * (HALF_THICKNESS + 0.0145)
+    rotation = (
+        math.pi / 2.0 if side == FRONT else -math.pi / 2.0,
+        0.0,
+        0.0,
+    )
+    y = side * (HALF_THICKNESS + 0.0045)
     return add_mesh(
-        f"{'Front' if side == FRONT else 'Rear'} {name} | sculpted and grooved",
+        name,
         detail,
-        (0.0, face_y, center_z),
+        (center_x, y, center_z),
         rotation,
         map_uv=False,
     )
 
 
-def add_panel(label, center_z, panel_height, side, seed):
-    panel_width = 0.78
+def add_panel(leaf_label, panel_label, center_x, center_z, panel_width,
+              panel_height, side, seed, *, crest=False):
+    side_label = "Front" if side == FRONT else "Rear"
+    name = f"{leaf_label} {side_label} {panel_label}"
     half_w = panel_width / 2.0
     half_h = panel_height / 2.0
-    prefix = "Front" if side == FRONT else "Rear"
-    side_label = f"{prefix} {label}"
+    rail = 0.034
+    trim_depth = 0.026
+    trim_y = side * (HALF_THICKNESS + 0.018)
+    field_width = panel_width - 2.0 * rail - 0.018
+    field_height = panel_height - 2.0 * rail - 0.018
 
-    # The inner field sits behind the stepped moulding, forming a physical
-    # recessed read rather than a flat decorative drawing.
-    field_width = panel_width - 0.105
-    field_height = panel_height - 0.105
-    field_y = side * (HALF_THICKNESS + 0.006)
+    # Four raised moulding members give the recessed field a real stepped rim.
     add_box(
-        f"{side_label} recessed panel substrate",
-        (field_width, 0.018, field_height),
-        (0.0, field_y, center_z),
+        name + " outer left moulding",
+        (rail, trim_depth, panel_height),
+        (center_x - half_w + rail / 2.0, trim_y, center_z),
+        bevel=0.055,
+    )
+    add_box(
+        name + " outer right moulding",
+        (rail, trim_depth, panel_height),
+        (center_x + half_w - rail / 2.0, trim_y, center_z),
+        bevel=0.055,
+    )
+    add_box(
+        name + " upper moulding",
+        (panel_width - rail * 1.6, trim_depth, rail),
+        (center_x, trim_y, center_z + half_h - rail / 2.0),
+        bevel=0.055,
+    )
+    add_box(
+        name + " lower moulding",
+        (panel_width - rail * 1.6, trim_depth, rail),
+        (center_x, trim_y, center_z - half_h + rail / 2.0),
+        bevel=0.055,
+    )
+
+    # A finer bead sits inside the main moulding and catches the clay lighting.
+    bead = 0.010
+    bead_y = side * (HALF_THICKNESS + 0.010)
+    bead_x = half_w - 0.061
+    bead_z = half_h - 0.061
+    add_box(
+        name + " inner left bead",
+        (bead, 0.014, panel_height - 0.12),
+        (center_x - bead_x, bead_y, center_z),
+        bevel=0.035,
+    )
+    add_box(
+        name + " inner right bead",
+        (bead, 0.014, panel_height - 0.12),
+        (center_x + bead_x, bead_y, center_z),
+        bevel=0.035,
+    )
+    add_box(
+        name + " inner upper bead",
+        (panel_width - 0.12, 0.014, bead),
+        (center_x, bead_y, center_z + bead_z),
+        bevel=0.035,
+    )
+    add_box(
+        name + " inner lower bead",
+        (panel_width - 0.12, 0.014, bead),
+        (center_x, bead_y, center_z - bead_z),
         bevel=0.035,
     )
 
-    # Outer raised rail: four independent members create true corners and
-    # layered depth without relying on shader tricks.
-    rail_width = 0.056
-    outer_y = side * (HALF_THICKNESS + 0.025)
-    outer_depth = 0.040
-    add_box(
-        f"{side_label} outer left stile",
-        (rail_width, outer_depth, panel_height),
-        (-half_w + rail_width / 2.0, outer_y, center_z),
-        bevel=0.055,
-    )
-    add_box(
-        f"{side_label} outer right stile",
-        (rail_width, outer_depth, panel_height),
-        (half_w - rail_width / 2.0, outer_y, center_z),
-        bevel=0.055,
-    )
-    add_box(
-        f"{side_label} outer top rail",
-        (panel_width - rail_width * 1.6, outer_depth, rail_width),
-        (0.0, outer_y, center_z + half_h - rail_width / 2.0),
-        bevel=0.055,
-    )
-    add_box(
-        f"{side_label} outer bottom rail",
-        (panel_width - rail_width * 1.6, outer_depth, rail_width),
-        (0.0, outer_y, center_z - half_h + rail_width / 2.0),
-        bevel=0.055,
-    )
-
-    # Secondary bead sits deeper than the outer rail and frames the panel field.
-    bead = 0.018
-    bead_y = side * (HALF_THICKNESS + 0.014)
-    bead_x = half_w - 0.080
-    bead_z = half_h - 0.080
-    add_box(
-        f"{side_label} inner left bead",
-        (bead, 0.020, panel_height - 0.15),
-        (-bead_x, bead_y, center_z),
-        bevel=0.045,
-    )
-    add_box(
-        f"{side_label} inner right bead",
-        (bead, 0.020, panel_height - 0.15),
-        (bead_x, bead_y, center_z),
-        bevel=0.045,
-    )
-    add_box(
-        f"{side_label} inner top bead",
-        (panel_width - 0.15, 0.020, bead),
-        (0.0, bead_y, center_z + bead_z),
-        bevel=0.045,
-    )
-    add_box(
-        f"{side_label} inner bottom bead",
-        (panel_width - 0.15, 0.020, bead),
-        (0.0, bead_y, center_z - bead_z),
-        bevel=0.045,
-    )
-
-    add_surface_field(
-        f"{label} field",
-        field_width - 0.025,
-        field_height - 0.025,
+    add_sculpted_field(
+        name + " recessed sculpted field",
+        field_width,
+        field_height,
+        center_x,
         center_z,
         side,
         seed,
     )
 
+    if crest:
+        # Fine diamond crest and a small machined ring in the upper field.
+        crest_y = side * (HALF_THICKNESS + 0.036)
+        add_box(
+            name + " diamond crest outer",
+            (0.145, 0.018, 0.145),
+            (center_x, crest_y, center_z + 0.12),
+            rotation=(0.0, math.pi / 4.0, 0.0),
+            bevel=0.035,
+        )
+        add_box(
+            name + " diamond crest inner",
+            (0.105, 0.014, 0.105),
+            (center_x, crest_y + side * 0.014, center_z + 0.12),
+            rotation=(0.0, math.pi / 4.0, 0.0),
+            bevel=0.025,
+        )
+        add_front_torus(
+            name + " crest machined ring",
+            0.035,
+            0.0045,
+            (center_x, side * (HALF_THICKNESS + 0.052), center_z + 0.12),
+            side,
+        )
+        add_mesh(
+            name + " crest centre boss",
+            uv_sphere(radius=1.0, segments=20, rings=10),
+            (center_x, side * (HALF_THICKNESS + 0.057), center_z + 0.12),
+            scale=(0.012, 0.007, 0.012),
+        )
 
-def add_arch_moulding(side, center_z):
-    y = side * (HALF_THICKNESS + 0.055)
-    points = [
-        (-0.275, y, center_z - 0.075),
-        (-0.250, y, center_z + 0.095),
-        (0.250, y, center_z + 0.095),
-        (0.275, y, center_z - 0.075),
-    ]
-    label = "Front" if side == FRONT else "Rear"
-    add_swept_curve(f"{label} sculpted crown arch", points, 0.0085, sides=12, samples=40)
+
+def add_face_stiles_and_reeds(leaf_label, center_x, side):
+    side_label = "Front" if side == FRONT else "Rear"
+    face_y = side * (HALF_THICKNESS + 0.014)
+    edge_x = LEAF_WIDTH / 2.0 - 0.041
+
+    for sign, edge_name in ((-1, "outer"), (1, "meeting")):
+        x = center_x + sign * edge_x
+        add_box(
+            f"{leaf_label} {side_label} {edge_name} full-height stile",
+            (0.052, 0.022, HEIGHT - 0.12),
+            (x, face_y, HEIGHT / 2.0),
+            bevel=0.055,
+        )
+        # Three fine, individually modelled flutes give the stiles a designed
+        # architectural rhythm while keeping the leaf itself visually slim.
+        for flute_index, offset in enumerate((-0.014, 0.0, 0.014), start=1):
+            add_box(
+                f"{leaf_label} {side_label} {edge_name} flute {flute_index}",
+                (0.0035, 0.009, HEIGHT - 0.34),
+                (x + offset, side * (HALF_THICKNESS + 0.027), HEIGHT / 2.0),
+                bevel=0.025,
+            )
 
 
-def add_medallion(side, center_x, center_z):
-    label = "Front" if side == FRONT else "Rear"
-    y = side * (HALF_THICKNESS + 0.055)
-    rotation = (0.0, math.pi / 4.0, 0.0)
+def add_leaf_rails(leaf_label, center_x, side):
+    side_label = "Front" if side == FRONT else "Rear"
+    y = side * (HALF_THICKNESS + 0.012)
+    rail_depth = 0.022
+    rail_width = LEAF_WIDTH - 0.10
+
+    for label, z, h in (
+        ("top", HEIGHT - 0.105, 0.058),
+        ("middle", 1.015, 0.072),
+        ("bottom", 0.105, 0.058),
+    ):
+        add_box(
+            f"{leaf_label} {side_label} {label} cross rail",
+            (rail_width, rail_depth, h),
+            (center_x, y, z),
+            bevel=0.055,
+        )
+        if label != "middle":
+            add_box(
+                f"{leaf_label} {side_label} {label} rail bead",
+                (rail_width - 0.035, 0.010, 0.008),
+                (center_x, side * (HALF_THICKNESS + 0.026), z),
+                bevel=0.025,
+            )
+
+
+def add_hardware(leaf_label, center_x, side, toward_outer):
+    side_label = "Front" if side == FRONT else "Rear"
+    handle_x = center_x + toward_outer * 0.168
+    handle_z = 1.12
+    face_y = side * (HALF_THICKNESS + 0.045)
 
     add_box(
-        f"{label} crest outer diamond",
-        (0.255, 0.026, 0.255),
-        (center_x, y, center_z),
-        rotation=rotation,
-        bevel=0.025,
+        f"{leaf_label} {side_label} handle escutcheon",
+        (0.094, 0.020, 0.225),
+        (handle_x, side * (HALF_THICKNESS + 0.026), handle_z),
+        bevel=0.055,
     )
     add_box(
-        f"{label} crest inner diamond",
-        (0.190, 0.022, 0.190),
-        (center_x, y + side * 0.022, center_z),
-        rotation=rotation,
-        bevel=0.020,
-    )
-    ring_y = side * (HALF_THICKNESS + 0.080)
-    add_front_torus(
-        f"{label} crest outer machined ring",
-        0.072,
-        0.008,
-        (center_x, ring_y, center_z),
-        side,
-    )
-    add_front_torus(
-        f"{label} crest inner machined ring",
-        0.050,
-        0.0045,
-        (center_x, ring_y + side * 0.003, center_z),
-        side,
-    )
-    add_mesh(
-        f"{label} crest central boss",
-        uv_sphere(radius=1.0, segments=28, rings=14),
-        (center_x, ring_y + side * 0.004, center_z),
-        scale=(0.026, 0.010, 0.026),
-    )
-
-
-def add_hardware(side):
-    label = "Front" if side == FRONT else "Rear"
-    handle_x = 0.345
-    handle_z = 1.115
-    face_y = side * (HALF_THICKNESS + 0.055)
-    cylinder_rotation = (-side * math.pi / 2.0, 0.0, 0.0)
-
-    add_box(
-        f"{label} lock and handle backplate",
-        (0.135, 0.025, 0.245),
-        (handle_x, side * (HALF_THICKNESS + 0.030), handle_z),
+        f"{leaf_label} {side_label} escutcheon inset",
+        (0.061, 0.012, 0.177),
+        (handle_x, side * (HALF_THICKNESS + 0.039), handle_z),
         bevel=0.045,
     )
     add_cylinder(
-        f"{label} lock cylinder housing",
-        0.035,
-        0.025,
-        (handle_x, side * (HALF_THICKNESS + 0.061), handle_z - 0.055),
+        f"{leaf_label} {side_label} lock cylinder",
+        0.026,
+        0.018,
+        (handle_x, side * (HALF_THICKNESS + 0.056), handle_z - 0.060),
         side_axis=True,
-        segments=40,
+        segments=32,
     )
     add_front_torus(
-        f"{label} lock bezel",
-        0.045,
-        0.006,
-        (handle_x, side * (HALF_THICKNESS + 0.077), handle_z - 0.055),
+        f"{leaf_label} {side_label} lock bezel",
+        0.033,
+        0.0045,
+        (handle_x, side * (HALF_THICKNESS + 0.067), handle_z - 0.060),
         side,
     )
     add_cylinder(
-        f"{label} keyway core",
-        0.009,
-        0.004,
-        (handle_x, side * (HALF_THICKNESS + 0.080), handle_z - 0.055),
+        f"{leaf_label} {side_label} keyway",
+        0.0045,
+        0.003,
+        (handle_x, side * (HALF_THICKNESS + 0.071), handle_z - 0.060),
         side_axis=True,
-        segments=24,
+        segments=16,
     )
 
-    # A genuine swept lever with a curved return, not a flat rectangle.
-    lever_y = side * (HALF_THICKNESS + 0.090)
-    lever_points = [
-        (handle_x, lever_y, handle_z + 0.045),
-        (handle_x + 0.035, lever_y + side * 0.012, handle_z + 0.060),
-        (handle_x + 0.095, lever_y + side * 0.008, handle_z + 0.055),
-        (handle_x + 0.125, lever_y - side * 0.010, handle_z + 0.035),
-    ]
+    # A curved, tapered-looking lever with a raised pivot collar.
     add_front_torus(
-        f"{label} lever pivot collar",
-        0.031,
-        0.006,
-        (handle_x, side * (HALF_THICKNESS + 0.083), handle_z + 0.045),
+        f"{leaf_label} {side_label} lever pivot collar",
+        0.023,
+        0.0045,
+        (handle_x, side * (HALF_THICKNESS + 0.070), handle_z + 0.035),
         side,
     )
-    add_swept_curve(f"{label} forged curved lever", lever_points, 0.012, sides=12, samples=32)
+    lever_y = side * (HALF_THICKNESS + 0.082)
+    points = [
+        (handle_x, lever_y, handle_z + 0.035),
+        (handle_x + toward_outer * 0.025, lever_y + side * 0.008,
+         handle_z + 0.050),
+        (handle_x + toward_outer * 0.075, lever_y + side * 0.006,
+         handle_z + 0.045),
+        (handle_x + toward_outer * 0.105, lever_y - side * 0.007,
+         handle_z + 0.025),
+    ]
+    add_swept_curve(
+        f"{leaf_label} {side_label} forged curved lever",
+        points,
+        0.0095,
+        sides=12,
+        samples=28,
+    )
 
-    # Countersunk fastener heads and their raised rims are separate geometry.
-    for index, (dx, dz) in enumerate(((-0.043, -0.090), (0.043, -0.090),
-                                      (-0.043, 0.090), (0.043, 0.090)), start=1):
-        screw_x = handle_x + dx
-        screw_z = handle_z + dz
+    # Four separate countersunk fasteners make the backplate physically legible.
+    for index, (dx, dz) in enumerate((
+        (-0.030, -0.087), (0.030, -0.087),
+        (-0.030, 0.087), (0.030, 0.087),
+    ), start=1):
         add_cylinder(
-            f"{label} backplate fastener {index}",
-            0.0065,
-            0.004,
-            (screw_x, side * (HALF_THICKNESS + 0.047), screw_z),
+            f"{leaf_label} {side_label} escutcheon screw {index}",
+            0.0045,
+            0.003,
+            (handle_x + dx, face_y, handle_z + dz),
             side_axis=True,
-            segments=20,
-        )
-        add_front_torus(
-            f"{label} fastener rim {index}",
-            0.009,
-            0.0018,
-            (screw_x, side * (HALF_THICKNESS + 0.050), screw_z),
-            side,
+            segments=16,
         )
 
 
-def add_hinges(side):
-    label = "Front" if side == FRONT else "Rear"
-    for hinge_index, center_z in enumerate((0.36, 1.12, 1.88), start=1):
-        add_box(
-            f"{label} hinge {hinge_index} door leaf",
-            (0.072, 0.014, 0.185),
-            (0.525, side * (HALF_THICKNESS + 0.004), center_z),
-            bevel=0.025,
-        )
-        add_box(
-            f"{label} hinge {hinge_index} frame leaf",
-            (0.072, 0.014, 0.185),
-            (0.604, side * 0.006, center_z),
-            bevel=0.025,
-        )
-        # Alternating knuckles form the visible hinge barrel around its pin.
-        for knuckle_index, offset in enumerate((-0.061, 0.0, 0.061), start=1):
+def add_hinges(leaf_label, center_x, outer_sign):
+    # The hinge axis sits on the outer vertical edge of each independent leaf.
+    leaf_edge_x = center_x + outer_sign * LEAF_WIDTH / 2.0
+    jamb_x = outer_sign * (OPENING_WIDTH / 2.0 + FRAME_WIDTH / 2.0)
+    hinge_x = (leaf_edge_x + jamb_x) / 2.0
+
+    for index, z in enumerate((0.34, 1.13, 1.94), start=1):
+        for side in (FRONT, BACK):
+            side_label = "Front" if side == FRONT else "Rear"
+            face_y = side * (HALF_THICKNESS + 0.007)
+            add_box(
+                f"{leaf_label} {side_label} hinge {index} leaf plate",
+                (0.067, 0.012, 0.145),
+                (leaf_edge_x - outer_sign * 0.020, face_y, z),
+                bevel=0.035,
+            )
+            add_box(
+                f"{leaf_label} {side_label} hinge {index} frame plate",
+                (0.067, 0.012, 0.145),
+                (jamb_x + outer_sign * 0.020, side * 0.087, z),
+                bevel=0.035,
+            )
+
+        # Barrel knuckles and end caps are shared by both visible faces.
+        for knuckle_index, offset in enumerate((-0.047, 0.0, 0.047), start=1):
             add_cylinder(
-                f"{label} hinge {hinge_index} knuckle {knuckle_index}",
-                0.015,
-                0.050,
-                (0.565, 0.0, center_z + offset),
-                segments=28,
+                f"{leaf_label} hinge {index} knuckle {knuckle_index}",
+                0.0115,
+                0.040,
+                (hinge_x, 0.0, z + offset),
+                segments=24,
             )
         add_cylinder(
-            f"{label} hinge {hinge_index} pin cap upper",
-            0.018,
-            0.008,
-            (0.565, 0.0, center_z + 0.093),
-            segments=28,
+            f"{leaf_label} hinge {index} upper pin cap",
+            0.0135,
+            0.009,
+            (hinge_x, 0.0, z + 0.074),
+            segments=24,
         )
         add_cylinder(
-            f"{label} hinge {hinge_index} pin cap lower",
-            0.018,
-            0.008,
-            (0.565, 0.0, center_z - 0.093),
-            segments=28,
+            f"{leaf_label} hinge {index} lower pin cap",
+            0.0135,
+            0.009,
+            (hinge_x, 0.0, z - 0.074),
+            segments=24,
         )
 
-        for leaf_x, leaf_label in ((0.525, "door"), (0.604, "frame")):
-            for screw_index, dz in enumerate((-0.061, 0.061), start=1):
-                add_cylinder(
-                    f"{label} hinge {hinge_index} {leaf_label} screw {screw_index}",
-                    0.0055,
-                    0.004,
-                    (leaf_x, side * (HALF_THICKNESS + 0.014), center_z + dz),
-                    side_axis=True,
-                    segments=18,
-                )
 
+def add_frame():
+    # Structural jambs, lintel and threshold establish a real framed opening.
+    jamb_x = OPENING_WIDTH / 2.0 + FRAME_WIDTH / 2.0
+    add_box(
+        "Left structural frame jamb",
+        (FRAME_WIDTH, FRAME_DEPTH, FRAME_HEIGHT),
+        (-jamb_x, 0.035, FRAME_HEIGHT / 2.0),
+        bevel=0.018,
+    )
+    add_box(
+        "Right structural frame jamb",
+        (FRAME_WIDTH, FRAME_DEPTH, FRAME_HEIGHT),
+        (jamb_x, 0.035, FRAME_HEIGHT / 2.0),
+        bevel=0.018,
+    )
+    add_box(
+        "Structural head frame lintel",
+        (FRAME_OUTER_WIDTH, FRAME_DEPTH, 0.13),
+        (0.0, 0.035, HEIGHT + 0.065),
+        bevel=0.018,
+    )
+    add_box(
+        "Slim threshold sill",
+        (FRAME_OUTER_WIDTH, 0.19, 0.042),
+        (0.0, 0.035, -0.021),
+        bevel=0.035,
+    )
 
-# Solid structural core, casing, stop and threshold.
-add_box("Door leaf structural core", (WIDTH, THICKNESS, HEIGHT), (0.0, 0.0, HEIGHT / 2.0), bevel=0.006)
-add_box("Left structural jamb", (0.13, 0.19, HEIGHT + 0.16), (-0.605, 0.045, HEIGHT / 2.0 + 0.04), bevel=0.018)
-add_box("Right structural jamb", (0.13, 0.19, HEIGHT + 0.16), (0.605, 0.045, HEIGHT / 2.0 + 0.04), bevel=0.018)
-add_box("Structural head casing", (1.34, 0.19, 0.14), (0.0, 0.045, HEIGHT + 0.07), bevel=0.018)
-add_box("Stone-like threshold geometry", (1.34, 0.21, 0.055), (0.0, 0.035, -0.0275), bevel=0.025)
+    for side in (FRONT, BACK):
+        side_label = "Front" if side == FRONT else "Rear"
+        y = side * 0.083
+        # Stepped casing on both faces: broad outer band, inner reveal and bead.
+        for sign, label in ((-1, "left"), (1, "right")):
+            x = sign * jamb_x
+            add_box(
+                f"{side_label} {label} outer casing",
+                (0.041, 0.035, HEIGHT + 0.12),
+                (x, y, HEIGHT / 2.0 + 0.055),
+                bevel=0.055,
+            )
+            add_box(
+                f"{side_label} {label} inner casing reveal",
+                (0.018, 0.026, HEIGHT + 0.04),
+                (sign * (OPENING_WIDTH / 2.0 + 0.010),
+                 side * 0.079, HEIGHT / 2.0 + 0.020),
+                bevel=0.045,
+            )
+            add_box(
+                f"{side_label} {label} fine casing bead",
+                (0.009, 0.018, HEIGHT + 0.06),
+                (sign * (jamb_x - 0.026), side * 0.105,
+                 HEIGHT / 2.0 + 0.045),
+                bevel=0.035,
+            )
+            add_box(
+                f"{side_label} {label} lower plinth",
+                (0.135, 0.050, 0.145),
+                (x, side * 0.092, 0.085),
+                bevel=0.045,
+            )
+            add_box(
+                f"{side_label} {label} upper capital",
+                (0.135, 0.050, 0.125),
+                (x, side * 0.092, HEIGHT + 0.018),
+                bevel=0.045,
+            )
 
-# Multi-step casing profiles on both faces.
-for side in (FRONT, BACK):
-    label = "Front" if side == FRONT else "Rear"
-    casing_y = side * 0.071
-    add_box(f"{label} left casing bevel", (0.050, 0.040, HEIGHT + 0.105), (-0.605, casing_y, HEIGHT / 2.0 + 0.035), bevel=0.055)
-    add_box(f"{label} right casing bevel", (0.050, 0.040, HEIGHT + 0.105), (0.605, casing_y, HEIGHT / 2.0 + 0.035), bevel=0.055)
-    add_box(f"{label} head casing bevel", (1.30, 0.040, 0.052), (0.0, casing_y, HEIGHT + 0.075), bevel=0.055)
-    add_box(f"{label} left casing bead", (0.014, 0.022, HEIGHT + 0.065), (-0.565, side * 0.086, HEIGHT / 2.0 + 0.035), bevel=0.035)
-    add_box(f"{label} right casing bead", (0.014, 0.022, HEIGHT + 0.065), (0.565, side * 0.086, HEIGHT / 2.0 + 0.035), bevel=0.035)
-    add_box(f"{label} head casing bead", (1.21, 0.022, 0.014), (0.0, side * 0.086, HEIGHT + 0.060), bevel=0.035)
-    add_box(f"{label} left door edge stile", (0.070, 0.032, HEIGHT - 0.12), (-0.485, side * 0.059, HEIGHT / 2.0), bevel=0.045)
-    add_box(f"{label} right door edge stile", (0.070, 0.032, HEIGHT - 0.12), (0.485, side * 0.059, HEIGHT / 2.0), bevel=0.045)
-
-    # Three vertically composed panel fields: classical depth with a modern
-    # machined finish and a clean, balanced central medallion.
-    add_panel("Lower raised panel", 0.405, 0.565, side, 17 + (0 if side == FRONT else 3))
-    add_panel("Central raised panel", 1.115, 0.465, side, 29 + (0 if side == FRONT else 3))
-    add_panel("Upper raised panel", 1.790, 0.605, side, 43 + (0 if side == FRONT else 3))
-
-    add_arch_moulding(side, 1.855)
-    add_medallion(side, -0.105, 1.115)
-    add_hardware(side)
-    add_hinges(side)
-
-# Fine geometric finishing details on the visible frame corners.
-for side in (FRONT, BACK):
-    label = "Front" if side == FRONT else "Rear"
-    for x_sign, x_label in ((-1, "left"), (1, "right")):
         add_box(
-            f"{label} {x_label} lower plinth block",
-            (0.14, 0.055, 0.16),
-            (x_sign * 0.605, side * 0.090, 0.095),
+            f"{side_label} head outer casing",
+            (FRAME_OUTER_WIDTH + 0.03, 0.035, 0.044),
+            (0.0, y, HEIGHT + 0.105),
+            bevel=0.055,
+        )
+        add_box(
+            f"{side_label} head inner reveal",
+            (FRAME_OUTER_WIDTH - 0.04, 0.026, 0.016),
+            (0.0, side * 0.079, HEIGHT + 0.073),
             bevel=0.045,
         )
         add_box(
-            f"{label} {x_label} upper capital block",
-            (0.14, 0.055, 0.13),
-            (x_sign * 0.605, side * 0.090, HEIGHT + 0.015),
-            bevel=0.045,
+            f"{side_label} head fine casing bead",
+            (FRAME_OUTER_WIDTH - 0.07, 0.018, 0.008),
+            (0.0, side * 0.105, HEIGHT + 0.128),
+            bevel=0.035,
         )
 
-# Geometry-only export: UV coordinates are included, but no maps or PBR
-# material payloads are created. The worker validates output.glb after this.
+
+def add_leaf(leaf_label, center_x, side, outer_sign, seed_offset):
+    add_box(
+        f"{leaf_label} structural core",
+        (LEAF_WIDTH, LEAF_THICKNESS, HEIGHT),
+        (center_x, 0.0, HEIGHT / 2.0),
+        bevel=0.006,
+    )
+    add_face_stiles_and_reeds(leaf_label, center_x, side)
+    add_leaf_rails(leaf_label, center_x, side)
+
+    # Two balanced, deeply framed panels on every face of each leaf.
+    add_panel(
+        leaf_label, "upper panel", center_x, 1.685, 0.500, 0.910,
+        side, 101 + seed_offset + (0 if side == FRONT else 7),
+        crest=True,
+    )
+    add_panel(
+        leaf_label, "lower panel", center_x, 0.535, 0.500, 0.625,
+        side, 151 + seed_offset + (0 if side == FRONT else 7),
+        crest=False,
+    )
+
+    # A stepped central rail links the two panels without making the leaf bulky.
+    add_box(
+        f"{leaf_label} {('Front' if side == FRONT else 'Rear')} central rail accent",
+        (0.505, 0.028, 0.035),
+        (center_x, side * (HALF_THICKNESS + 0.026), 1.015),
+        bevel=0.045,
+    )
+
+    # A slender arch line adds a restrained classical detail inside the top panel.
+    arch_y = side * (HALF_THICKNESS + 0.043)
+    arch_points = [
+        (center_x - 0.145, arch_y, 1.765),
+        (center_x - 0.115, arch_y, 1.885),
+        (center_x + 0.115, arch_y, 1.885),
+        (center_x + 0.145, arch_y, 1.765),
+    ]
+    add_swept_curve(
+        f"{leaf_label} {('Front' if side == FRONT else 'Rear')} upper arch moulding",
+        arch_points,
+        0.0045,
+        sides=10,
+        samples=28,
+    )
+
+    add_hardware(
+        leaf_label,
+        center_x,
+        side,
+        toward_outer=outer_sign,
+    )
+
+
+# Frame first, then two independent door leaves. The centre gap is deliberate.
+add_frame()
+
+add_leaf("Left door leaf", LEAF_CENTRES[0], FRONT, -1, 0)
+add_leaf("Left door leaf", LEAF_CENTRES[0], BACK, -1, 0)
+add_leaf("Right door leaf", LEAF_CENTRES[1], FRONT, 1, 11)
+add_leaf("Right door leaf", LEAF_CENTRES[1], BACK, 1, 11)
+
+# The meeting astragal is a narrow cover attached at the centre seam; it does
+# not merge the two slabs into one mesh or erase the independent leaf split.
+add_box(
+    "Central meeting astragal",
+    (0.024, 0.075, HEIGHT - 0.10),
+    (0.0, 0.0, HEIGHT / 2.0),
+    bevel=0.035,
+)
+for side in (FRONT, BACK):
+    side_label = "Front" if side == FRONT else "Rear"
+    add_box(
+        f"{side_label} central astragal bead",
+        (0.008, 0.012, HEIGHT - 0.18),
+        (0.0, side * 0.045, HEIGHT / 2.0),
+        bevel=0.025,
+    )
+
+# Outer hinges are separate from the leaf cores and connect each leaf visually
+# to its own jamb. Three hinges per leaf are modelled with plates and knuckles.
+add_hinges("Left door leaf", LEAF_CENTRES[0], -1)
+add_hinges("Right door leaf", LEAF_CENTRES[1], 1)
+
+# Geometry-only export: every visible component is a UV-mapped mesh.
+# No material, texture image, sampler or PBR map payload is authored.
 export_scene_glb(scene, "output.glb")
