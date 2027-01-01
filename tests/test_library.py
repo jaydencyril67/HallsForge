@@ -169,33 +169,44 @@ def test_script_normalization_preserves_nested_python_indentation():
 
 
 
-def test_default_forge_door_refreshes_only_untouched_stock_seed(monkeypatch):
+def test_default_forge_door_migrates_builtins_and_refreshes_only_untouched_stock_seed(monkeypatch):
     import asyncio
 
-    saved = {}
+    calls = []
 
     async def fake_query(sql, params=(), *, returning=True):
-        saved.update({"sql": sql, "params": params})
-        return [{"slug": "forge-door"}]
+        calls.append({"sql": sql, "params": params})
+        return [] if sql.lstrip().startswith("UPDATE") else [{"slug": "forge-door"}]
 
     monkeypatch.setattr(library, "_query", fake_query)
     result = asyncio.run(library.ensure_default_library_scripts())
 
     assert result == [{"slug": "forge-door"}]
+    assert len(calls) == 2
+    migration = calls[0]
+    assert "SET engine_version=%s" in migration["sql"]
+    assert migration["params"] == (
+        ENGINE_VERSION, "0.12.0",
+        ["ornate-panel-door", "framed-window", "modern-staircase",
+         "studio-table", "spur-gear", "forge-door"],
+    )
+
+    saved = calls[1]
     assert "ON CONFLICT (slug) DO UPDATE" in saved["sql"]
     assert "public.hallsforge_library_scripts.version = 1" in saved["sql"]
     assert "description = EXCLUDED.description" in saved["sql"]
     assert "public.hallsforge_library_scripts.script LIKE %s" in saved["sql"]
+    assert "engine_version IN (EXCLUDED.engine_version, '0.12.0')" in saved["sql"]
     assert saved["params"][0:3] == ("forge-door", "Forge Door", "Architecture")
     assert saved["params"][5] == ENGINE_VERSION
     assert saved["params"][6:8] == (True, 5)
     assert saved["params"][8] == "A hybrid architectural entry door with double-sided panel geometry, curved mouldings, machined hardware, UVs and physical surface detail."
-    assert saved["params"][9] == "\"\"\"Forge Door — hybrid architectural entry assembly%"
+    assert saved["params"][9] == "\\""""Forge Door — hybrid architectural entry assembly%"
     script = saved["params"][4]
     assert script.startswith('"""Forge Door')
     assert "surface_relief(" in script
     assert "surface_grooves(" in script
-    assert "export_scene_glb(scene, \"output.glb\")" in script
+    assert "export_scene_glb(scene, \\"output.glb\\")" in script
 
 
 def test_gateway_startup_attempts_default_library_seed(monkeypatch):
