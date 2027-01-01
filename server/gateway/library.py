@@ -123,13 +123,13 @@ def _check_script_size(script: str | None) -> None:
 
 async def ensure_default_library_scripts() -> list[dict[str, Any]]:
     """Migrate built-in compatible scripts and refresh only the untouched Forge Door seed."""
-    # 0.14.0 keeps the public modelling API compatible with 0.12.0 and 0.13.0.
+    # 0.15.0 preserves compatibility with the public modelling API from 0.12.0, 0.13.0 and 0.14.0.
     # Promote only known built-in slugs; preserve every stored script body/edit.
     await _query(
         f"UPDATE {TABLE} SET engine_version=%s WHERE engine_version = ANY(%s) AND slug = ANY(%s)",
         (
             ENGINE_VERSION,
-            ["0.12.0", "0.13.0"],
+            ["0.12.0", "0.13.0", "0.14.0"],
             ["ornate-panel-door", "framed-window", "modern-staircase",
              "studio-table", "spur-gear", "forge-door"],
         ),
@@ -148,9 +148,10 @@ async def ensure_default_library_scripts() -> list[dict[str, Any]]:
         WHERE public.hallsforge_library_scripts.version = 1
           AND public.hallsforge_library_scripts.name = EXCLUDED.name
           AND public.hallsforge_library_scripts.category = EXCLUDED.category
-          AND public.hallsforge_library_scripts.description IN (%s, %s)
-          AND public.hallsforge_library_scripts.engine_version IN (EXCLUDED.engine_version, '0.12.0', '0.13.0')
+          AND public.hallsforge_library_scripts.description IN (%s, %s, %s)
+          AND public.hallsforge_library_scripts.engine_version IN (EXCLUDED.engine_version, '0.12.0', '0.13.0', '0.14.0')
           AND (public.hallsforge_library_scripts.script LIKE %s
+               OR public.hallsforge_library_scripts.script LIKE %s
                OR public.hallsforge_library_scripts.script LIKE %s)
         RETURNING slug
         """,
@@ -165,8 +166,10 @@ async def ensure_default_library_scripts() -> list[dict[str, Any]]:
             5,
             "A hybrid architectural entry door with double-sided panel geometry, curved mouldings, machined hardware, UVs and physical surface detail.",
             "A slim, fully framed architectural double door with two independent panelled leaves, layered casing, sculpted geometric detail, UVs and paired hardware.",
+            "A precision-sculpted double-leaf architectural door with deep panel joinery, rounded moulding profiles, detailed hinges, cross-recessed fasteners, latch and shoot-bolt hardware, compression seals, and UV-mapped physical geometry.",
             "\"\"\"Forge Door — hybrid architectural entry assembly%",
             "\"\"\"Forge Door — slim dual-leaf architectural entrance for HallsForge 0.14.0%",
+            "\"\"\"Forge Door — slim dual-leaf architectural entrance for HallsForge 0.15.0%",
         ),
     )
 
