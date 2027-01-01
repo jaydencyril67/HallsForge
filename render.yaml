@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: hallsforge-gateway
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./server/gateway/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: HALLSFORGE_GITHUB_TOKEN
+        sync: false
+      - key: HALLSFORGE_REPOSITORY
+        value: jaydencyril67/HallsForge

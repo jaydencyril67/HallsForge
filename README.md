@@ -1,23 +1,23 @@
 # HallsForge
 
-**HallsForge 0.9.0 — Professional procedural 3D geometry and modelling engine.**
+**HallsForge 0.10.0 — Professional procedural 3D geometry and modelling engine.**
 
 HallsForge is a Blender-independent, modular Python engine for constructing, editing, refining, repairing, evaluating, saving and exporting geometry for real-time applications such as Godot. Its current release combines a broad geometry foundation with feature-aware subdivision, localized sculpting, retopology projection and relaxation, procedural graphs, modifier stacks, native projects and GLB export.
 
-> **Product direction:** HallsForge is a script-driven 3D asset generator with an Android APK interface. The APK submits jobs to GitHub Actions, which runs the engine in a restricted worker and returns a GLB artifact. It is not intended to be a Blender-style manual editor.
+> **Product direction:** HallsForge is a script-driven 3D asset generator with an Android APK interface. The engine exposes component selection, proportional transforms, snapping, sculpt layers and multiresolution APIs. The Android client currently focuses on generation, preview and export rather than direct touch-based mesh editing.
 
 ## Engine capabilities
 
-### 0.9.0 modelling systems
+### 0.10.0 modelling systems
 
 | System | Capabilities |
 | --- | --- |
 | Feature-aware subdivision | Explicit weighted edge creases, automatic crease detection by dihedral angle, boundary preservation and multi-level crease propagation |
-| Sculpting | Local draw, inflate, grab, smooth, flatten and pinch brushes with radial falloff, vertex masks and optional boundary protection |
+| Sculpting | Draw, inflate, grab, smooth, flatten, pinch, blob, clay, layer, crease and scrape brushes, with vertex masks, boundary protection and optional voxel remeshing per stroke |
 | Retopology projection | Project a hand-authored target mesh onto a reference surface using closest-triangle projection and a maximum-distance guard |
 | Retopology relaxation | Tangential vertex-spacing relaxation with reprojection, boundary locking and face-flip rejection |
 | Automatic quad remeshing | Surface-nets voxel remeshing that generates a new all-quad surface from a closed solid |
-| Dynamic-topology sculpting | Optional local triangle refinement around a brush before deformation, with bounded detail and vertex budgets |
+| Dynamic-topology sculpting | Local triangle refinement around a brush, with optional closed-solid voxel remeshing after a stroke |
 | Mesh simplification | Area-weighted quadric-error collapse with topology, winding, boundary, feature and normal guards |
 | Procedural integration | `modifier.sculpt`, `geometry.retopo_project` and `geometry.retopo_relax` are available in node graphs |
 
@@ -127,7 +127,9 @@ Supported built-in operations are listed in `hallsforge.OPERATIONS.names()`. Pyt
 | --- | --- |
 | Mesh data | Shared geometric vertices and vertex, face and corner attribute domains |
 | Topology | Edge loops/rings, topology reports, face orientation repair, hole filling, duplicate and degenerate face cleanup |
+| Component selection | Validated vertex, edge and face selection with derived adjacent components |
 | Vertex editing | Move, exact position-set and nearest-target snapping |
+| Transform workflow | Translation/rotation/scale gizmo descriptors, proportional falloff and grid/vertex snapping |
 | Edge editing | Edge splitting, quad-strip loop cuts and boundary-loop bridging |
 | Face editing | Planar n-gon inset, recessed depth and face extrusion |
 | Bevels | Profiled convex-solid clipping bevel; local multi-segment bevels on connected edges of non-planar open/concave surfaces; one-sided open-boundary bevels |
@@ -163,9 +165,19 @@ The local kernel transfers vertex, face and corner values, including UVs. Bounda
 
 `repair_mesh` combines conservative duplicate/degenerate cleanup, orientation repair and simple boundary-loop filling. It rejects non-manifold or contradictory topology rather than guessing. Complex intersecting shells and branched boundary repairs are not supported.
 
+### Component editing, transform gizmos and snapping
+
+`select_vertices`, `select_edges` and `select_faces` create validated selections. Their derived indices can be passed to existing extrusion, inset, loop-cut, bridge and other editing operations. `transform_selection` supports translation, Euler rotation and scale about a pivot, with smooth, linear or constant proportional influence. `transform_gizmo` returns pivot, bounds, axis and handle descriptors for a viewport adapter. `snap_selection` supports grid and nearest-vertex snapping.
+
+These are engine APIs and viewport-adapter primitives. The Android client does not yet include interactive touch-based component picking or draggable transform handles.
+
+### Sculpt layers and multiresolution
+
+`SculptLayerStack` stores additive, opacity-controlled, hideable displacement layers on a fixed topology. `MultiresolutionMesh` manages bounded Catmull-Clark levels and allows sculpt strokes at a chosen level. Optional per-stroke voxel remeshing requires a closed, consistently oriented positive-volume solid and is controlled by `remesh_pitch` and `remesh_max_voxels`.
+
 ## Scope and limitations
 
-HallsForge 0.9.0 is a growing geometry engine, not a claim of complete Blender parity. It does not include a desktop modelling UI, full Blender Geometry Nodes parity, full Blender dynamic-topology sculpting parity, a general-purpose arbitrary-junction bevel solver for open/concave surfaces, or a complete material/shader editor. Automatic quad remeshing, local dynamic-topology sculpt refinement and quadric-error simplification are available as bounded geometry operations. The live-work asset is geometry-only; material authoring and texture workflows are outside the current engine scope.
+HallsForge 0.10.0 is a growing geometry engine, not a claim of complete Blender parity. It does not include full Blender Geometry Nodes or dynamic-topology parity, arbitrary non-manifold beveling, a native Android mesh-editing viewport, or a full animation/rigging system. Material and texture authoring remain deliberately outside this release's scope. The live-work asset remains geometry-only.
 
 GLB is the exchange target for Godot. The editable `.hfp` project preserves the procedural graph and its parameters so modelling work can be reopened and evaluated again.
 
@@ -180,9 +192,10 @@ SciPy is used by the LSCM UV solver. Manifold3D is optional and provides Boolean
 ## Run tests and build the live-work asset
 
     python -m pytest -q
-    python examples/live_work.py --output artifacts/hallsforge-0.9.0-live-work.glb
+    python examples/live_work.py --output artifacts/hallsforge-0.10.0-live-work.glb
+    python benchmarks/geometry_benchmarks.py --output artifacts/hallsforge-0.10.0-benchmarks.json
 
-The CI workflow runs the test suite, builds the geometry-only live-work GLB and editable `.hfp` project, and uploads them as the `hallsforge-0.9.0-live-work` Actions artifact.
+The CI workflow runs the Python suite, measures bevel/subdivision/voxel-remesh/GLB-export timing and memory at increasing mesh sizes, builds the geometry-only live-work GLB and editable `.hfp` project, and uploads benchmark results. Ordinary pushes and pull requests also assemble and verify an Android debug APK.
 
 ## Signed Android releases
 
@@ -199,15 +212,17 @@ Add the secrets under **HallsForge → Settings → Secrets and variables → Ac
 
 The signed publishing workflow is the APK release workflow and is manual-dispatch only, so ordinary pushes and pull requests do not publish releases.
 
-## Android generator app and GitHub Actions engine
+## Android generator app and HallsForge gateway
 
 The `android/` project is the native HallsForge generator interface: paste a Python script, tap Generate, watch GitHub Actions step progress and the live shimmer, inspect the returned GLB in the interactive 3D preview, then export it to Downloads. The preview uses Google's `<model-viewer>` 4.4.0 renderer inside the native Android app's WebView; it is not a separate web application.
 
-The APK calls the GitHub REST API directly. It dispatches [`.github/workflows/generate-asset.yml`](.github/workflows/generate-asset.yml), polls that workflow run and downloads its short-lived GLB artifact. **No separately hosted FastAPI generation server is required by the Android app.**
+The APK calls the HallsForge gateway. The gateway holds the private GitHub Actions credential server-side, dispatches [`.github/workflows/generate-asset.yml`](.github/workflows/generate-asset.yml), polls generation and streams the GLB back. The APK never receives or stores a GitHub token.
 
-### Connect the Android app
+### Deploy the generation gateway
 
-Create a fine-grained personal access token limited to the `jaydencyril67/HallsForge` repository and grant repository **Actions: Read and write** permission. Enter it in the app's GitHub settings. The Android app stores the token encrypted using Android Keystore; it is never passed into the generation container or included in the user script. Do not hard-code the token or commit it to the repository.
+Deploy the root `render.yaml` blueprint. Set `HALLSFORGE_GITHUB_TOKEN` as a private Render environment variable using a fine-grained token restricted to this repository with **Actions: Read and write** permission. The credential must never be placed in the APK, app settings, client source or user script. The blueprint names the service `hallsforge-gateway`; the Android app defaults to `https://hallsforge-gateway.onrender.com` and allows an alternative URL in Service Settings.
+
+The gateway currently has a basic in-memory per-network submission quota. This is not a complete public-service abuse-prevention system. Keep the service restricted until persistent rate limiting, monitoring and user-level quotas are added.
 
 The workflow checks out the HallsForge engine, builds the existing `server/worker/Dockerfile` worker image and runs the script in a disposable non-root container with networking disabled, a read-only root filesystem, memory/CPU/process limits and a four-minute script execution limit. Scripts must export `output.glb`; generated assets are limited to 50 MB. The workflow stores the GLB as a one-day Actions artifact for the APK to retrieve.
 
