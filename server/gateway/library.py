@@ -73,13 +73,38 @@ async def _query(sql: str, params: tuple[Any, ...] = (), *, returning: bool = Tr
         raise HTTPException(502, "The Supabase library database request failed. Confirm the library table SQL has been applied.") from exc
 
 
-def _require_admin(authorization: str | None) -> None:
-    expected = os.getenv("HALLSFORGE_LIBRARY_ADMIN_TOKEN", "").strip()
-    if not expected:
-        raise HTTPException(503, "Library administration is not enabled on this gateway.")
+def _admin_accounts() -> list[tuple[str, str]]:
+    accounts: list[tuple[str, str]] = []
+    for index in (1, 2):
+        token = os.getenv(f"HALLSFORGE_ADMIN_{index}_TOKEN", "").strip()
+        if index == 1 and not token:
+            token = os.getenv("HALLSFORGE_LIBRARY_ADMIN_TOKEN", "").strip()
+        if token:
+            name = os.getenv(f"HALLSFORGE_ADMIN_{index}_NAME", f"Administrator {index}").strip()
+            accounts.append((name or f"Administrator {index}", token))
+    return accounts
+
+
+def _admin_identity(authorization: str | None) -> str:
     supplied = authorization[7:].strip() if authorization and authorization.startswith("Bearer ") else ""
-    if not supplied or not hmac.compare_digest(supplied, expected):
-        raise HTTPException(401, "A valid library administrator token is required.")
+    if not supplied:
+        raise HTTPException(401, "A valid HallsForge administrator token is required.")
+    for name, expected in _admin_accounts():
+        if hmac.compare_digest(supplied, expected):
+            return name
+    raise HTTPException(401, "A valid HallsForge administrator token is required.")
+
+
+def _require_admin(authorization: str | None) -> str:
+    if not _admin_accounts():
+        raise HTTPException(503, "Library administration is not enabled. Configure the two administrator tokens on the gateway.")
+    return _admin_identity(authorization)
+
+
+@router.post("/v1/admin/session")
+async def admin_session(authorization: str | None = Header(default=None)):
+    name = _require_admin(authorization)
+    return {"authenticated": True, "administrator": name, "engine_version": ENGINE_VERSION}
 
 
 def _check_script_size(script: str | None) -> None:
@@ -122,7 +147,7 @@ async def get_library_script(slug: str):
 async def admin_list_library_scripts(authorization: str | None = Header(default=None)):
     _require_admin(authorization)
     rows = await _query(
-        f"SELECT slug,name,category,description,engine_version,version,published,sort_order,updated_at FROM {TABLE} ORDER BY sort_order,name"
+        f"SELECT slug,name,category,description,engine_version,version,script,published,sort_order,updated_at FROM {TABLE} ORDER BY sort_order,name"
     )
     return {"scripts": rows}
 
