@@ -424,12 +424,23 @@ internal object HallsForgeTextureStore {
             ?: "HallsForge Texture"
     }
 
+    /**
+     * Infer a map role from the imported display/file name. Matching is deliberately
+     * substring-based and case-insensitive, so names such as "v2-normal", "NORMALhe337"
+     * and "wood_Albedo_4k" are classified without requiring a suffix or exact token.
+     * More specific normal-map variants are checked before the generic Normal keyword.
+     */
     private fun inferClassification(name: String): Pair<String, String> {
         val stem = name.replace(Regex("(?i)\\.(jpg|jpeg|png|webp)$"), "")
-        val suffixes = listOf(
-            "Base Color" to listOf("basecolor", "base_color", "albedo", "diffuse", "diff", "color"),
-            "Normal (DirectX -Y)" to listOf("normaldx"),
-            "Normal (OpenGL +Y)" to listOf("normalgl", "normal"),
+        val normalized = stem.lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9]+"), "_")
+            .trim('_')
+
+        val rules = listOf(
+            "Normal (DirectX -Y)" to listOf("normaldx", "directxnormal", "normal_directx", "normal_dx"),
+            "Normal (OpenGL +Y)" to listOf("normalgl", "opengl_normal", "normal_opengl", "normal_gl"),
+            "Normal (OpenGL +Y)" to listOf("normal"),
+            "Base Color" to listOf("basecolor", "base_color", "albedo", "diffuse", "diff", "color", "colour"),
             "Roughness" to listOf("roughness", "rough"),
             "Metallic" to listOf("metallic", "metalness", "metal"),
             "Ambient Occlusion" to listOf("ambientocclusion", "ambient_occlusion", "occlusion", "ao"),
@@ -438,18 +449,21 @@ internal object HallsForgeTextureStore {
             "Opacity / Alpha" to listOf("opacity", "alpha", "mask"),
             "Emissive" to listOf("emissive", "emission", "emit"),
         )
-        val normalized = stem.lowercase(Locale.ROOT).replace(Regex("[ .-]+"), "_")
-        for ((role, suffixList) in suffixes) {
-            for (suffix in suffixList) {
-                val token = suffix.replace(Regex("[^a-z0-9]+"), "_")
-                if (normalized == token || normalized.endsWith("_" + token)) {
-                    val group = normalized.removeSuffix(token).trimEnd('_')
-                        .replace('_', ' ').trim().ifBlank { "Unassigned" }
-                    return cleanGroup(group) to role
-                }
-            }
-        }
-        return "Unassigned" to "Base Color"
+
+        val match = rules.firstNotNullOfOrNull { (role, keywords) ->
+            keywords.firstOrNull { keyword ->
+                val key = keyword.lowercase(Locale.ROOT)
+                    .replace(Regex("[^a-z0-9]+"), "_")
+                normalized.contains(key)
+            }?.let { role to it }
+        } ?: return "Unassigned" to "Other"
+
+        val keyword = match.second.replace(Regex("[^a-z0-9]+"), "_")
+        val group = normalized.replace(keyword, "_")
+            .replace(Regex("_+"), " ")
+            .trim()
+            .ifBlank { "Unassigned" }
+        return cleanGroup(group) to match.first
     }
 
     private fun cleanName(value: String): String =
