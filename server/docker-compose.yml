@@ -9,7 +9,7 @@ services:
       HALLSFORGE_GITHUB_TOKEN: ${HALLSFORGE_GITHUB_TOKEN:?Set HALLSFORGE_GITHUB_TOKEN in the deployment environment}
       HALLSFORGE_REPOSITORY: jaydencyril67/HallsForge
   worker-image:
-    image: hallsforge-worker:0.13.0
+    image: hallsforge-worker:0.15.0
     build:
       context: ..
       dockerfile: server/worker/Dockerfile
