@@ -113,7 +113,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
-      group: hallsforge-ci-benchmarks-${{ github.ref }}
+      group: hallsforge-ci-benchmarks-v2-${{ github.ref }}
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
