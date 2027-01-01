@@ -38,12 +38,15 @@ def test_public_library_returns_published_script_source(monkeypatch):
     async def fake_query(sql, params=(), *, returning=True):
         assert "WHERE slug=%s AND published=TRUE" in sql
         assert params == ("studio-table", ENGINE_VERSION)
-        return [{"slug": "studio-table", "script": "print('table')", "version": 2}]
+        return [{"slug": "studio-table", "script": "                from hallsforge import build_asset, export_scene_glb\n                table = build_asset(\"table\", width=1.6, depth=0.9)\n                export_scene_glb(table, \"output.glb\")\n", "version": 2}]
 
     monkeypatch.setattr(library, "_query", fake_query)
     response = client.get("/v1/library/scripts/studio-table")
     assert response.status_code == 200
-    assert response.json()["script"]["script"] == "print('table')"
+    script = response.json()["script"]["script"]
+    assert script.startswith("from hallsforge import build_asset, export_scene_glb")
+    assert "\n                table =" not in script
+    assert "table = build_asset(\"table\", width=1.6, depth=0.9)" in script
 
 
 def test_public_library_hides_missing_scripts(monkeypatch):
@@ -157,3 +160,8 @@ def test_two_admin_identities_can_authenticate_independently(monkeypatch):
     assert second.status_code == 200
     assert second.json()["administrator"] == "Co-publisher"
     assert denied.status_code == 401
+
+
+def test_script_normalization_preserves_nested_python_indentation():
+    source = "                if True:\\n                    print('nested')\\n"
+    assert library._normalize_script(source) == "if True:\\n    print('nested')\\n"
