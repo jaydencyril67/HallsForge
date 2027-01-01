@@ -52,6 +52,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,6 +77,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -97,14 +99,18 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 
-private val Ink = Color(0xFF101116)
-private val Panel = Color(0xFF191B22)
-private val PanelInner = Color(0xFF14161C)
-private val Accent = Color(0xFFB7A3E3)
-private val AccentSoft = Color(0xFFE7E0F5)
-private val Muted = Color(0xFFA1A4AE)
-private val Bright = Color(0xFFF3F3F5)
-private val Hairline = Color(0xFF2A2D35)
+private val Ink = Color(0xFF050707)
+private val Panel = Color(0xFF101414)
+private val PanelInner = Color(0xFF090C0C)
+private val Accent = Color(0xFFC5CDC7)
+private val AccentSoft = Color(0xFFE6EBE7)
+private val Muted = Color(0xFF858E88)
+private val Bright = Color(0xFFF2F5F2)
+private val Hairline = Color(0xFF222A26)
+private val Success = Color(0xFF43D18A)
+private val Warning = Color(0xFFF0B85B)
+private val Failure = Color(0xFFEF7777)
+private val StixFontFamily = FontFamily(Font(R.font.stix_two_text))
 private const val PREFS = "hallsforge_settings"
 private const val APP_ASSET_ORIGIN = "https://appassets.androidplatform.net"
 private const val DEFAULT_GATEWAY_URL = "https://hallsforge-gateway.onrender.com"
@@ -120,8 +126,8 @@ private enum class ForgeScreen(val label: String, val eyebrow: String, val title
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(16, 17, 22)
-        window.navigationBarColor = android.graphics.Color.rgb(16, 17, 22)
+        window.statusBarColor = android.graphics.Color.rgb(5, 7, 7)
+        window.navigationBarColor = android.graphics.Color.rgb(5, 7, 7)
         window.decorView.systemUiVisibility = 0
         setContent { HallsForgeApp() }
     }
@@ -129,11 +135,6 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun HallsForgeApp() {
-    var showBrandSplash by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        delay(3000)
-        showBrandSplash = false
-    }
     val context = LocalContext.current
     var gatewayUrl by remember { mutableStateOf(GatewaySettingsStore.read(context)) }
     var connectionOnline by remember { mutableStateOf(false) }
@@ -325,137 +326,149 @@ private fun HallsForgeApp() {
             surface = Panel,
             onSurface = Bright,
             secondary = Muted,
-        )
+            error = Failure,
+        ),
+        typography = Typography().copy(
+            bodyLarge = TextStyle(fontFamily = StixFontFamily),
+            bodyMedium = TextStyle(fontFamily = StixFontFamily),
+            bodySmall = TextStyle(fontFamily = StixFontFamily),
+            titleLarge = TextStyle(fontFamily = StixFontFamily),
+            titleMedium = TextStyle(fontFamily = StixFontFamily),
+            titleSmall = TextStyle(fontFamily = StixFontFamily),
+            labelLarge = TextStyle(fontFamily = StixFontFamily),
+            labelMedium = TextStyle(fontFamily = StixFontFamily),
+            labelSmall = TextStyle(fontFamily = StixFontFamily),
+        ),
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
             Box(Modifier.fillMaxSize()) {
                 AmbientBackdrop()
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .imePadding()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 22.dp, vertical = 16.dp),
-                ) {
-                    AppHeader(
-                        connected = connectionOnline,
-                        configured = gatewayUrl.isNotBlank(),
+                Row(modifier = Modifier.fillMaxSize().imePadding().navigationBarsPadding()) {
+                    ForgeSidebar(
+                        active = screen,
+                        librarySelected = showLibrary,
+                        unlockedThrough = highestScreen,
+                        busy = busy,
+                        onNavigate = ::navigateTo,
+                        onLibrary = { showLibrary = true; refreshLibrary() },
+                        onAdmin = { showAdminStudio = true },
                         onSettings = { showSettings = true },
-                        onAdminStudio = { showAdminStudio = true },
                     )
-                    Spacer(Modifier.height(17.dp))
-                    if (screen != ForgeScreen.FAILURE && !showLibrary) {
-                        StepRail(
-                            active = screen,
-                            unlockedThrough = highestScreen,
-                            busy = busy,
-                            onSelect = ::navigateTo,
-                        )
-                        Spacer(Modifier.height(17.dp))
-                    }
-
-                    if (showLibrary) {
-                        HallsForgeLibraryScreen(
-                            scripts = libraryScripts,
-                            loading = libraryLoading,
-                            error = libraryError,
-                            onRefresh = refreshLibrary,
-                            onBack = { showLibrary = false },
-                            onSelect = { selected ->
-                                val endpoint = gatewayUrl
-                                libraryLoading = true
-                                libraryError = null
-                                scope.launch {
-                                    try {
-                                        val source = withContext(Dispatchers.IO) {
-                                            HallsForgeLibraryClient.fetchScript(endpoint, selected.slug)
-                                        }
-                                        script = source
-                                        errorMessage = null
-                                        showLibrary = false
-                                    } catch (exception: Exception) {
-                                        libraryError = exception.message ?: "Could not load the selected script."
-                                    } finally {
-                                        libraryLoading = false
-                                    }
-                                }
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                            .padding(start = 9.dp, end = 12.dp, top = 11.dp, bottom = 9.dp),
+                    ) {
+                        AppHeader(
+                            connected = connectionOnline,
+                            configured = gatewayUrl.isNotBlank(),
+                            pageLabel = when {
+                                showLibrary -> "Asset library"
+                                screen == ForgeScreen.SCRIPT -> "Create"
+                                screen == ForgeScreen.GENERATING -> "Generation"
+                                screen == ForgeScreen.PREVIEW -> "Preview"
+                                screen == ForgeScreen.EXPORT -> "Export"
+                                else -> "Generation error"
                             },
+                            onSettings = { showSettings = true },
                         )
-                    } else {
-                    AnimatedContent(
-                        targetState = screen,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        transitionSpec = {
-                            if (targetState.ordinal >= initialState.ordinal) {
-                                (fadeIn(tween(230)) + slideInHorizontally(tween(260)) { it / 10 })
-                                    .togetherWith(fadeOut(tween(150)) + slideOutHorizontally(tween(180)) { -it / 14 })
-                            } else {
-                                (fadeIn(tween(230)) + slideInHorizontally(tween(260)) { -it / 10 })
-                                    .togetherWith(fadeOut(tween(150)) + slideOutHorizontally(tween(180)) { it / 14 })
+                        Spacer(Modifier.height(9.dp))
+                        if (showLibrary) {
+                            HallsForgeLibraryScreen(
+                                scripts = libraryScripts,
+                                loading = libraryLoading,
+                                error = libraryError,
+                                onRefresh = refreshLibrary,
+                                onBack = { showLibrary = false },
+                                onSelect = { selected ->
+                                    val endpoint = gatewayUrl
+                                    libraryLoading = true
+                                    libraryError = null
+                                    scope.launch {
+                                        try {
+                                            val source = withContext(Dispatchers.IO) {
+                                                HallsForgeLibraryClient.fetchScript(endpoint, selected.slug)
+                                            }
+                                            script = source
+                                            errorMessage = null
+                                            showLibrary = false
+                                        } catch (exception: Exception) {
+                                            libraryError = exception.message ?: "Could not load the selected script."
+                                        } finally {
+                                            libraryLoading = false
+                                        }
+                                    }
+                                },
+                            )
+                        } else {
+                            AnimatedContent(
+                                targetState = screen,
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                transitionSpec = {
+                                    (fadeIn(tween(170)) + slideInHorizontally(tween(190)) { it / 22 })
+                                        .togetherWith(fadeOut(tween(120)))
+                                },
+                                label = "forge-workspace",
+                            ) { active ->
+                                when (active) {
+                                    ForgeScreen.SCRIPT -> ScriptScreen(
+                                        script = script,
+                                        engineVersion = engineVersion,
+                                        errorMessage = errorMessage,
+                                        onScriptChange = { script = it; errorMessage = null },
+                                        onClear = { script = ""; errorMessage = null },
+                                        onGenerate = startGeneration,
+                                    )
+                                    ForgeScreen.GENERATING -> GenerateScreen(
+                                        progress = progress,
+                                        stage = stage,
+                                        busy = busy,
+                                        errorMessage = errorMessage,
+                                        jobId = jobId,
+                                        onEditScript = { screen = ForgeScreen.SCRIPT; errorMessage = null },
+                                        onRetry = startGeneration,
+                                    )
+                                    ForgeScreen.FAILURE -> ScriptFailureScreen(
+                                        error = scriptError ?: "The generation worker reported an unknown script error.",
+                                        onEditScript = {
+                                            scriptError = null
+                                            errorMessage = null
+                                            progress = 0
+                                            stage = "Ready for a script"
+                                            highestScreen = ForgeScreen.SCRIPT.ordinal
+                                            screen = ForgeScreen.SCRIPT
+                                        },
+                                        onRetry = startGeneration,
+                                    )
+                                    ForgeScreen.PREVIEW -> PreviewScreen(
+                                        previewFile = previewFile,
+                                        revision = jobId ?: "preview",
+                                        onContinue = {
+                                            highestScreen = ForgeScreen.EXPORT.ordinal
+                                            screen = ForgeScreen.EXPORT
+                                        },
+                                    )
+                                    ForgeScreen.EXPORT -> ExportScreen(
+                                        previewFile = previewFile,
+                                        exportMessage = exportMessage,
+                                        exporting = exporting,
+                                        exported = exported,
+                                        onDownload = exportAsset,
+                                        onNewAsset = {
+                                            screen = ForgeScreen.SCRIPT
+                                            highestScreen = ForgeScreen.SCRIPT.ordinal
+                                            progress = 0
+                                            stage = "Ready for a script"
+                                            errorMessage = null
+                                            scriptError = null
+                                            jobId = null
+                                            previewFile = null
+                                            exportMessage = null
+                                            exported = false
+                                        },
+                                    )
+                                }
                             }
-                        },
-                        label = "forge-process-screen",
-                    ) { active ->
-                        when (active) {
-                            ForgeScreen.SCRIPT -> ScriptScreen(
-                                script = script,
-                                engineVersion = engineVersion,
-                                errorMessage = errorMessage,
-                                onScriptChange = { script = it; errorMessage = null },
-                                onBrowseLibrary = { showLibrary = true; refreshLibrary() },
-                                onClear = { script = ""; errorMessage = null },
-                                onGenerate = startGeneration,
-                            )
-                            ForgeScreen.GENERATING -> GenerateScreen(
-                                progress = progress,
-                                stage = stage,
-                                busy = busy,
-                                errorMessage = errorMessage,
-                                jobId = jobId,
-                                onEditScript = { screen = ForgeScreen.SCRIPT; errorMessage = null },
-                                onRetry = startGeneration,
-                            )
-                            ForgeScreen.FAILURE -> ScriptFailureScreen(
-                                error = scriptError ?: "The generation worker reported an unknown script error.",
-                                onEditScript = {
-                                    scriptError = null
-                                    errorMessage = null
-                                    progress = 0
-                                    stage = "Ready for a script"
-                                    highestScreen = ForgeScreen.SCRIPT.ordinal
-                                    screen = ForgeScreen.SCRIPT
-                                },
-                                onRetry = startGeneration,
-                            )
-                            ForgeScreen.PREVIEW -> PreviewScreen(
-                                previewFile = previewFile,
-                                revision = jobId ?: "preview",
-                                onContinue = {
-                                    highestScreen = ForgeScreen.EXPORT.ordinal
-                                    screen = ForgeScreen.EXPORT
-                                },
-                            )
-                            ForgeScreen.EXPORT -> ExportScreen(
-                                previewFile = previewFile,
-                                exportMessage = exportMessage,
-                                exporting = exporting,
-                                exported = exported,
-                                onDownload = exportAsset,
-                                onNewAsset = {
-                                    screen = ForgeScreen.SCRIPT
-                                    highestScreen = ForgeScreen.SCRIPT.ordinal
-                                    progress = 0
-                                    stage = "Ready for a script"
-                                    errorMessage = null
-                                    scriptError = null
-                                    jobId = null
-                                    previewFile = null
-                                    exportMessage = null
-                                    exported = false
-                                },
-                            )
                         }
-                    }
                     }
                 }
                 HallsForgeAdminStudio(
@@ -474,9 +487,6 @@ private fun HallsForgeApp() {
                         startGeneration()
                     },
                 )
-                if (showBrandSplash) {
-                    BrandSplash()
-                }
             }
         }
     }
@@ -526,12 +536,11 @@ private fun BrandSplash() {
 private fun AmbientBackdrop() {
     Box(
         Modifier.fillMaxSize().background(
-            Brush.verticalGradient(
-                colors = listOf(Color(0xFF15171D), Ink, Ink),
-            )
+            Brush.verticalGradient(colors = listOf(Color(0xFF0B100E), Ink, Ink))
         )
     )
 }
+
 
 @Composable
 private fun rememberFramePhase(periodMillis: Long): Float {
@@ -551,141 +560,133 @@ private fun rememberFramePhase(periodMillis: Long): Float {
 
 
 @Composable
-private fun AppHeader(connected: Boolean, configured: Boolean, onSettings: () -> Unit, onAdminStudio: () -> Unit) {
-    val pulse = rememberFramePhase(1100L)
-    val ledAlpha = if (connected) 0.48f + (0.52f * (0.5f + 0.5f * kotlin.math.sin(pulse * 6.28318f))) else 1f
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+private fun ForgeSidebar(
+    active: ForgeScreen,
+    librarySelected: Boolean,
+    unlockedThrough: Int,
+    busy: Boolean,
+    onNavigate: (Int) -> Unit,
+    onLibrary: () -> Unit,
+    onAdmin: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    val runSelected = active == ForgeScreen.GENERATING || active == ForgeScreen.FAILURE
+    Column(
+        modifier = Modifier.fillMaxHeight().width(66.dp)
+            .background(Color(0xFF080B0A))
+            .border(BorderStroke(1.dp, Color(0xFF1B211E))),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier.size(42.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(AccentSoft),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("H", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("HallsForge", color = Bright, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text("3D asset studio", color = Muted, fontSize = 11.sp)
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(
-                "Admin Studio",
-                color = AccentSoft,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(9.dp))
-                    .background(Panel)
-                    .clickable(onClick = onAdminStudio)
-                    .padding(horizontal = 9.dp, vertical = 9.dp),
-            )
-            Row(
-            modifier = Modifier
+        Box(
+            Modifier.padding(top = 11.dp).size(38.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(Panel)
-                .clickable(onClick = onSettings)
-                .padding(horizontal = 11.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                .border(1.dp, Hairline, RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier.size(8.dp)
-                    .background(
-                        if (connected) Color(0xFF55E58A).copy(alpha = ledAlpha) else if (configured) Color(0xFFE2B77D) else Muted,
-                        CircleShape,
-                    )
-                    .border(1.dp, if (connected) Color(0xFF9BFFC0).copy(alpha = ledAlpha) else Color.Transparent, CircleShape)
-            )
-            Text(
-                when { connected -> "Connected"; configured -> "Offline"; else -> "Connect" },
-                color = if (connected) Color(0xFF9BFFC0) else Muted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            }
+            Text("H", color = AccentSoft, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
         }
+        Spacer(Modifier.height(19.dp))
+        ForgeNavItem("01", "CREATE", !librarySelected && active == ForgeScreen.SCRIPT, !busy) { onNavigate(0) }
+        ForgeNavItem("LIB", "LIBRARY", librarySelected, !busy, onLibrary)
+        ForgeNavItem("02", "RUN", !librarySelected && runSelected, !busy && unlockedThrough >= 1) { onNavigate(1) }
+        ForgeNavItem("03", "VIEW", !librarySelected && active == ForgeScreen.PREVIEW, !busy && unlockedThrough >= 2) { onNavigate(2) }
+        ForgeNavItem("04", "EXPORT", !librarySelected && active == ForgeScreen.EXPORT, !busy && unlockedThrough >= 3) { onNavigate(3) }
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.width(28.dp).height(1.dp).background(Hairline))
+        Spacer(Modifier.height(10.dp))
+        ForgeNavItem("AD", "ADMIN", false, true, onAdmin)
+        ForgeNavItem("SET", "SETTINGS", false, true, onSettings)
+        Spacer(Modifier.height(9.dp))
+    }
+}
+
+@Composable
+private fun ForgeNavItem(
+    glyph: String,
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val itemShape = RoundedCornerShape(11.dp)
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp)
+            .clip(itemShape)
+            .background(if (selected) Color(0xFF151B18) else Color.Transparent)
+            .border(1.dp, if (selected) Color(0xFF2C3731) else Color.Transparent, itemShape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text(
+            glyph,
+            color = when {
+                selected -> AccentSoft
+                enabled -> Muted
+                else -> Muted.copy(alpha = 0.38f)
+            },
+            fontSize = if (glyph.length > 2) 9.sp else 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.15.sp,
+        )
+        Text(
+            label,
+            color = when {
+                selected -> Bright
+                enabled -> Muted
+                else -> Muted.copy(alpha = 0.38f)
+            },
+            fontSize = 7.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            letterSpacing = 0.25.sp,
+        )
     }
 }
 
 
 @Composable
-private fun StepRail(
-    active: ForgeScreen,
-    unlockedThrough: Int,
-    busy: Boolean,
-    onSelect: (Int) -> Unit,
+private fun AppHeader(
+    connected: Boolean,
+    configured: Boolean,
+    pageLabel: String,
+    onSettings: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .pointerInput(active, unlockedThrough, busy) {
-                var horizontalTravel = 0f
-                detectHorizontalDragGestures(
-                    onHorizontalDrag = { _, amount -> horizontalTravel += amount },
-                    onDragEnd = {
-                        if (!busy && kotlin.math.abs(horizontalTravel) > 54f) {
-                            val next = active.ordinal + if (horizontalTravel < 0f) 1 else -1
-                            if (next in 0..unlockedThrough) onSelect(next)
-                        }
-                        horizontalTravel = 0f
-                    },
-                    onDragCancel = { horizontalTravel = 0f },
-                )
-            },
+    val statusColor = when {
+        connected -> Success
+        configured -> Warning
+        else -> Muted
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().height(40.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            ForgeScreen.entries.forEachIndexed { index, _ ->
-                Box(
-                    modifier = Modifier.weight(1f).height(3.dp)
-                        .clip(CircleShape)
-                        .background(
-                            when {
-                                index < active.ordinal -> Accent.copy(alpha = 0.72f)
-                                index == active.ordinal -> Accent
-                                else -> Hairline
-                            }
-                        ),
-                )
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+            Text("HallsForge", color = Bright, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(pageLabel, color = Muted, fontSize = 9.sp, letterSpacing = 0.25.sp)
         }
-        Spacer(Modifier.height(9.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            ForgeScreen.entries.forEachIndexed { index, step ->
-                val available = !busy && index <= unlockedThrough
-                Column(
-                    modifier = Modifier.weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(enabled = available) { onSelect(index) }
-                        .padding(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Text(
-                        step.label.lowercase().replaceFirstChar { it.uppercase() },
-                        color = when {
-                            index == active.ordinal -> Bright
-                            index < active.ordinal -> Accent
-                            available -> Muted
-                            else -> Muted.copy(alpha = 0.55f)
-                        },
-                        fontSize = 10.sp,
-                        fontWeight = if (index == active.ordinal) FontWeight.SemiBold else FontWeight.Medium,
-                    )
-                    if (index == active.ordinal) {
-                        Text("Current step", color = Muted, fontSize = 8.sp)
-                    }
-                }
-            }
+        Row(
+            modifier = Modifier.clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF101513))
+                .border(1.dp, Hairline, RoundedCornerShape(20.dp))
+                .clickable(onClick = onSettings)
+                .padding(horizontal = 9.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(Modifier.size(6.dp).background(statusColor, CircleShape))
+            Text(
+                when {
+                    connected -> "Online"
+                    configured -> "Offline"
+                    else -> "Connect"
+                },
+                color = statusColor,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Medium,
+            )
         }
     }
 }
@@ -697,58 +698,48 @@ private fun ScriptScreen(
     engineVersion: String,
     errorMessage: String?,
     onScriptChange: (String) -> Unit,
-    onBrowseLibrary: () -> Unit,
     onClear: () -> Unit,
     onGenerate: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(13.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Eyebrow("01 · Create")
-            Text(
-                "What are we building?",
-                color = Bright,
-                fontSize = 27.sp,
-                lineHeight = 32.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                "Add your Python instructions. HallsForge turns them into a 3D asset.",
-                color = Muted,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-            )
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().height(31.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("Python source", color = Bright, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            Text("ENGINE $engineVersion", color = Muted, fontSize = 8.sp, letterSpacing = 0.35.sp)
         }
-
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth()
-                .clip(RoundedCornerShape(15.dp))
-                .background(PanelInner)
+                .clip(RoundedCornerShape(15.dp)).background(PanelInner)
                 .border(1.dp, Hairline, RoundedCornerShape(15.dp)),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("main.py", color = Bright, fontSize = 12.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
-                    Text("Python script", color = Muted, fontSize = 10.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Box(Modifier.size(6.dp).background(Color(0xFF82B99A), CircleShape))
+                    Text("main.py", color = Bright, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
                 }
-                Text("HallsForge $engineVersion", color = Muted, fontSize = 10.sp)
+                Text(
+                    "Clear",
+                    color = Muted,
+                    fontSize = 10.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(7.dp))
+                        .clickable(onClick = onClear).padding(horizontal = 8.dp, vertical = 5.dp),
+                )
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
-            Box(
-                modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 15.dp, vertical = 13.dp),
-            ) {
+            Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp, vertical = 11.dp)) {
                 if (script.isEmpty()) {
                     Text(
-                        "from hallsforge import Mesh, export_glb\n\n# Start building your asset…",
-                        color = Muted.copy(alpha = 0.72f),
-                        fontSize = 13.sp,
-                        lineHeight = 21.sp,
+                        "from hallsforge import Mesh, export_glb\n\n# Build your asset",
+                        color = Muted.copy(alpha = 0.7f),
+                        fontSize = 12.sp,
+                        lineHeight = 20.sp,
                         fontFamily = FontFamily.Monospace,
                     )
                 }
@@ -756,60 +747,27 @@ private fun ScriptScreen(
                     value = script,
                     onValueChange = onScriptChange,
                     modifier = Modifier.fillMaxSize(),
-                    textStyle = TextStyle(
-                        color = Bright,
-                        fontSize = 13.sp,
-                        lineHeight = 21.sp,
-                        fontFamily = FontFamily.Monospace,
-                    ),
+                    textStyle = TextStyle(color = Bright, fontSize = 12.sp, lineHeight = 20.sp, fontFamily = FontFamily.Monospace),
                     cursorBrush = Brush.verticalGradient(listOf(AccentSoft, Accent)),
                 )
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("${script.length} characters", color = Muted, fontSize = 10.sp)
+                Text("${script.length} chars", color = Muted, fontSize = 9.sp)
                 Text(
-                    String.format(java.util.Locale.US, "%.1f KB", script.toByteArray(Charsets.UTF_8).size / 1024.0) + " / 48 KB",
+                    String.format(java.util.Locale.US, "%.1f / 48 KB", script.toByteArray(Charsets.UTF_8).size / 1024.0),
                     color = Muted,
-                    fontSize = 10.sp,
+                    fontSize = 9.sp,
+                    fontFamily = FontFamily.Monospace,
                 )
             }
         }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "Browse library",
-                color = AccentSoft,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.clickable(onClick = onBrowseLibrary).padding(vertical = 6.dp),
-            )
-            Text(
-                "Clear script",
-                color = Muted,
-                fontSize = 12.sp,
-                modifier = Modifier.clickable(onClick = onClear).padding(vertical = 6.dp),
-            )
-            Spacer(Modifier.weight(1f))
-            Text("48 KB max", color = Muted.copy(alpha = 0.75f), fontSize = 10.sp)
-        }
-        errorMessage?.let {
-            Text(it, color = Color(0xFFE6A3A3), fontSize = 11.sp, lineHeight = 16.sp)
-        }
-        GlassActionButton(
-            text = "Generate asset",
-            detail = "Run your script on HallsForge",
-            enabled = script.isNotBlank(),
-            onClick = onGenerate,
-        )
+        errorMessage?.let { Text(it, color = Failure, fontSize = 10.sp, lineHeight = 14.sp) }
+        GlassActionButton(text = "Generate", enabled = script.isNotBlank(), onClick = onGenerate)
     }
 }
 
@@ -825,8 +783,8 @@ private fun GenerateScreen(
     onRetry: () -> Unit,
 ) {
     val runLabel = jobId?.take(10)?.uppercase() ?: "Starting"
-    val spinnerPhase = rememberFramePhase(850L)
-    val steps = listOf("Prepare worker", "Build geometry", "Run Python script", "Package GLB")
+    val spinnerPhase = rememberFramePhase(900L)
+    val steps = listOf("Prepare worker", "Build geometry", "Run script", "Package GLB")
     val thresholds = listOf(14, 48, 88, 100)
     val active = when {
         progress < 14 -> 0
@@ -834,140 +792,75 @@ private fun GenerateScreen(
         progress < 88 -> 2
         else -> 3
     }.coerceIn(0, 3)
-
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Eyebrow("02 · Generate")
-            Text(
-                if (busy) "Building your model" else if (errorMessage != null) "Generation stopped" else "Build complete",
-                color = Bright,
-                fontSize = 27.sp,
-                lineHeight = 32.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                "Live progress from your HallsForge runner.",
-                color = Muted,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-            )
+    val progressColor = if (progress >= 100) Success else Warning
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Generation", color = Bright, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            StatusChip(if (busy) "PROCESSING" else if (errorMessage != null) "STOPPED" else "COMPLETE", if (busy) Warning else if (errorMessage != null) Failure else Success)
         }
-
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Text(
+                "${progress.coerceIn(0, 100)}%",
+                color = Bright,
+                fontSize = 43.sp,
+                lineHeight = 47.sp,
+                fontWeight = FontWeight.Light,
+            )
+            Column(
+                modifier = Modifier.weight(1f).padding(start = 17.dp, bottom = 5.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Progress", color = Muted, fontSize = 11.sp)
-                    Text(
-                        "${progress.coerceIn(0, 100)}%",
-                        color = Bright,
-                        fontSize = 38.sp,
-                        lineHeight = 42.sp,
-                        fontWeight = FontWeight.Light,
-                    )
-                }
-                Column(
-                    modifier = Modifier.weight(1f).padding(start = 24.dp, bottom = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Text(if (busy) "Current task" else "Last task", color = Muted, fontSize = 10.sp)
-                    Text(stage, color = Bright, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
-                    Text(
-                        "Run $runLabel",
-                        color = Muted,
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                }
-            }
-            Box(
-                Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Hairline),
-            ) {
-                Box(
-                    Modifier.fillMaxWidth(progress.coerceIn(0, 100) / 100f)
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .background(if (progress >= 100) Color(0xFF35C978) else Color(0xFFFFC247)),
-                )
+                Text(if (busy) "CURRENT STAGE" else "LAST STAGE", color = Muted, fontSize = 8.sp, letterSpacing = 0.35.sp)
+                Text(stage, color = Bright, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
+                Text("RUN $runLabel", color = Muted, fontSize = 8.sp, fontFamily = FontFamily.Monospace)
             }
         }
-
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("Build steps", color = Bright, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text("Each stage updates as the remote worker completes it.", color = Muted, fontSize = 11.sp)
+        Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(Hairline)) {
+            Box(Modifier.fillMaxWidth(progress.coerceIn(0, 100) / 100f).fillMaxHeight().clip(CircleShape).background(progressColor))
         }
-
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
             steps.forEachIndexed { index, label ->
                 val done = progress >= thresholds[index]
                 val current = index == active && busy
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Box(
-                        Modifier.size(29.dp)
-                            .clip(CircleShape)
-                            .background(if (done) Color(0xFF173B29) else Panel)
-                            .border(1.dp, if (done) Color(0xFF35C978) else if (current) Color(0xFFFFC247) else Hairline, CircleShape),
+                        Modifier.size(25.dp).clip(CircleShape)
+                            .background(if (done) Color(0xFF10281C) else Panel)
+                            .border(1.dp, if (done) Success.copy(alpha = 0.6f) else if (current) Warning.copy(alpha = 0.75f) else Hairline, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         when {
-                            done -> Text("✓", color = Color(0xFF62E69A), fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            current -> Canvas(Modifier.size(16.dp)) {
-                                drawArc(color = Color(0xFFFFC247).copy(alpha = 0.22f), startAngle = 0f, sweepAngle = 360f, useCenter = false, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
-                                drawArc(color = Color(0xFFFFC247), startAngle = spinnerPhase * 360f, sweepAngle = 250f, useCenter = false, style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round))
+                            done -> Text("✓", color = Success, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            current -> Canvas(Modifier.size(13.dp)) {
+                                drawArc(color = Warning.copy(alpha = 0.2f), startAngle = 0f, sweepAngle = 360f, useCenter = false, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+                                drawArc(color = Warning, startAngle = spinnerPhase * 360f, sweepAngle = 245f, useCenter = false, style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round))
                             }
-                            else -> Text((index + 1).toString(), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            else -> Text((index + 1).toString(), color = Muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
+                    Text(label, modifier = Modifier.weight(1f), color = if (done) Success else if (current) Warning else Muted, fontSize = 12.sp)
                     Text(
-                        label,
-                        modifier = Modifier.weight(1f),
-                        color = if (done) Color(0xFF75E8A4) else if (current) Color(0xFFFFD16B) else Muted,
-                        fontSize = 13.sp,
-                        fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
+                        when { done -> "Done"; current -> "Running"; else -> "Waiting" },
+                        color = if (done) Success else if (current) Warning else Muted,
+                        fontSize = 9.sp,
                     )
-                    Text(
-                        when {
-                            done -> "Done"
-                            current -> "In progress"
-                            else -> "Waiting"
-                        },
-                        color = if (done) Color(0xFF62E69A) else if (current) Color(0xFFFFC247) else Muted,
-                        fontSize = 10.sp,
-                    )
-                }
-                if (index != steps.lastIndex) {
-                    Box(Modifier.padding(start = 14.dp).width(1.dp).height(8.dp).background(Hairline))
                 }
             }
         }
-
         Spacer(Modifier.weight(1f))
-        if (busy) {
-            Text(
-                "You can keep this screen open while the runner works.",
-                color = Muted,
-                fontSize = 11.sp,
-            )
-        } else {
-            errorMessage?.let {
-                Text(it, color = Color(0xFFE6A3A3), fontSize = 11.sp, lineHeight = 16.sp)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GhostActionButton("Edit script", Modifier.weight(1f), onEditScript)
-                GlassActionButton("Try again", modifier = Modifier.weight(1.25f), onClick = onRetry)
+        if (!busy) {
+            errorMessage?.let { Text(it, color = Failure, fontSize = 10.sp, lineHeight = 15.sp) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GhostActionButton("Edit", Modifier.weight(1f), onEditScript)
+                GlassActionButton("Try again", modifier = Modifier.weight(1.2f), onClick = onRetry)
             }
         }
     }
@@ -982,60 +875,29 @@ private fun ScriptFailureScreen(
 ) {
     val context = LocalContext.current
     var copied by remember(error) { mutableStateOf(false) }
-
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Eyebrow("Generation error")
-            Text(
-                "Your script couldn't build this model.",
-                color = Bright,
-                fontSize = 25.sp,
-                lineHeight = 31.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                "The engine returned this exact error. Fix the script and run it again.",
-                color = Muted,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-            )
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Generation", color = Bright, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            StatusChip("FAILED", Failure)
         }
-
+        Text("The script could not complete.", color = Bright, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium)
         Column(
-            modifier = Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(15.dp))
-                .background(PanelInner)
-                .border(1.dp, Hairline, RoundedCornerShape(15.dp))
-                .padding(15.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp)).background(Color(0xFF140B0B))
+                .border(1.dp, Color(0xFF462222), RoundedCornerShape(14.dp)).padding(13.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Error details", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                error,
-                color = Color(0xFFF0C4C4),
-                fontSize = 12.sp,
-                lineHeight = 19.sp,
-                fontFamily = FontFamily.Monospace,
-            )
+            Text("ERROR", color = Failure, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
+            Text(error, color = Color(0xFFF0D6D6), fontSize = 11.sp, lineHeight = 17.sp, fontFamily = FontFamily.Monospace)
         }
-
-        GlassActionButton(
-            text = if (copied) "Error copied" else "Copy error",
-            detail = "Copy the exact engine message",
-            onClick = {
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("HallsForge script error", error))
-                copied = true
-            },
-        )
-
-        Spacer(Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        GhostActionButton(if (copied) "Copied" else "Copy error", Modifier.fillMaxWidth()) {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("HallsForge script error", error))
+            copied = true
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GhostActionButton("Edit script", Modifier.weight(1f), onEditScript)
-            GlassActionButton("Try again", modifier = Modifier.weight(1.25f), onClick = onRetry)
+            GlassActionButton("Try again", modifier = Modifier.weight(1.2f), onClick = onRetry)
         }
     }
 }
@@ -1047,41 +909,33 @@ private fun PreviewScreen(
     revision: String,
     onContinue: () -> Unit,
 ) {
-    val context = LocalContext.current
     val sizeLabel = previewFile?.let {
-        String.format(java.util.Locale.US, "%.1f KB", it.length() / 1024.0)
+        if (it.length() >= 1024L * 1024L) String.format(java.util.Locale.US, "%.1f MB", it.length() / (1024.0 * 1024.0))
+        else String.format(java.util.Locale.US, "%.0f KB", it.length() / 1024.0)
     } ?: "—"
     var previewError by remember(revision) { mutableStateOf<String?>(null) }
     var previewReady by remember(revision) { mutableStateOf(false) }
     var retryKey by remember(revision) { mutableStateOf(0) }
-    var debugLines by remember(revision) {
-        mutableStateOf(
-            listOf(
-                "Preview screen initialized",
-                "File: " + (previewFile?.absolutePath ?: "missing"),
-                "Exists: " + (previewFile?.isFile == true) +
-                    " · bytes: " + (previewFile?.length() ?: 0L),
-            )
-        )
-    }
+    var debugLines by remember(revision) { mutableStateOf(listOf("Preview ready", "File: " + (previewFile?.absolutePath ?: "missing"))) }
     fun recordDebug(message: String) {
         debugLines = (debugLines + message).takeLast(30)
     }
-
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Eyebrow("03 · Preview")
-            Text("Inspect your model", color = Bright, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
-            Text("Drag to orbit and pinch to zoom around the finished geometry.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().height(31.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("3D Preview", color = Bright, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            StatusChip(
+                when { previewError != null -> "PREVIEW ERROR"; previewReady -> "READY"; else -> "LOADING" },
+                when { previewError != null -> Failure; previewReady -> Success; else -> Warning },
+            )
         }
-
         Box(
-            modifier = Modifier.fillMaxWidth().weight(1f)
-                .background(Color(0xFF171A21))
-                .border(1.dp, Hairline, RoundedCornerShape(17.dp)),
+            modifier = Modifier.weight(1f).fillMaxWidth()
+                .clip(RoundedCornerShape(17.dp)).background(Color(0xFF0A0E0C))
+                .border(1.dp, Color(0xFF202923), RoundedCornerShape(17.dp)),
             contentAlignment = Alignment.Center,
         ) {
             if (previewFile != null) {
@@ -1098,79 +952,49 @@ private fun PreviewScreen(
                     },
                     onDebug = ::recordDebug,
                 )
-                Row(
-                    modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(Color(0xE6191B22))
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    Box(
-                        Modifier.size(6.dp).background(
-                            if (previewError != null) Color(0xFFE6A3A3)
-                            else if (previewReady) Color(0xFF8DC6A2)
-                            else Muted,
-                            CircleShape,
-                        )
-                    )
-                    Text(
-                        when {
-                            previewError != null -> "Preview unavailable"
-                            previewReady -> "Model loaded"
-                            else -> "Loading model"
-                        },
-                        color = when { previewError != null -> Color(0xFFFF9A9A); previewReady -> Color(0xFF75E8A4); else -> Color(0xFFFFD16B) },
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
                 Text(
-                    "GLB · $sizeLabel",
-                    modifier = Modifier.align(Alignment.BottomStart).padding(13.dp),
-                    color = Bright.copy(alpha = 0.78f),
-                    fontSize = 10.sp,
+                    "GLB  ·  $sizeLabel",
+                    modifier = Modifier.align(Alignment.BottomStart).padding(11.dp)
+                        .clip(RoundedCornerShape(7.dp)).background(Color(0xCC080B0A))
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    color = Bright.copy(alpha = 0.8f),
+                    fontSize = 9.sp,
                     fontFamily = FontFamily.Monospace,
                 )
                 if (previewError != null) {
                     Column(
-                        modifier = Modifier.align(Alignment.Center).padding(18.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Panel)
-                            .border(1.dp, Hairline, RoundedCornerShape(14.dp))
-                            .padding(16.dp),
+                        modifier = Modifier.align(Alignment.Center).padding(14.dp)
+                            .clip(RoundedCornerShape(13.dp)).background(Color(0xFF160D0D))
+                            .border(1.dp, Color(0xFF532727), RoundedCornerShape(13.dp)).padding(13.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text("The 3D preview couldn't load", color = Bright, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text(previewError ?: "Try loading the model again.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
-                        GhostActionButton(
-                            text = "Retry preview",
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { previewError = null; previewReady = false; retryKey++ },
-                        )
+                        Text("Preview unavailable", color = Color(0xFFFFA0A0), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(previewError ?: "Try loading the model again.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                        GhostActionButton("Retry preview", Modifier.fillMaxWidth()) {
+                            previewError = null
+                            previewReady = false
+                            retryKey++
+                        }
                     }
                 }
             } else {
-                Text("The generated model is missing. Generate the asset again.", color = Muted, fontSize = 12.sp)
+                Text("Generated model not found.", color = Failure, fontSize = 11.sp)
             }
         }
-
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("Drag to orbit", color = Muted, fontSize = 10.sp)
-            Text("Pinch to zoom", color = Muted, fontSize = 10.sp)
-            Text("GLB ready", color = Color(0xFF75E8A4), fontSize = 10.sp, fontWeight = FontWeight.Medium)
+            Text("Drag to orbit  ·  Pinch to zoom", color = Muted, fontSize = 9.sp)
+            GlassActionButton(
+                text = "Export",
+                modifier = Modifier.width(118.dp),
+                enabled = previewFile?.isFile == true && previewFile.length() >= 20L,
+                onClick = onContinue,
+            )
         }
-        GlassActionButton(
-            text = "Continue to export",
-            detail = "GLB file · Ready to save",
-            enabled = previewFile?.isFile == true && previewFile.length() >= 20L,
-            onClick = onContinue,
-        )
     }
 }
 
@@ -1185,121 +1009,91 @@ private fun ExportScreen(
     onNewAsset: () -> Unit,
 ) {
     val sizeLabel = previewFile?.let {
-        if (it.length() >= 1024L * 1024L) {
-            String.format(java.util.Locale.US, "%.2f MB", it.length() / (1024.0 * 1024.0))
-        } else {
-            String.format(java.util.Locale.US, "%.0f KB", it.length() / 1024.0)
-        }
+        if (it.length() >= 1024L * 1024L) String.format(java.util.Locale.US, "%.1f MB", it.length() / (1024.0 * 1024.0))
+        else String.format(java.util.Locale.US, "%.0f KB", it.length() / 1024.0)
     } ?: "—"
-
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Eyebrow("04 · Export")
-            Text(
-                if (exported) "Your asset is saved" else "Ready to export",
-                color = Bright,
-                fontSize = 27.sp,
-                lineHeight = 32.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                if (exported) "The GLB file is now available in your Downloads folder."
-                else "Review the file details and save the finished model to your device.",
-                color = Muted,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
+    var previewError by remember(previewFile) { mutableStateOf(false) }
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().height(31.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Export asset", color = Bright, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            StatusChip(
+                when { exporting -> "SAVING"; exported -> "SAVED"; previewError -> "PREVIEW ERROR"; else -> "GLB READY" },
+                when { exporting -> Warning; exported -> Success; previewError -> Failure; else -> Success },
             )
         }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
-                .background(Panel).padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(13.dp),
+        Box(
+            modifier = Modifier.weight(1f).fillMaxWidth()
+                .clip(RoundedCornerShape(17.dp)).background(Color(0xFF0A0E0C))
+                .border(1.dp, Color(0xFF202923), RoundedCornerShape(17.dp)),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(AccentSoft),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("3D", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("HallsForge model", color = Bright, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text(previewFile?.name ?: "asset.glb", color = Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                Text(
-                    if (exported) "Saved on this device" else "Ready to save",
-                    color = if (exported) Color(0xFF62E69A) else Color(0xFFFFD16B),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
+            if (previewFile != null) {
+                ModelPreview(
+                    revision = "export-${previewFile.lastModified()}",
+                    previewFile = previewFile,
+                    onPreviewError = { previewError = it.isNotBlank() },
+                    onPreviewReady = {},
+                    onDebug = {},
                 )
             }
-        }
-
-        Column(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
-                .background(Panel).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(15.dp),
-        ) {
-            ExportDetail("Format", "GLB · glTF 2.0")
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
-            ExportDetail("File size", sizeLabel)
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
-            ExportDetail("Destination", "Downloads / HallsForge")
-        }
-
-        if (exportMessage != null) {
             Text(
-                exportMessage,
-                color = if (exported) Color(0xFF62E69A) else Color(0xFFFF9A9A),
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
+                "GLB  ·  $sizeLabel",
+                modifier = Modifier.align(Alignment.BottomStart).padding(11.dp)
+                    .clip(RoundedCornerShape(7.dp)).background(Color(0xCC080B0A))
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                color = Bright.copy(alpha = 0.8f),
+                fontSize = 9.sp,
+                fontFamily = FontFamily.Monospace,
             )
         }
-
-        Spacer(Modifier.weight(1f))
-        GlassActionButton(
-            text = when {
-                exporting -> "Saving model…"
-                exported -> "Exported successfully"
-                else -> "Download GLB"
-            },
-            detail = if (exported) "Saved to Downloads / HallsForge" else "Save model to this device",
-            enabled = !exporting && !exported && previewFile != null,
-            onClick = onDownload,
-        )
-        GhostActionButton(
-            text = "Create another asset",
-            modifier = Modifier.fillMaxWidth(),
-            onClick = onNewAsset,
-        )
-    }
-}
-
-
-@Composable
-private fun ExportDetail(label: String, value: String, alignEnd: Boolean = false) {
-    Column(
-        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Text(label, color = Muted, fontSize = 11.sp)
-        Text(value, color = Bright, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Column(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .background(Panel).border(1.dp, Hairline, RoundedCornerShape(12.dp))
+                .padding(horizontal = 11.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(previewFile?.name ?: "hallsforge-asset.glb", color = Bright, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Text("Downloads / HallsForge", color = Muted, fontSize = 9.sp)
+        }
+        exportMessage?.let {
+            Text(it, color = if (exported) Success else Failure, fontSize = 10.sp, lineHeight = 14.sp)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassActionButton(
+                text = when { exporting -> "Saving…"; exported -> "Saved"; else -> "Save GLB" },
+                modifier = Modifier.weight(1.2f),
+                enabled = !exporting && !exported && previewFile != null,
+                onClick = onDownload,
+            )
+            GhostActionButton("New asset", Modifier.weight(0.8f), onNewAsset)
+        }
     }
 }
 
 
 @Composable
 private fun Eyebrow(text: String) {
-    Text(
-        text,
-        color = AccentSoft,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.2.sp,
-    )
+    Text(text.uppercase(), color = Muted, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.45.sp)
+}
+
+
+@Composable
+private fun StatusChip(text: String, color: Color) {
+    Row(
+        modifier = Modifier.clip(RoundedCornerShape(20.dp))
+            .background(color.copy(alpha = 0.10f))
+            .border(1.dp, color.copy(alpha = 0.28f), RoundedCornerShape(20.dp))
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(Modifier.size(5.dp).background(color, CircleShape))
+        Text(text, color = color, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.25.sp)
+    }
 }
 
 
@@ -1311,30 +1105,18 @@ private fun GlassActionButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(13.dp)
+    val shape = RoundedCornerShape(11.dp)
     Box(
-        modifier = modifier.height(if (detail == null) 52.dp else 60.dp)
+        modifier = modifier.height(if (detail == null) 48.dp else 56.dp)
             .clip(shape)
             .background(if (enabled) AccentSoft else Panel)
-            .border(1.dp, if (enabled) Color.White.copy(alpha = 0.18f) else Hairline, shape)
+            .border(1.dp, if (enabled) Color.White.copy(alpha = 0.13f) else Hairline, shape)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text,
-                color = if (enabled) Ink else Muted,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            detail?.let {
-                Text(
-                    it,
-                    color = if (enabled) Ink.copy(alpha = 0.66f) else Muted,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(text, color = if (enabled) Ink else Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            detail?.let { Text(it, color = if (enabled) Ink.copy(alpha = 0.62f) else Muted, fontSize = 9.sp) }
         }
     }
 }
@@ -1346,25 +1128,21 @@ private fun GhostActionButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(13.dp)
+    val shape = RoundedCornerShape(11.dp)
     Box(
-        modifier = modifier.height(52.dp)
-            .clip(shape)
+        modifier = modifier.height(48.dp).clip(shape)
             .background(Panel)
             .border(1.dp, Hairline, shape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text,
-            color = Bright,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-        )
+        Text(text, color = Bright, fontSize = 11.sp, fontWeight = FontWeight.Medium)
     }
 }
 
+
 @Composable
+private fun ShimmerSweep(@Composable
 private fun ShimmerSweep() {
     val offset = rememberFramePhase(1050L)
     Box(
@@ -1388,50 +1166,44 @@ private fun GatewaySettingsDialog(
     onSave: (String) -> Unit,
 ) {
     var url by remember { mutableStateOf(initialUrl) }
-    Dialog(onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp)
-                .clip(RoundedCornerShape(20.dp)).background(Panel)
-                .border(1.dp, Hairline, RoundedCornerShape(20.dp)).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
+                .clip(RoundedCornerShape(18.dp)).background(Panel)
+                .border(1.dp, Hairline, RoundedCornerShape(18.dp)).padding(17.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Eyebrow("Service settings")
-            Text("HallsForge gateway", color = Bright, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                "The generation service securely handles GitHub Actions. You do not need a GitHub account or personal access token in this app.",
-                color = Muted, fontSize = 12.sp, lineHeight = 18.sp,
-            )
-            Text("Gateway URL", color = AccentSoft, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Connection", color = Bright, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text("HTTPS", color = Success, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Text("Gateway URL", color = Muted, fontSize = 10.sp)
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp)).background(PanelInner)
-                    .border(1.dp, Hairline, RoundedCornerShape(11.dp))
-                    .padding(horizontal = 13.dp, vertical = 14.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PanelInner)
+                    .border(1.dp, Hairline, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 13.dp),
             ) {
-                if (url.isEmpty()) Text("https://hallsforge-gateway.onrender.com", color = Muted, fontSize = 12.sp)
+                if (url.isEmpty()) Text("https://", color = Muted, fontSize = 12.sp)
                 BasicTextField(
-                    value = url, onValueChange = { url = it },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    textStyle = TextStyle(color = Bright, fontSize = 13.sp),
-                    cursorBrush = Brush.verticalGradient(listOf(AccentSoft, AccentSoft)),
+                    value = url,
+                    onValueChange = { url = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    textStyle = TextStyle(color = Bright, fontSize = 12.sp, fontFamily = StixFontFamily),
+                    cursorBrush = Brush.verticalGradient(listOf(AccentSoft, Accent)),
                 )
             }
-            Text(
-                "The gateway must be deployed and configured by the HallsForge service operator. Keep its URL on HTTPS.",
-                color = Bright.copy(alpha = 0.82f), fontSize = 11.sp, lineHeight = 17.sp,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GhostActionButton("Cancel", Modifier.weight(1f), onDismiss)
-                GlassActionButton(
-                    "Save service", modifier = Modifier.weight(1.3f),
-                    enabled = url.startsWith("https://"), onClick = { onSave(url) },
-                )
+                GlassActionButton("Save", modifier = Modifier.weight(1.2f), enabled = url.startsWith("https://")) { onSave(url) }
             }
         }
     }
 }
 
+
 @Composable
+private fun ModelPreview(@Composable
 private fun ModelPreview(
     revision: String,
     previewFile: File,

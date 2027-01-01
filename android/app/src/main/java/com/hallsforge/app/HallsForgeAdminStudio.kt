@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -143,13 +144,13 @@ internal object HallsForgeAdminClient {
     }
 }
 
-private val AdminInk = Color(0xFF101116)
-private val AdminPanel = Color(0xFF191B22)
-private val AdminInner = Color(0xFF14161C)
-private val AdminAccent = Color(0xFFE7E0F5)
-private val AdminMuted = Color(0xFFA1A4AE)
-private val AdminBright = Color(0xFFF3F3F5)
-private val AdminLine = Color(0xFF2A2D35)
+private val AdminInk = Color(0xFF050707)
+private val AdminPanel = Color(0xFF101414)
+private val AdminInner = Color(0xFF090C0C)
+private val AdminAccent = Color(0xFFE6EBE7)
+private val AdminMuted = Color(0xFF858E88)
+private val AdminBright = Color(0xFFF2F5F2)
+private val AdminLine = Color(0xFF222A26)
 
 @Composable
 internal fun HallsForgeAdminStudio(
@@ -245,8 +246,7 @@ internal fun HallsForgeAdminStudio(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("PRIVATE WORKSPACE", color = AdminAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
-                Text("Creator Studio", color = AdminBright, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+                Text("Creator Studio", color = AdminBright, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                 Text(if (administrator.isBlank()) "Administrator sign-in" else "Signed in as $administrator", color = AdminMuted, fontSize = 11.sp)
             }
             Text("Close", color = AdminAccent, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onClose).padding(8.dp))
@@ -258,8 +258,8 @@ internal fun HallsForgeAdminStudio(
                     .border(1.dp, AdminLine, RoundedCornerShape(15.dp)).padding(15.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("Administrator access", color = AdminBright, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text("Enter either of the two private administrator tokens configured on the HallsForge gateway. The token stays in this app's memory for this session.", color = AdminMuted, fontSize = 11.sp, lineHeight = 16.sp)
+                Text("Administrator sign-in", color = AdminBright, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Sign in to manage the script library.", color = AdminMuted, fontSize = 10.sp)
                 AdminField(token, onTokenChange, "Administrator token", singleLine = true)
                 AdminAction("Sign in", enabled = token.isNotBlank() && !loading) {
                     loading = true
@@ -279,7 +279,7 @@ internal fun HallsForgeAdminStudio(
                         }
                     }
                 }
-                message?.let { Text(it, color = Color(0xFFFFC6C6), fontSize = 11.sp) }
+                message?.let { Text(it, color = if (it.startsWith("Welcome")) Color(0xFF43D18A) else Color(0xFFEF7777), fontSize = 10.sp) }
             }
             return
         }
@@ -299,7 +299,7 @@ internal fun HallsForgeAdminStudio(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("SCRIPT CATALOGUE · ${entries.size} entries", color = AdminAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("SCRIPT LIBRARY", color = AdminAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             entries.forEach { entry ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp)).background(AdminPanel)
@@ -330,7 +330,7 @@ internal fun HallsForgeAdminStudio(
             AdminField(name, { name = it }, "Asset name")
             AdminField(category, { category = it }, "Category")
             AdminField(description, { description = it }, "Description")
-            Text("Python source · HallsForge $engineVersion", color = AdminMuted, fontSize = 10.sp)
+            Text("Python source  ·  $engineVersion", color = AdminMuted, fontSize = 9.sp)
             AdminField(source, { source = it }, "Write the HallsForge generation script…", singleLine = false, minHeight = 230)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AdminAction("Save draft", enabled = !loading && slug.isNotBlank() && name.isNotBlank() && source.isNotBlank()) {
@@ -390,7 +390,12 @@ private fun AdminField(
             enabled = enabled,
             modifier = Modifier.fillMaxSize(),
             singleLine = singleLine,
-            textStyle = TextStyle(color = AdminBright, fontSize = 11.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace),
+            textStyle = TextStyle(
+                color = AdminBright,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                fontFamily = if (singleLine) FontFamily(Font(R.font.stix_two_text)) else FontFamily.Monospace,
+            ),
         )
     }
 }

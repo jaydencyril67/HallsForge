@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.HallsForge" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:fontFamily">sans</item>
+        <item name="android:fontFamily">@font/stix_two_text</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:statusBarColor">#07070D</item>
-        <item name="android:navigationBarColor">#07070D</item>
-        <item name="android:windowBackground">#07070D</item>
-        <item name="android:colorAccent">#A875F4</item>
+        <item name="android:statusBarColor">#050707</item>
+        <item name="android:navigationBarColor">#050707</item>
+        <item name="android:windowBackground">#050707</item>
+        <item name="android:colorAccent">#C5CDC7</item>
     </style>
 </resources>

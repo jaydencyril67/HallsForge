@@ -112,13 +112,13 @@ internal object HallsForgeLibraryClient {
     }
 }
 
-private val LibraryInk = Color(0xFF101116)
-private val LibraryPanel = Color(0xFF191B22)
-private val LibraryInner = Color(0xFF14161C)
-private val LibraryAccent = Color(0xFFE7E0F5)
-private val LibraryMuted = Color(0xFFA1A4AE)
-private val LibraryBright = Color(0xFFF3F3F5)
-private val LibraryHairline = Color(0xFF2A2D35)
+private val LibraryInk = Color(0xFF050707)
+private val LibraryPanel = Color(0xFF101414)
+private val LibraryInner = Color(0xFF090C0C)
+private val LibraryAccent = Color(0xFFE6EBE7)
+private val LibraryMuted = Color(0xFF858E88)
+private val LibraryBright = Color(0xFFF2F5F2)
+private val LibraryHairline = Color(0xFF222A26)
 
 @Composable
 internal fun HallsForgeLibraryScreen(
@@ -131,81 +131,49 @@ internal fun HallsForgeLibraryScreen(
 ) {
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
-    val categories = remember(scripts) {
-        listOf("All") + scripts.map { it.category }.distinct().sorted()
-    }
+    val categories = remember(scripts) { listOf("All") + scripts.map { it.category }.distinct().sorted() }
     val filtered = scripts.filter {
         (selectedCategory == "All" || it.category == selectedCategory) &&
-            (query.isBlank() ||
-                it.name.contains(query, ignoreCase = true) ||
-                it.description.contains(query, ignoreCase = true) ||
-                it.category.contains(query, ignoreCase = true))
+            (query.isBlank() || it.name.contains(query, true) || it.description.contains(query, true) || it.category.contains(query, true))
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(31.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                "‹  Back to Create",
-                color = LibraryAccent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.clip(RoundedCornerShape(9.dp))
-                    .clickable(onClick = onBack)
-                    .padding(horizontal = 10.dp, vertical = 9.dp),
-            )
-            Text(
-                if (loading) "Updating…" else "Refresh",
-                color = LibraryMuted,
-                fontSize = 11.sp,
-                modifier = Modifier.clip(RoundedCornerShape(9.dp))
-                    .clickable(enabled = !loading, onClick = onRefresh)
-                    .padding(horizontal = 10.dp, vertical = 9.dp),
-            )
+            Text("Asset library", color = LibraryBright, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Back", color = LibraryMuted, fontSize = 10.sp, modifier = Modifier.clickable(onClick = onBack).padding(4.dp))
+                Text(
+                    if (loading) "Loading…" else "Refresh",
+                    color = if (loading) Color(0xFFF0B85B) else LibraryAccent,
+                    fontSize = 10.sp,
+                    modifier = Modifier.clickable(enabled = !loading, onClick = onRefresh).padding(4.dp),
+                )
+            }
         }
-
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("LIVE CATALOGUE · SUPABASE", color = LibraryAccent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp)
-            Text("Asset Library", color = LibraryBright, fontSize = 27.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                "Choose a premade HallsForge script. Published changes appear here without an APK update.",
-                color = LibraryMuted,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-            )
-        }
-
         Box(
-            modifier = Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(11.dp))
-                .background(LibraryInner)
-                .border(1.dp, LibraryHairline, RoundedCornerShape(11.dp))
-                .padding(horizontal = 13.dp, vertical = 11.dp),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(LibraryInner)
+                .border(1.dp, LibraryHairline, RoundedCornerShape(10.dp))
+                .padding(horizontal = 12.dp, vertical = 11.dp),
         ) {
             androidx.compose.foundation.text.BasicTextField(
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(color = LibraryBright, fontSize = 13.sp),
+                textStyle = androidx.compose.ui.text.TextStyle(color = LibraryBright, fontSize = 12.sp),
                 decorationBox = { inner ->
-                    if (query.isBlank()) {
-                        Text("Search assets or categories…", color = LibraryMuted, fontSize = 12.sp)
-                    }
+                    if (query.isBlank()) Text("Search library", color = LibraryMuted, fontSize = 11.sp)
                     inner()
                 },
             )
         }
-
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             categories.forEach { category ->
                 val selected = category == selectedCategory
@@ -214,87 +182,51 @@ internal fun HallsForgeLibraryScreen(
                         .background(if (selected) LibraryAccent else LibraryPanel)
                         .border(1.dp, if (selected) LibraryAccent else LibraryHairline, CircleShape)
                         .clickable { selectedCategory = category }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                 ) {
-                    Text(
-                        category,
-                        color = if (selected) LibraryInk else LibraryMuted,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Text(category, color = if (selected) LibraryInk else LibraryMuted, fontSize = 9.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
-
-        if (loading && scripts.isEmpty()) {
-            Text("Connecting to the live asset catalogue…", color = LibraryMuted, fontSize = 12.sp)
-        }
         if (error != null) {
             Column(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
-                    .background(LibraryPanel).border(1.dp, LibraryHairline, RoundedCornerShape(13.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))
+                    .background(Color(0xFF160D0D)).border(1.dp, Color(0xFF462222), RoundedCornerShape(11.dp))
+                    .padding(11.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text("Library connection issue", color = Color(0xFFFFC6C6), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text(error, color = LibraryMuted, fontSize = 11.sp, lineHeight = 16.sp)
-                Text(
-                    "Try again",
-                    color = LibraryAccent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable(onClick = onRefresh).padding(vertical = 5.dp),
-                )
+                Text("Library unavailable", color = Color(0xFFFF9A9A), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(error, color = LibraryMuted, fontSize = 10.sp, lineHeight = 14.sp)
+                Text("Retry", color = LibraryAccent, fontSize = 10.sp, modifier = Modifier.clickable(onClick = onRefresh).padding(vertical = 3.dp))
             }
         }
-
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            if (filtered.isEmpty() && !loading && error == null) {
-                Text(
-                    if (scripts.isEmpty()) "No published scripts are available yet."
-                    else "No library entries match this search.",
-                    color = LibraryMuted,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(vertical = 12.dp),
-                )
+            if (loading && scripts.isEmpty()) {
+                Text("Loading scripts…", color = Color(0xFFF0B85B), fontSize = 10.sp)
+            } else if (filtered.isEmpty() && error == null) {
+                Text(if (scripts.isEmpty()) "No published scripts." else "No matching scripts.", color = LibraryMuted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 10.dp))
             }
             filtered.forEach { item ->
-                Column(
-                    modifier = Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(LibraryPanel)
-                        .border(1.dp, LibraryHairline, RoundedCornerShape(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(LibraryPanel).border(1.dp, LibraryHairline, RoundedCornerShape(12.dp))
                         .clickable(enabled = !loading) { onSelect(item) }
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                        .padding(horizontal = 11.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(item.category.uppercase(), color = LibraryAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.35.sp)
-                        Text("v${item.version} · Engine ${item.engineVersion}", color = LibraryMuted, fontSize = 9.sp)
-                    }
-                    Text(item.name, color = LibraryBright, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    if (item.description.isNotBlank()) {
-                        Text(item.description, color = LibraryMuted, fontSize = 11.sp, lineHeight = 16.sp)
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(item.name, color = LibraryBright, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         Text(
-                            if (loading) "Loading…" else "Use script  →",
-                            color = LibraryAccent,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            "${item.category.uppercase()}  ·  v${item.version}  ·  Engine ${item.engineVersion}",
+                            color = LibraryMuted,
+                            fontSize = 8.sp,
                         )
                     }
+                    Text(if (loading) "…" else "Use", color = LibraryAccent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
