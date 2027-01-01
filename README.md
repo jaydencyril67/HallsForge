@@ -15,7 +15,7 @@ HallsForge is a Blender-independent, modular Python engine for constructing, edi
 | Core pipeline performance | Convex polygon fan triangulation, vectorized unique-edge extraction, area-weighted normal accumulation, single-pass smoothing-fan construction, vectorized adaptive edge refinement and Laplacian smoothing, vectorized UV-seam-aware tangent accumulation, quality-guarded LOD chain generation and exact NumPy mesh-payload accounting |
 | Surface transfer | Exact closest-triangle queries use a conservative centroid spatial index; the index is reused for vertex, face, corner, UV and bevel-data transfer |
 | Geometry polishing | Scale-aware, multi-segment bevels on sharp two-face manifold creases; boundary and non-manifold edges are preserved; smooth curved regions remain untouched |
-| Geometry-only GLB | UV-mapped mesh components with normals and tangents; no embedded image textures or PBR map payloads |
+| Geometry-only GLB | Exact attribute-aware vertex reuse compacts identical export records while preserving UV seams, split normals, tangents and custom data; UV-mapped components, no embedded image textures or PBR map payloads |
 | Default finish | Multi-value medium-dark-to-light grey `COLOR_0` shading from corner normals, bevel/ridge response, concave-cavity emphasis and component contact occlusion; no GLB material, texture image, sampler or PBR map payload is emitted |
 | Physical surface detail | Deterministic, masked multi-octave relief displaces actual mesh vertices; optional adaptive refinement controls detail density |
 | Specialised asset builders | Doors, windows, staircases, tables and spur gears are constructed as editable scene components |
@@ -243,7 +243,7 @@ Supported built-in operations are listed in `hallsforge.OPERATIONS.names()`. Pyt
 | Remeshing | Uniform voxel remesh and adaptive conforming edge refinement |
 | Shading data | Face, vertex and split corner normals; UV-aware tangent frames |
 | Surface finish | Scale-aware crease detection and multi-segment topology-aware edge polishing |
-| Export finish | Geometry-only GLB with medium-dark grey `COLOR_0` vertex colours, UVs, normals and tangents; no default material or map payload |
+| Export finish | Geometry-only GLB with lossless attribute-aware vertex compaction, medium-dark grey `COLOR_0` vertex colours, UVs, normals and tangents; no default material or map payload |
 | Curves and surfaces | Bézier and Catmull-Rom curves, parametric and bicubic Bézier patches, lofts and sweeps |
 | Implicit and volume | Gaussian metaballs, scalar voxel grids and marching-cubes extraction |
 | Boolean | Union, difference and intersection with optional Manifold3D |
