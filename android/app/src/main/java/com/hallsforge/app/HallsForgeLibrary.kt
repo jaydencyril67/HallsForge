@@ -143,7 +143,7 @@ internal fun HallsForgeLibraryScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("Asset library", color = LibraryBright, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+            Text("Script library", color = LibraryBright, fontSize = 18.sp, fontWeight = FontWeight.Medium)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Back", color = LibraryMuted, fontSize = 10.sp, modifier = Modifier.clickable(onClick = onBack).padding(4.dp))
                 Text(
