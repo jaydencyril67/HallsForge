@@ -27,7 +27,7 @@ class LibraryScriptCreate(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     category: str = Field(min_length=1, max_length=50)
     description: str = Field(default="", max_length=600)
-    script: str = Field(min_length=1)
+    script: str = Field(min_length=1, max_length=MAX_SCRIPT_BYTES)
     engine_version: str = Field(default=ENGINE_VERSION, min_length=1, max_length=30)
     published: bool = False
     sort_order: int = Field(default=0, ge=0, le=100000)
@@ -38,7 +38,7 @@ class LibraryScriptUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     category: str | None = Field(default=None, min_length=1, max_length=50)
     description: str | None = Field(default=None, max_length=600)
-    script: str | None = Field(default=None, min_length=1)
+    script: str | None = Field(default=None, min_length=1, max_length=MAX_SCRIPT_BYTES)
     engine_version: str | None = Field(default=None, min_length=1, max_length=30)
     published: bool | None = None
     sort_order: int | None = Field(default=None, ge=0, le=100000)
