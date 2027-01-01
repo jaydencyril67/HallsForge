@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 
 from hallsforge import (
-    DEFAULT_POLISHED_METAL, GeometryError, Material, Mesh, NodeGraph,
-    export_glb, polish_mesh, topology_report, uv_sphere,
+    DEFAULT_CLAY, DEFAULT_POLISHED_METAL, GeometryError, Material, Mesh,
+    NodeGraph, export_glb, polish_mesh, topology_report, uv_sphere,
 )
 
 
@@ -17,17 +17,29 @@ def _glb_json(path):
     return json.loads(data[20:20 + json_length])
 
 
-def test_default_export_embeds_polished_grey_metal_pbr_material(tmp_path):
+def test_default_export_embeds_neutral_clay_pbr_material(tmp_path):
     target = export_glb(Mesh.cube(), tmp_path / "metal.glb")
     material = _glb_json(target)["materials"][0]
     pbr = material["pbrMetallicRoughness"]
 
-    assert material["name"] == DEFAULT_POLISHED_METAL.name
-    assert pbr["metallicFactor"] == pytest.approx(0.84)
-    assert pbr["roughnessFactor"] == pytest.approx(0.24)
-    assert pbr["baseColorFactor"][0] == pytest.approx(0.44, abs=0.01)
-    assert pbr["baseColorFactor"][1] == pytest.approx(0.47, abs=0.01)
-    assert pbr["baseColorFactor"][2] == pytest.approx(0.51, abs=0.01)
+    assert material["name"] == DEFAULT_CLAY.name
+    assert pbr["metallicFactor"] == pytest.approx(0.0)
+    assert pbr["roughnessFactor"] == pytest.approx(0.92)
+    assert pbr["baseColorFactor"][0] == pytest.approx(0.78, abs=0.01)
+    assert pbr["baseColorFactor"][1] == pytest.approx(0.79, abs=0.01)
+    assert pbr["baseColorFactor"][2] == pytest.approx(0.81, abs=0.01)
+    assert "baseColorTexture" not in pbr
+    assert "metallicRoughnessTexture" not in pbr
+    assert "normalTexture" not in material
+    assert DEFAULT_POLISHED_METAL is DEFAULT_CLAY
+
+
+def test_material_constructor_defaults_to_neutral_nonmetallic_clay():
+    material = Material()
+    assert material.name == DEFAULT_CLAY.name
+    assert material.base_color == pytest.approx((0.78, 0.79, 0.81, 1.0))
+    assert material.metallic_factor == 0.0
+    assert material.roughness_factor == pytest.approx(0.92)
 
 
 def test_export_accepts_custom_pbr_material(tmp_path):
