@@ -130,7 +130,10 @@ def test_corner_uv_seams_survive_geometry_only_glb_export(tmp_path):
     primitive=document["meshes"][0]["primitives"][0]
     uv=document["accessors"][primitive["attributes"]["TEXCOORD_0"]]
     assert uv["type"]=="VEC2"
-    assert uv["count"]==36
+    # The six cube faces retain four UV corners each. The two triangles per
+    # face share their diagonal records, so exact-record export compaction
+    # correctly emits 24 vertices rather than 36 expanded triangle corners.
+    assert uv["count"]==24
     assert "materials" not in document
 
 
