@@ -141,6 +141,7 @@ class Scene:
         self.share_identical_meshes=share_identical_meshes
         self._mesh_pool: dict[bytes,list[Mesh]]={}
         self._uv_mesh_cache: dict[bytes,Mesh]={}
+        self._box_mesh_cache: dict[tuple,Mesh]={}
 
     def intern_mesh(self,mesh: Mesh):
         """Reuse an exactly matching mesh datablock when sharing is enabled.
