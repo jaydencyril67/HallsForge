@@ -70,9 +70,9 @@ jobs:
     name: Python geometry and gateway tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    concurrency:
-      group: hallsforge-ci-python-${{ github.ref }}
-      cancel-in-progress: true
+    # Keep this verification independent across pushes. Cancelling an active
+    # test job makes the check appear as an unknown/cancelled result in some
+    # clients and can leave the newest commit without a completed test result.
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
