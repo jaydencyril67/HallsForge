@@ -136,21 +136,22 @@ async def ensure_default_library_scripts() -> list[dict[str, Any]]:
         WHERE public.hallsforge_library_scripts.version = 1
           AND public.hallsforge_library_scripts.name = EXCLUDED.name
           AND public.hallsforge_library_scripts.category = EXCLUDED.category
-          AND public.hallsforge_library_scripts.description = "A slim, fully framed architectural double door with two independent panelled leaves, layered casing, sculpted geometric detail, UVs and paired hardware."
+          AND public.hallsforge_library_scripts.description = %s
           AND public.hallsforge_library_scripts.engine_version = EXCLUDED.engine_version
-          AND public.hallsforge_library_scripts.script LIKE
-              '"""Forge Door — hybrid architectural entry assembly%'
+          AND public.hallsforge_library_scripts.script LIKE %s
         RETURNING slug
         """,
         (
             "forge-door",
             "Forge Door",
             "Architecture",
-            "A hybrid architectural entry door with double-sided panel geometry, curved mouldings, machined hardware, UVs and physical surface detail.",
+            "A slim, fully framed architectural double door with two independent panelled leaves, layered casing, sculpted geometric detail, UVs and paired hardware.",
             script,
             ENGINE_VERSION,
             True,
             5,
+            "A hybrid architectural entry door with double-sided panel geometry, curved mouldings, machined hardware, UVs and physical surface detail.",
+            "\"\"\"Forge Door — hybrid architectural entry assembly%",
         ),
     )
 
