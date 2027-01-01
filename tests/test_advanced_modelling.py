@@ -117,13 +117,21 @@ def test_named_attribute_crud_and_validation():
         set_attribute(Mesh.cube(),"bad",np.zeros(3),"vertex")
 
 
-def test_corner_uv_seams_survive_glb_export(tmp_path):
+def test_corner_uv_seams_survive_geometry_only_glb_export(tmp_path):
+    import json
+    import struct
+
     mesh=planar_uv_map(Mesh.cube(),per_face=True)
     path=export_glb(mesh,tmp_path/"seamed.glb")
-    loaded=trimesh.load(path,force="mesh",process=False)
-    assert len(loaded.vertices)==36
-    assert loaded.visual.uv is not None
-    assert loaded.visual.uv.shape==(36,2)
+    data=path.read_bytes()
+    json_size,chunk_type=struct.unpack_from("<II",data,12)
+    assert chunk_type==0x4E4F534A
+    document=json.loads(data[20:20+json_size])
+    primitive=document["meshes"][0]["primitives"][0]
+    uv=document["accessors"][primitive["attributes"]["TEXCOORD_0"]]
+    assert uv["type"]=="VEC2"
+    assert uv["count"]==36
+    assert "materials" not in document
 
 
 def test_negative_determinant_transform_reorders_corner_attributes():
