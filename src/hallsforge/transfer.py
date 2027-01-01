@@ -19,6 +19,7 @@ class _SurfaceSampler:
         if not isinstance(source, Mesh):
             raise TypeError("Source must be a HallsForge Mesh.")
         self.triangles = source.triangulated_faces()
+        self.source_vertices = source.vertices
         if len(self.triangles) == 0:
             raise GeometryError("Cannot transfer data from a mesh without triangles.")
 
@@ -120,12 +121,8 @@ class _SurfaceSampler:
             )
 
         tri_vertices = self.triangles[triangle_ids]
-        a, b, c = (source_vertices[tri_vertices[:, i]] for i in range(3)) if False else (None, None, None)
         # Barycentric coordinates of the exact closest points on each selected triangle.
-        # The source positions are retained by the triangle vertices through the sampler.
-        points = self.triangle_points[
-            np.searchsorted(self.source_triangle_ids, triangle_ids)
-        ]
+        points = self.source_vertices[tri_vertices]
         a, b, c = points[:, 0], points[:, 1], points[:, 2]
         v0 = b - a
         v1 = c - a
