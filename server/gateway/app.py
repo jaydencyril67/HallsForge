@@ -236,7 +236,7 @@ async def ping():
     return {
         "status": "pong",
         "service": "HallsForge Generation Gateway",
-        "engine_version": "0.12.0",
+        "engine_version": ENGINE_VERSION,
     }
 
 
