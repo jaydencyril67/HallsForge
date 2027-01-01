@@ -35,3 +35,22 @@ def test_multiresolution_budget_is_enforced():
     multires = MultiresolutionMesh(Mesh.cube(), max_levels=1)
     with pytest.raises(GeometryError):
         multires.subdivide()
+
+def test_sculpt_layer_stack_mask_protects_and_can_be_inverted():
+    mesh = Mesh.cube()
+    stack = SculptLayerStack(mesh)
+    stack.add_layer("Masked detail")
+    stack.set_mask(np.ones(mesh.vertex_count))
+    unchanged = stack.sculpt(
+        "Masked detail", center=(0, 0, 0.5), radius=2.0,
+        brush="inflate", strength=0.1,
+    )
+    assert np.allclose(unchanged.vertices, mesh.vertices)
+    stack.invert_mask()
+    changed = stack.sculpt(
+        "Masked detail", center=(0, 0, 0.5), radius=2.0,
+        brush="inflate", strength=0.1,
+    )
+    assert not np.allclose(changed.vertices, mesh.vertices)
+    stack.clear_mask()
+    assert np.allclose(stack.mask, 0.0)

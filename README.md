@@ -173,7 +173,7 @@ These are engine APIs and viewport-adapter primitives. The Android client does n
 
 ### Sculpt layers and multiresolution
 
-`SculptLayerStack` stores additive, opacity-controlled, hideable displacement layers on a fixed topology. `MultiresolutionMesh` manages bounded Catmull-Clark levels and allows sculpt strokes at a chosen level. Optional per-stroke voxel remeshing requires a closed, consistently oriented positive-volume solid and is controlled by `remesh_pitch` and `remesh_max_voxels`.
+`SculptLayerStack` stores additive, opacity-controlled, hideable displacement layers on a fixed topology. Its vertex mask uses 0 for editable and 1 for protected vertices, and supports set, invert and clear operations; strokes automatically use the stack mask unless an explicit brush mask is supplied. `MultiresolutionMesh` manages bounded Catmull-Clark levels and allows sculpt strokes at a chosen level. Optional per-stroke voxel remeshing requires a closed, consistently oriented positive-volume solid and is controlled by `remesh_pitch` and `remesh_max_voxels`.
 
 ## Scope and limitations
 

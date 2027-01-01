@@ -304,6 +304,22 @@ class SculptLayerStack:
         self.base = Mesh(mesh.vertices, mesh.faces, mesh.uvs, mesh.corner_uvs,
                          mesh.vertex_attributes, mesh.face_attributes, mesh.corner_attributes)
         self.layers = []
+        self.mask = np.zeros(self.base.vertex_count, dtype=float)
+
+    def set_mask(self, values) -> None:
+        """Set protected-vertex mask values; 0 is editable and 1 is protected."""
+        mask = np.asarray(values, dtype=float)
+        if mask.shape != (self.base.vertex_count,) or not np.isfinite(mask).all():
+            raise GeometryError(f"Sculpt mask must be a finite array with shape ({self.base.vertex_count},).")
+        if np.any((mask < 0.0) | (mask > 1.0)):
+            raise GeometryError("Sculpt mask values must be in [0, 1].")
+        self.mask = mask.copy()
+
+    def clear_mask(self) -> None:
+        self.mask.fill(0.0)
+
+    def invert_mask(self) -> None:
+        self.mask = 1.0 - self.mask
 
     def add_layer(self, name: str) -> int:
         if not isinstance(name, str) or not name.strip():
@@ -337,6 +353,8 @@ class SculptLayerStack:
     def sculpt(self, name: str, **stroke) -> Mesh:
         self._layer(name)
         current = self.evaluate(excluding=name)
+        if "vertex_mask" not in stroke and "mask_attribute" not in stroke:
+            stroke["vertex_mask"] = self.mask
         sculpted = sculpt_brush(current, **stroke)
         if sculpted.vertices.shape != self.base.vertices.shape or sculpted.faces != self.base.faces:
             raise GeometryError("Sculpt layers require unchanged topology; disable dynamic/voxel remeshing.")
