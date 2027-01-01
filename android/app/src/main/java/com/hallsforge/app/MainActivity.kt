@@ -1064,41 +1064,6 @@ private fun PreviewScreen(
             }
         }
 
-        Column(
-            modifier = Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(PanelInner)
-                .border(1.dp, Hairline, RoundedCornerShape(12.dp))
-                .padding(horizontal = 11.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("PREVIEW DEBUG · ${debugLines.size} EVENTS", color = AccentSoft, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "COPY LOG",
-                    modifier = Modifier.clickable {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("HallsForge preview diagnostics", debugLines.joinToString("\\n")))
-                    }.padding(horizontal = 5.dp, vertical = 2.dp),
-                    color = AccentSoft,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            Text(
-                debugLines.takeLast(5).joinToString("\\n"),
-                color = Muted,
-                fontSize = 9.sp,
-                lineHeight = 13.sp,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 5,
-            )
-        }
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
