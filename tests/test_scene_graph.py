@@ -46,3 +46,69 @@ def test_scene_export_preserves_world_pose(tmp_path):
 
 def test_scene_export_rejects_empty_scene(tmp_path):
     with pytest.raises(ExportError): export_scene_glb(Scene(),tmp_path/'empty.glb')
+
+
+
+def test_scene_can_share_exact_meshes_and_make_one_instance_unique():
+    source = Mesh.cube()
+    scene = Scene("Shared components", share_identical_meshes=True)
+    first = SceneNode("First", source)
+    second = SceneNode("Second", Mesh.cube())
+    scene.add(first)
+    scene.add(second)
+
+    assert first.mesh is second.mesh
+
+    detached = scene.make_mesh_unique(second)
+    assert detached is second.mesh
+    assert detached is not first.mesh
+    np.testing.assert_array_equal(detached.vertices, first.mesh.vertices)
+
+    detached.vertices[0, 0] += 0.125
+    assert not np.array_equal(detached.vertices, first.mesh.vertices)
+
+
+def test_scene_mesh_pool_does_not_merge_different_custom_attributes():
+    base = Mesh.cube()
+    left = Mesh(
+        base.vertices, base.faces,
+        vertex_attributes={"detail_weight": np.zeros(base.vertex_count, dtype=np.float32)},
+    )
+    right = Mesh(
+        base.vertices, base.faces,
+        vertex_attributes={"detail_weight": np.ones(base.vertex_count, dtype=np.float32)},
+    )
+    scene = Scene("Attribute-safe sharing", share_identical_meshes=True)
+    first, second = SceneNode("Left", left), SceneNode("Right", right)
+    scene.add(first)
+    scene.add(second)
+    assert first.mesh is not second.mesh
+
+
+def test_export_shares_exact_mesh_data_from_independent_nodes(tmp_path):
+    scene = Scene("Content-identical geometry")
+    scene.add(SceneNode("Left cube", Mesh.cube(), translation_matrix((-5, 0, 0))))
+    scene.add(SceneNode("Right cube", Mesh.cube(), translation_matrix((5, 0, 0))))
+
+    path = export_scene_glb(scene, tmp_path / "content_shared.glb")
+    loaded = trimesh.load(path, force="scene")
+
+    assert len(loaded.geometry) == 1
+    assert len(loaded.graph.nodes_geometry) == 2
+    np.testing.assert_allclose(loaded.bounds.mean(axis=0), [0, 0, 0], atol=1e-6)
+
+
+def test_export_keeps_different_world_shading_as_separate_geometry(tmp_path):
+    from hallsforge import rotation_matrix
+
+    scene = Scene("World-space preview shading")
+    scene.add(SceneNode("Unrotated", Mesh.cube(), translation_matrix((-5, 0, 0))))
+    rotated = rotation_matrix((0, 0, 1), np.pi / 2)
+    rotated[:3, 3] = (5, 0, 0)
+    scene.add(SceneNode("Rotated", Mesh.cube(), rotated))
+
+    path = export_scene_glb(scene, tmp_path / "placement_shading.glb")
+    loaded = trimesh.load(path, force="scene")
+
+    assert len(loaded.geometry) == 2
+    assert len(loaded.graph.nodes_geometry) == 2
