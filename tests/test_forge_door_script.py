@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from hallsforge import validate_glb
+from hallsforge import mesh_storage_report, validate_glb
 
 
 @pytest.fixture(scope="module")
@@ -115,3 +115,22 @@ def test_repeated_swept_details_share_meshes_without_merging_components(forge_do
                     matching[0].local_transform,
                     matching[1].local_transform,
                 ), suffix
+
+    # Compare real mesh-array payloads rather than counting duplicated node
+    # references as separate allocations. This is CPU mesh storage accounting,
+    # not a fabricated estimate of renderer-specific GPU VRAM.
+    swept_nodes = [
+        node for node in nodes
+        if "rounded inner cove" in node.name
+        or node.name.endswith("upper arch moulding")
+    ]
+    unique_swept_meshes = {id(node.mesh): node.mesh for node in swept_nodes}
+    unique_payload = sum(
+        mesh_storage_report(mesh)["numpy_payload_bytes"]
+        for mesh in unique_swept_meshes.values()
+    )
+    duplicated_payload = sum(
+        mesh_storage_report(node.mesh)["numpy_payload_bytes"]
+        for node in swept_nodes
+    )
+    assert unique_payload < duplicated_payload
