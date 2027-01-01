@@ -1,21 +1,23 @@
 # HallsForge
 
-**HallsForge 0.11.0 — Professional procedural 3D geometry and modelling engine.**
+**HallsForge 0.12.0 — Specialised procedural asset generation and geometry realism.**
 
-HallsForge is a Blender-independent, modular Python engine for constructing, editing, refining, repairing, evaluating, saving and exporting production-ready assets for real-time applications such as Godot. Version 0.11.0 combines topology-aware edge polishing with a neutral, untextured white/grey clay finish for generated GLB assets and a studio-lit Android preview with soft contact shadows. Optional custom PBR materials remain available when a script explicitly requests them.
+HallsForge is a Blender-independent, modular Python engine for constructing, editing, refining, repairing, evaluating, saving and exporting production-ready assets for real-time applications such as Godot. Version 0.12.0 adds specialised multi-part asset generators, deterministic physical surface relief, UV-preserving geometry workflows and a refined neutral-clay studio preview. HallsForge exports grey, untextured geometry with UV coordinates; image textures and final game materials remain under the consuming project's control.
 
 > **Product direction:** HallsForge is a script-driven 3D asset generator with an Android APK interface. The engine exposes component selection, proportional transforms, snapping, sculpt layers and multiresolution APIs. The Android client currently focuses on generation, preview and export rather than direct touch-based mesh editing.
 
 ## Engine capabilities
 
-### 0.11.0 surface finishing and presentation
+### 0.12.0 asset generation, surface realism and clay presentation
 
 | System | Capabilities |
 | --- | --- |
 | Geometry polishing | Scale-aware, multi-segment bevels on sharp two-face manifold creases; boundary and non-manifold edges are preserved; smooth curved regions remain untouched |
-| Materials | Validated glTF materials with normalized base colour, metallic, roughness and two-sided controls |
-| Default finish | Neutral light-grey clay is applied to mesh and scene GLB exports: metallic factor 0, roughness 0.92, with no image texture maps |
-| Preview lighting | Neutral studio environment and soft contact shadows reveal shape, bevels and depth without metallic reflections |
+| Geometry-only GLB | UV-mapped mesh components with normals and tangents; no embedded image textures or PBR map payloads |
+| Default finish | One neutral light-grey clay fallback material for consistent inspection; consuming projects assign their own materials and maps |
+| Physical surface detail | Deterministic, masked multi-octave relief displaces actual mesh vertices; optional adaptive refinement controls detail density |
+| Specialised asset builders | Doors, windows, staircases, tables and spur gears are constructed as editable scene components |
+| Clay studio preview | Built-in neutral environment, ACES tone mapping, controlled exposure, soft shadows and automatic camera framing |
 
 Polish geometry and export a finished neutral-clay asset:
 
@@ -25,17 +27,54 @@ Polish geometry and export a finished neutral-clay asset:
     finished = polish_mesh(raw, bevel_ratio=0.012, segments=3)
     export_glb(finished, "finished_asset.glb")
 
-Choose a custom PBR finish:
 
-    from hallsforge import Material, export_glb
+### Specialised asset generators
 
-    satin_titanium = Material(
-        name="Satin Titanium",
-        base_color=(0.48, 0.51, 0.55, 1.0),
-        metallic_factor=0.9,
-        roughness_factor=0.3,
+The 0.12.0 asset library builds component-based scenes. Every component is a real mesh, receives its own UV unwrap, and remains separately addressable in the scene graph.
+
+    from hallsforge import build_asset, export_scene_glb
+
+    door = build_asset("door", panel_rows=2, panel_columns=1)
+    export_scene_glb(door, "door.glb")
+
+    window = build_asset("window", vertical_mullions=2, horizontal_mullions=1)
+    export_scene_glb(window, "window.glb")
+
+    stairs = build_asset("staircase", step_count=12, include_rails=True)
+    export_scene_glb(stairs, "stairs.glb")
+
+    table = build_asset("table", width=1.6, depth=0.9)
+    export_scene_glb(table, "table.glb")
+
+    gear = build_asset("gear", teeth=24, root_radius=0.3)
+    export_scene_glb(gear, "gear.glb")
+
+Use asset_generator_names() to discover the built-in recipes. The gear generator is a geometry-first spur-gear block-out, not a manufacturing-grade involute gear solver. Builders are starting systems for extending asset-specific construction, not a claim that every product category has a finished one-click generator.
+
+### Geometry-based surface realism
+
+surface_relief adds deterministic, multi-octave displacement directly to vertex positions. It supports masks, boundary protection, seeds and optional adaptive refinement. It creates no bump maps, normal maps or texture images.
+
+    from hallsforge import Mesh, surface_relief, unwrap_uv, export_glb
+
+    source = unwrap_uv(Mesh.cube(size=(1.0, 1.0, 1.0)))
+    detailed = surface_relief(
+        source,
+        amplitude=0.0015,
+        wavelength=0.035,
+        octaves=4,
+        seed=17,
+        target_edge_length=0.012,
     )
-    export_glb(finished, "titanium_asset.glb", material=satin_titanium)
+    export_glb(detailed, "micro-relief-clay.glb")
+
+The displacement is physical geometry and therefore increases vertex count only when refinement is requested. Use small amplitudes and an explicit edge-length/vertex budget on mobile-bound assets.
+
+### Neutral-clay studio presentation
+
+CLAY_STUDIO supplies map-free preview settings and camera_for_bounds() computes a camera target and orbit distance for an asset. The Android preview uses a built-in neutral environment, ACES tone mapping, controlled exposure and soft contact shadows. These are presentation settings only: no camera, light rig, HDR image or texture payload is inserted into the gameplay GLB.
+
+This provides a high-fidelity studio clay view of shape and surface detail. It is not a claim of full material photorealism without the texture maps and game-side materials that the consuming project supplies.
 
 ### Modelling systems
 
@@ -168,7 +207,7 @@ Supported built-in operations are listed in `hallsforge.OPERATIONS.names()`. Pyt
 | Remeshing | Uniform voxel remesh and adaptive conforming edge refinement |
 | Shading data | Face, vertex and split corner normals; UV-aware tangent frames |
 | Surface finish | Scale-aware crease detection and multi-segment topology-aware edge polishing |
-| Materials | glTF metallic-roughness PBR material authoring and export |
+| Export finish | Untextured neutral-grey clay fallback; UVs, normals and tangents remain available for game-side materials |
 | Curves and surfaces | Bézier and Catmull-Rom curves, parametric and bicubic Bézier patches, lofts and sweeps |
 | Implicit and volume | Gaussian metaballs, scalar voxel grids and marching-cubes extraction |
 | Boolean | Union, difference and intersection with optional Manifold3D |
@@ -208,7 +247,7 @@ These are engine APIs and viewport-adapter primitives. The Android client does n
 
 ## Scope and limitations
 
-HallsForge 0.11.0 is a growing geometry engine, not a claim of complete Blender parity. It does not include full Blender Geometry Nodes or dynamic-topology parity, arbitrary non-manifold beveling, a native Android mesh-editing viewport, or a full animation/rigging system. PBR material assignment and metallic-roughness export are supported; image-based texture painting and authoring remain outside this release's scope. Polishing is deliberately conservative and does not bevel open boundary or non-manifold edges.
+HallsForge 0.12.0 is a growing geometry engine, not a claim of complete Blender parity. It does not include full Blender Geometry Nodes or dynamic-topology parity, arbitrary non-manifold beveling, a native Android mesh-editing viewport, or a full animation/rigging system. Image texture authoring, PBR map generation and final game-material assignment remain outside the HallsForge export pipeline. The GLB carries UV coordinates so the consuming game can assign its own maps. Polishing is deliberately conservative and does not bevel open boundary or non-manifold edges.
 
 GLB is the exchange target for Godot. The editable `.hfp` project preserves the procedural graph and its parameters so modelling work can be reopened and evaluated again.
 
@@ -222,9 +261,11 @@ SciPy is used by the LSCM UV solver. Manifold3D is optional and provides Boolean
 
 ## Run tests and build the live-work asset
 
+The 0.12.0 test suite covers specialised asset construction, per-component UVs, texture-free GLB output, deterministic mesh relief and clay studio camera framing.
+
     python -m pytest -q
-    python examples/live_work.py --output artifacts/hallsforge-0.11.0-live-work.glb
-    python benchmarks/geometry_benchmarks.py --output artifacts/hallsforge-0.11.0-benchmarks.json
+    python examples/live_work.py --output artifacts/hallsforge-0.12.0-live-work.glb
+    python benchmarks/geometry_benchmarks.py --output artifacts/hallsforge-0.12.0-benchmarks.json
 
 The CI workflow runs the Python suite, measures bevel/subdivision/voxel-remesh/GLB-export timing and memory at increasing mesh sizes, builds the neutral-clay live-work GLB and editable `.hfp` project, and uploads benchmark results. Ordinary pushes and pull requests also assemble and verify an Android debug APK.
 
