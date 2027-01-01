@@ -1,6 +1,7 @@
 """Deterministic procedural geometry graphs and memoized evaluation."""
 from __future__ import annotations
 
+from collections import OrderedDict
 from copy import deepcopy
 from dataclasses import dataclass, field
 import hashlib
@@ -147,12 +148,13 @@ def _digest_value(value):
 
 
 class EvaluationCache:
-    """Content-addressed in-memory cache with defensive copies on read/write."""
+    """Bounded least-recently-used content cache with defensive ownership."""
+
     def __init__(self, max_entries=256):
         if int(max_entries) != max_entries or max_entries < 1:
             raise GeometryError("max_entries must be a positive integer.")
         self.max_entries = int(max_entries)
-        self._values: dict[str, Any] = {}
+        self._values: OrderedDict[str, Any] = OrderedDict()
         self.hits = 0
         self.misses = 0
 
@@ -161,11 +163,14 @@ class EvaluationCache:
             self.misses += 1
             return None
         self.hits += 1
+        self._values.move_to_end(key)
         return deepcopy(self._values[key])
 
     def put(self, key, value):
-        if key not in self._values and len(self._values) >= self.max_entries:
-            self._values.pop(next(iter(self._values)))
+        if key in self._values:
+            self._values.move_to_end(key)
+        elif len(self._values) >= self.max_entries:
+            self._values.popitem(last=False)
         self._values[key] = deepcopy(value)
 
     def clear(self):
@@ -324,16 +329,24 @@ class NodeGraph:
         return tuple(ordered)
 
     def evaluate(self, output_node, *, use_cache=True):
+        """Evaluate a graph with one defensive copy at each ownership boundary."""
         self.validate(output_node=output_node)
         computed = {}
+
         def evaluate_node(node_id):
             if node_id in computed:
-                return deepcopy(computed[node_id])
+                return computed[node_id]
+
             node = self.nodes[node_id]
             spec = self.registry.get(node.operation)
             resolved = {}
             for key, value in node.inputs.items():
-                resolved[key] = evaluate_node(value.node_id) if isinstance(value, SocketRef) else deepcopy(value)
+                resolved[key] = (
+                    deepcopy(evaluate_node(value.node_id))
+                    if isinstance(value, SocketRef)
+                    else deepcopy(value)
+                )
+
             cache_key = _digest_value({
                 "operation": spec.name,
                 "parameters": node.parameters,
@@ -346,9 +359,13 @@ class NodeGraph:
                 result = spec.evaluator(deepcopy(node.parameters), resolved)
                 if use_cache:
                     self.cache.put(cache_key, result)
-            computed[node_id] = deepcopy(result)
-            return deepcopy(result)
-        return evaluate_node(output_node)
+
+            # Keep internal graph results owned by this evaluation; callers receive
+            # a single defensive copy after the requested output is complete.
+            computed[node_id] = result
+            return result
+
+        return deepcopy(evaluate_node(output_node))
 
     def to_dict(self):
         self.validate(require_complete=False)
