@@ -201,7 +201,7 @@ private fun HallsForgeApp() {
                     while (!finished && attempts < 360) {
                         delay(4000)
                         val update = withContext(Dispatchers.IO) {
-                            HallsForgeGatewayClient.getGenerationProgress(endpoint, runId)
+                            HallsForgeGatewayClient.getGenerationProgress(endpoint, runId, id)
                         }
                         progress = update.progress.coerceIn(2, 96)
                         stage = update.stage
@@ -210,7 +210,7 @@ private fun HallsForgeApp() {
                             if (update.conclusion != "success") {
                                 val detectedError = withContext(Dispatchers.IO) {
                                     runCatching {
-                                        HallsForgeGatewayClient.getScriptError(endpoint, runId)
+                                        HallsForgeGatewayClient.getScriptError(endpoint, runId, id)
                                     }.getOrNull()
                                 }
                                 if (detectedError != null) {
@@ -1573,8 +1573,8 @@ private object HallsForgeGatewayClient {
         return runId
     }
 
-    fun getGenerationProgress(baseUrl: String, runId: Long): GenerationProgress {
-        val run = apiRequest(baseUrl, "GET", "/v1/jobs/" + runId).json()
+    fun getGenerationProgress(baseUrl: String, runId: Long, jobId: String): GenerationProgress {
+        val run = apiRequest(baseUrl, "GET", "/v1/jobs/" + runId + "?job_id=" + jobId).json()
         return GenerationProgress(
             status = run.optString("status", "queued"),
             conclusion = run.optString("conclusion", ""),
@@ -1583,8 +1583,8 @@ private object HallsForgeGatewayClient {
         )
     }
 
-    fun getScriptError(baseUrl: String, runId: Long): String? =
-        apiRequest(baseUrl, "GET", "/v1/jobs/" + runId + "/error")
+    fun getScriptError(baseUrl: String, runId: Long, jobId: String): String? =
+        apiRequest(baseUrl, "GET", "/v1/jobs/" + runId + "/error?job_id=" + jobId)
             .json().optString("error").takeIf { it.isNotBlank() }
 
     fun downloadGeneratedAsset(baseUrl: String, runId: Long, jobId: String, destination: File) {

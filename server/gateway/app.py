@@ -106,8 +106,19 @@ async def create_job(payload: JobRequest, request: Request):
 
 
 @app.get("/v1/jobs/{run_id}")
-async def job_progress(run_id: int):
+async def _verify_job_run(run_id: int, job_id: str) -> dict:
+    if not re.fullmatch(r"[0-9a-f]{32}", job_id):
+        raise HTTPException(422, "Invalid generation job ID.")
     run = (await _github("GET", "/actions/runs/" + str(run_id))).json()
+    title = str(run.get("display_title", "")) + " " + str(run.get("name", ""))
+    if job_id not in title:
+        raise HTTPException(404, "Generation job was not found.")
+    return run
+
+
+@app.get("/v1/jobs/{run_id}")
+async def job_progress(run_id: int, job_id: str):
+    run = await _verify_job_run(run_id, job_id)
     status, conclusion = str(run.get("status", "queued")), str(run.get("conclusion") or "")
     if status == "completed":
         return {"status": status, "conclusion": conclusion, "progress": 100,
@@ -147,7 +158,8 @@ async def _download_redirect(path: str) -> bytes:
 
 
 @app.get("/v1/jobs/{run_id}/error")
-async def job_error(run_id: int):
+async def job_error(run_id: int, job_id: str):
+    await _verify_job_run(run_id, job_id)
     jobs = (await _github("GET", "/actions/runs/" + str(run_id) + "/jobs",
                           params={"per_page": 20})).json().get("jobs", [])
     failed = next((int(job["id"]) for job in jobs
@@ -173,7 +185,7 @@ async def job_error(run_id: int):
 async def download_asset(run_id: int, job_id: str):
     if not re.fullmatch(r"[0-9a-f]{32}", job_id):
         raise HTTPException(422, "Invalid generation job ID.")
-    run = (await _github("GET", "/actions/runs/" + str(run_id))).json()
+    run = await _verify_job_run(run_id, job_id)
     if run.get("status") != "completed" or run.get("conclusion") != "success":
         raise HTTPException(409, "Generation is not complete.")
     name = "hallsforge-" + job_id
