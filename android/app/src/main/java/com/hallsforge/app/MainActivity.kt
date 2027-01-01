@@ -1039,7 +1039,7 @@ private fun PreviewScreen(
         Box(
             modifier = Modifier.weight(1f).fillMaxWidth()
                 .clip(RoundedCornerShape(17.dp)).background(Color(0xFF090A0D))
-                .border(1.dp, Color(0xFF202923), RoundedCornerShape(17.dp)),
+                .border(1.dp, Color(0xFF292B31), RoundedCornerShape(17.dp)),
             contentAlignment = Alignment.Center,
         ) {
             if (previewFile != null) {
@@ -1132,7 +1132,7 @@ private fun ExportScreen(
         Box(
             modifier = Modifier.weight(1f).fillMaxWidth()
                 .clip(RoundedCornerShape(17.dp)).background(Color(0xFF090A0D))
-                .border(1.dp, Color(0xFF202923), RoundedCornerShape(17.dp)),
+                .border(1.dp, Color(0xFF292B31), RoundedCornerShape(17.dp)),
             contentAlignment = Alignment.Center,
         ) {
             if (previewFile != null) {
