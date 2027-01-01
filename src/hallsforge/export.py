@@ -41,6 +41,7 @@ def _to_trimesh(mesh,*,include_normals=True,include_tangents=True,
     import trimesh
     from .normals import compute_corner_normals,compute_tangents,compute_vertex_normals
 
+    geometry_only = material is None
     if material is None:
         material = DEFAULT_CLAY
     if not isinstance(material, Material):
@@ -101,6 +102,14 @@ def _to_trimesh(mesh,*,include_normals=True,include_tangents=True,
                 if name.startswith("__hallsforge_"):
                     continue
                 streams[f"_HF_VERTEX_{_semantic_name(name)}"]=np.asarray(values)
+    if geometry_only:
+        # Neutral grey is carried as standard glTF vertex colour data. UVs,
+        # normals and tangents remain ordinary geometry attributes; no PBR
+        # material, texture image, sampler or texture reference is exported.
+        streams["COLOR_0"] = np.tile(
+            np.asarray(DEFAULT_CLAY.base_color, dtype=np.float32),
+            (len(vertices), 1),
+        )
     visual=trimesh.visual.TextureVisuals(
         uv=uv, material=material.to_trimesh_material()
     )
@@ -164,7 +173,7 @@ def _attribute_payload(values):
     return payload,component_type,gltf_type
 
 
-def _patch_glb_streams(data,streams_by_mesh):
+def _patch_glb_streams(data,streams_by_mesh,*,strip_materials=False):
     if not streams_by_mesh:
         return data
     if len(data)<20:
@@ -228,6 +237,16 @@ def _patch_glb_streams(data,streams_by_mesh):
             primitive.setdefault("extras",{})["hallsforge_custom_streams"]=[
                 name for name in streams if name.startswith("_HF_")
             ]
+    if strip_materials:
+        # The default HallsForge asset is geometry-only: neutral grey is in
+        # COLOR_0, while the consuming project owns all surface materials.
+        for mesh_record in json_data.get("meshes",[]):
+            for primitive in mesh_record.get("primitives",[]):
+                primitive.pop("material",None)
+        json_data.pop("materials",None)
+        json_data.pop("textures",None)
+        json_data.pop("images",None)
+        json_data.pop("samplers",None)
     while len(binary)%4:
         binary.append(0)
     json_data["buffers"][0]["byteLength"]=len(binary)
@@ -240,12 +259,12 @@ def _patch_glb_streams(data,streams_by_mesh):
             struct.pack("<II",len(binary_bytes),BIN_CHUNK)+binary_bytes)
 
 
-def _write_glb(trimesh_scene,path,streams_by_mesh=None):
+def _write_glb(trimesh_scene,path,streams_by_mesh=None,*,geometry_only=False):
     try:
         data=trimesh_scene.export(file_type="glb")
         if not isinstance(data,(bytes,bytearray)):
             raise ExportError("GLB exporter returned no binary payload.")
-        data=_patch_glb_streams(bytes(data),streams_by_mesh or {})
+        data=_patch_glb_streams(bytes(data),streams_by_mesh or {},strip_materials=geometry_only)
         target=Path(path)
         if target.suffix.lower()!=".glb":
             target=target.with_suffix(".glb")
@@ -276,7 +295,7 @@ def export_glb(mesh: Mesh,path,name="HallsForge Asset",*,
         )
         scene=trimesh.Scene()
         scene.add_geometry(geometry,geom_name=name,node_name=name)
-        return _write_glb(scene,path,{name:streams})
+        return _write_glb(scene,path,{name:streams},geometry_only=material is None)
     except ExportError:
         raise
     except Exception as exc:
@@ -320,7 +339,7 @@ def export_scene_glb(scene,path,*,include_normals=True,include_tangents=True,
                                     geometry=geometry_name)
         if not output.geometry:
             raise ExportError("Scene contains no mesh instances to export.")
-        return _write_glb(output,path,streams_by_mesh)
+        return _write_glb(output,path,streams_by_mesh,geometry_only=material is None)
     except ExportError:
         raise
     except Exception as exc:
