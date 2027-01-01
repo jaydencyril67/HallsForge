@@ -17,20 +17,19 @@ def _glb_json(path):
     return json.loads(data[20:20 + json_length])
 
 
-def test_default_export_embeds_neutral_clay_pbr_material(tmp_path):
+def test_default_export_contains_grey_vertex_colour_without_materials_or_maps(tmp_path):
     target = export_glb(Mesh.cube(), tmp_path / "clay.glb")
-    material = _glb_json(target)["materials"][0]
-    pbr = material["pbrMetallicRoughness"]
+    document = _glb_json(target)
+    primitive = document["meshes"][0]["primitives"][0]
+    colour = document["accessors"][primitive["attributes"]["COLOR_0"]]
 
-    assert material["name"] == DEFAULT_CLAY.name
-    assert pbr["metallicFactor"] == pytest.approx(0.0)
-    assert pbr["roughnessFactor"] == pytest.approx(0.92)
-    assert pbr["baseColorFactor"][0] == pytest.approx(0.78, abs=0.01)
-    assert pbr["baseColorFactor"][1] == pytest.approx(0.79, abs=0.01)
-    assert pbr["baseColorFactor"][2] == pytest.approx(0.81, abs=0.01)
-    assert "baseColorTexture" not in pbr
-    assert "metallicRoughnessTexture" not in pbr
-    assert "normalTexture" not in material
+    assert "materials" not in document
+    assert "textures" not in document
+    assert "images" not in document
+    assert "material" not in primitive
+    assert colour["type"] == "VEC4"
+    assert colour["componentType"] == 5126
+    assert colour["count"] == document["accessors"][primitive["attributes"]["POSITION"]]["count"]
     assert DEFAULT_POLISHED_METAL is DEFAULT_CLAY
 
 
