@@ -13,9 +13,11 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -99,16 +101,16 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 
-private val Ink = Color(0xFF050707)
-private val Panel = Color(0xFF101414)
-private val PanelInner = Color(0xFF090C0C)
-private val Accent = Color(0xFFC5CDC7)
-private val AccentSoft = Color(0xFFE6EBE7)
-private val Muted = Color(0xFF858E88)
-private val Bright = Color(0xFFF2F5F2)
-private val Hairline = Color(0xFF222A26)
-private val Success = Color(0xFF43D18A)
-private val Warning = Color(0xFFF0B85B)
+private val Ink = Color(0xFF030304)
+private val Panel = Color(0xFF101114)
+private val PanelInner = Color(0xFF090A0C)
+private val Accent = Color(0xFFD9DDE3)
+private val AccentSoft = Color(0xFFF4F6F8)
+private val Muted = Color(0xFF9B9DA5)
+private val Bright = Color(0xFFF3F4F6)
+private val Hairline = Color(0xFF292B31)
+private val Success = Color(0xFFD0D6DF)
+private val Warning = Color(0xFFB7BFCA)
 private val Failure = Color(0xFFEF7777)
 private val StixFontFamily = FontFamily(Font(R.font.stix_two_text))
 private const val PREFS = "hallsforge_settings"
@@ -126,8 +128,8 @@ private enum class ForgeScreen(val label: String, val eyebrow: String, val title
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(5, 7, 7)
-        window.navigationBarColor = android.graphics.Color.rgb(5, 7, 7)
+        window.statusBarColor = android.graphics.Color.rgb(3, 3, 4)
+        window.navigationBarColor = android.graphics.Color.rgb(3, 3, 4)
         window.decorView.systemUiVisibility = 0
         setContent { HallsForgeApp() }
     }
@@ -154,6 +156,7 @@ private fun HallsForgeApp() {
     var exporting by remember { mutableStateOf(false) }
     var exported by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var showSidebar by remember { mutableStateOf(false) }
     var showLibrary by remember { mutableStateOf(false) }
     var libraryScripts by remember { mutableStateOf<List<LibraryScriptSummary>>(emptyList()) }
     var libraryLoading by remember { mutableStateOf(false) }
@@ -318,6 +321,8 @@ private fun HallsForgeApp() {
         screen = ForgeScreen.entries[index]
     }
 
+    BackHandler(enabled = showSidebar) { showSidebar = false }
+
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Accent,
@@ -343,21 +348,10 @@ private fun HallsForgeApp() {
         Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
             Box(Modifier.fillMaxSize()) {
                 AmbientBackdrop()
-                Row(modifier = Modifier.fillMaxSize().imePadding().navigationBarsPadding()) {
-                    ForgeSidebar(
-                        active = screen,
-                        librarySelected = showLibrary,
-                        unlockedThrough = highestScreen,
-                        busy = busy,
-                        onNavigate = ::navigateTo,
-                        onLibrary = { showLibrary = true; refreshLibrary() },
-                        onAdmin = { showAdminStudio = true },
-                        onSettings = { showSettings = true },
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f).fillMaxHeight()
-                            .padding(start = 9.dp, end = 12.dp, top = 11.dp, bottom = 9.dp),
-                    ) {
+                Column(
+                    modifier = Modifier.fillMaxSize().imePadding().navigationBarsPadding()
+                        .padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 9.dp),
+                ) {
                         AppHeader(
                             connected = connectionOnline,
                             configured = gatewayUrl.isNotBlank(),
@@ -369,6 +363,7 @@ private fun HallsForgeApp() {
                                 screen == ForgeScreen.EXPORT -> "Export"
                                 else -> "Generation error"
                             },
+                            onMenu = { showSidebar = true },
                             onSettings = { showSettings = true },
                         )
                         Spacer(Modifier.height(9.dp))
@@ -469,7 +464,6 @@ private fun HallsForgeApp() {
                                 }
                             }
                         }
-                    }
                 }
                 HallsForgeAdminStudio(
                     visible = showAdminStudio,
@@ -487,6 +481,50 @@ private fun HallsForgeApp() {
                         startGeneration()
                     },
                 )
+                AnimatedVisibility(
+                    visible = showSidebar,
+                    modifier = Modifier.fillMaxSize(),
+                    enter = fadeIn(tween(140)),
+                    exit = fadeOut(tween(110)),
+                ) {
+                    Box(
+                        Modifier.fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.64f))
+                            .clickable { showSidebar = false },
+                    )
+                }
+                AnimatedVisibility(
+                    visible = showSidebar,
+                    modifier = Modifier.align(Alignment.CenterStart),
+                    enter = fadeIn(tween(120)) + slideInHorizontally(tween(220)) { -it },
+                    exit = fadeOut(tween(90)) + slideOutHorizontally(tween(180)) { -it },
+                ) {
+                    ForgeSidebar(
+                        active = screen,
+                        librarySelected = showLibrary,
+                        unlockedThrough = highestScreen,
+                        busy = busy,
+                        onNavigate = { index ->
+                            navigateTo(index)
+                            showSidebar = false
+                        },
+                        onLibrary = {
+                            showSidebar = false
+                            showLibrary = true
+                            refreshLibrary()
+                        },
+                        onAdmin = {
+                            showSidebar = false
+                            showAdminStudio = true
+                        },
+                        onSettings = {
+                            showSidebar = false
+                            showSettings = true
+                        },
+                        onDismiss = { showSidebar = false },
+                        modifier = Modifier.fillMaxHeight().navigationBarsPadding(),
+                    )
+                }
             }
         }
     }
@@ -536,7 +574,7 @@ private fun BrandSplash() {
 private fun AmbientBackdrop() {
     Box(
         Modifier.fillMaxSize().background(
-            Brush.verticalGradient(colors = listOf(Color(0xFF0B100E), Ink, Ink))
+            Brush.verticalGradient(colors = listOf(Color(0xFF08090C), Ink, Ink))
         )
     )
 }
@@ -569,37 +607,66 @@ private fun ForgeSidebar(
     onLibrary: () -> Unit,
     onAdmin: () -> Unit,
     onSettings: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val runSelected = active == ForgeScreen.GENERATING || active == ForgeScreen.FAILURE
     Column(
-        modifier = Modifier.fillMaxHeight().width(66.dp)
-            .background(Color(0xFF080B0A))
-            .border(BorderStroke(1.dp, Color(0xFF1B211E))),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier.fillMaxHeight().width(278.dp)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF15171C), Color(0xFF0B0C10), Ink),
+                ),
+            )
+            .border(BorderStroke(1.dp, Hairline))
+            .padding(horizontal = 15.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.Start,
     ) {
-        Box(
-            Modifier.padding(top = 11.dp).size(38.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Panel)
-                .border(1.dp, Hairline, RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
         ) {
-            Text("H", color = AccentSoft, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Box(
+                Modifier.size(42.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF343943), Panel)))
+                    .border(1.dp, Color(0xFF454A55), RoundedCornerShape(13.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("H", color = AccentSoft, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("HallsForge", color = Bright, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("ASSET STUDIO", color = Muted, fontSize = 8.sp, letterSpacing = 0.8.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
+                    .background(Panel).border(1.dp, Hairline, RoundedCornerShape(10.dp))
+                    .clickable(onClick = onDismiss),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("×", color = AccentSoft, fontSize = 23.sp, fontWeight = FontWeight.Light)
+            }
         }
-        Spacer(Modifier.height(19.dp))
+        Spacer(Modifier.height(27.dp))
+        Text("WORKSPACE", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+        Spacer(Modifier.height(9.dp))
         ForgeNavItem("01", "CREATE", !librarySelected && active == ForgeScreen.SCRIPT, !busy) { onNavigate(0) }
-        ForgeNavItem("LIB", "LIBRARY", librarySelected, !busy, onLibrary)
+        ForgeNavItem("LIB", "LIBRARY", librarySelected, true, onLibrary)
         ForgeNavItem("02", "RUN", !librarySelected && runSelected, !busy && unlockedThrough >= 1) { onNavigate(1) }
         ForgeNavItem("03", "VIEW", !librarySelected && active == ForgeScreen.PREVIEW, !busy && unlockedThrough >= 2) { onNavigate(2) }
         ForgeNavItem("04", "EXPORT", !librarySelected && active == ForgeScreen.EXPORT, !busy && unlockedThrough >= 3) { onNavigate(3) }
         Spacer(Modifier.weight(1f))
-        Box(Modifier.width(28.dp).height(1.dp).background(Hairline))
-        Spacer(Modifier.height(10.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+        Spacer(Modifier.height(12.dp))
         ForgeNavItem("AD", "ADMIN", false, true, onAdmin)
         ForgeNavItem("SET", "SETTINGS", false, true, onSettings)
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(5.dp))
     }
 }
+
 
 @Composable
 private fun ForgeNavItem(
@@ -609,39 +676,49 @@ private fun ForgeNavItem(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    val itemShape = RoundedCornerShape(11.dp)
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp)
+    val itemShape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
             .clip(itemShape)
-            .background(if (selected) Color(0xFF151B18) else Color.Transparent)
-            .border(1.dp, if (selected) Color(0xFF2C3731) else Color.Transparent, itemShape)
+            .background(if (selected) Color(0xFF1D2026) else Color.Transparent)
+            .border(1.dp, if (selected) Color(0xFF3A3F49) else Color.Transparent, itemShape)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            glyph,
-            color = when {
-                selected -> AccentSoft
-                enabled -> Muted
-                else -> Muted.copy(alpha = 0.38f)
-            },
-            fontSize = if (glyph.length > 2) 9.sp else 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.15.sp,
-        )
+        Box(
+            Modifier.size(35.dp).clip(RoundedCornerShape(10.dp))
+                .background(if (selected) Color(0xFF2B3039) else Color(0xFF14161B)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                glyph,
+                color = when {
+                    selected -> AccentSoft
+                    enabled -> Muted
+                    else -> Muted.copy(alpha = 0.38f)
+                },
+                fontSize = if (glyph.length > 2) 9.sp else 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.15.sp,
+            )
+        }
         Text(
             label,
+            modifier = Modifier.weight(1f),
             color = when {
                 selected -> Bright
                 enabled -> Muted
                 else -> Muted.copy(alpha = 0.38f)
             },
-            fontSize = 7.sp,
+            fontSize = 11.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            letterSpacing = 0.25.sp,
+            letterSpacing = 0.35.sp,
         )
+        if (selected) {
+            Box(Modifier.size(5.dp).background(AccentSoft, CircleShape))
+        }
     }
 }
 
@@ -651,6 +728,7 @@ private fun AppHeader(
     connected: Boolean,
     configured: Boolean,
     pageLabel: String,
+    onMenu: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val statusColor = when {
@@ -663,13 +741,39 @@ private fun AppHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-            Text("HallsForge", color = Bright, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Text(pageLabel, color = Muted, fontSize = 9.sp, letterSpacing = 0.25.sp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
+                    .background(Panel).border(1.dp, Hairline, RoundedCornerShape(12.dp))
+                    .clickable(onClick = onMenu),
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(Modifier.size(18.dp)) {
+                    val left = 1.5.dp.toPx()
+                    val right = size.width - left
+                    for (index in 0..2) {
+                        val y = (3.5f + index * 5.5f).dp.toPx()
+                        drawLine(
+                            color = AccentSoft,
+                            start = Offset(left, y),
+                            end = Offset(right, y),
+                            strokeWidth = 1.7.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                Text("HallsForge", color = Bright, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(pageLabel, color = Muted, fontSize = 9.sp, letterSpacing = 0.25.sp)
+            }
         }
         Row(
             modifier = Modifier.clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF101513))
+                .background(Panel)
                 .border(1.dp, Hairline, RoundedCornerShape(20.dp))
                 .clickable(onClick = onSettings)
                 .padding(horizontal = 9.dp, vertical = 7.dp),
@@ -721,7 +825,7 @@ private fun ScriptScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Box(Modifier.size(6.dp).background(Color(0xFF82B99A), CircleShape))
+                    Box(Modifier.size(6.dp).background(Color(0xFFD4DAE4), CircleShape))
                     Text("main.py", color = Bright, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
                 }
                 Text(
@@ -833,7 +937,7 @@ private fun GenerateScreen(
                 ) {
                     Box(
                         Modifier.size(25.dp).clip(CircleShape)
-                            .background(if (done) Color(0xFF10281C) else Panel)
+                            .background(if (done) Color(0xFF202329) else Panel)
                             .border(1.dp, if (done) Success.copy(alpha = 0.6f) else if (current) Warning.copy(alpha = 0.75f) else Hairline, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -934,7 +1038,7 @@ private fun PreviewScreen(
         }
         Box(
             modifier = Modifier.weight(1f).fillMaxWidth()
-                .clip(RoundedCornerShape(17.dp)).background(Color(0xFF0A0E0C))
+                .clip(RoundedCornerShape(17.dp)).background(Color(0xFF090A0D))
                 .border(1.dp, Color(0xFF202923), RoundedCornerShape(17.dp)),
             contentAlignment = Alignment.Center,
         ) {
@@ -955,7 +1059,7 @@ private fun PreviewScreen(
                 Text(
                     "GLB  ·  $sizeLabel",
                     modifier = Modifier.align(Alignment.BottomStart).padding(11.dp)
-                        .clip(RoundedCornerShape(7.dp)).background(Color(0xCC080B0A))
+                        .clip(RoundedCornerShape(7.dp)).background(Color(0xCC08090C))
                         .padding(horizontal = 8.dp, vertical = 5.dp),
                     color = Bright.copy(alpha = 0.8f),
                     fontSize = 9.sp,
@@ -1027,7 +1131,7 @@ private fun ExportScreen(
         }
         Box(
             modifier = Modifier.weight(1f).fillMaxWidth()
-                .clip(RoundedCornerShape(17.dp)).background(Color(0xFF0A0E0C))
+                .clip(RoundedCornerShape(17.dp)).background(Color(0xFF090A0D))
                 .border(1.dp, Color(0xFF202923), RoundedCornerShape(17.dp)),
             contentAlignment = Alignment.Center,
         ) {
@@ -1043,7 +1147,7 @@ private fun ExportScreen(
             Text(
                 "GLB  ·  $sizeLabel",
                 modifier = Modifier.align(Alignment.BottomStart).padding(11.dp)
-                    .clip(RoundedCornerShape(7.dp)).background(Color(0xCC080B0A))
+                    .clip(RoundedCornerShape(7.dp)).background(Color(0xCC08090C))
                     .padding(horizontal = 8.dp, vertical = 5.dp),
                 color = Bright.copy(alpha = 0.8f),
                 fontSize = 9.sp,
