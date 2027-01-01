@@ -157,6 +157,9 @@ private fun HallsForgeApp() {
     var libraryScripts by remember { mutableStateOf<List<LibraryScriptSummary>>(emptyList()) }
     var libraryLoading by remember { mutableStateOf(false) }
     var libraryError by remember { mutableStateOf<String?>(null) }
+    var showAdminStudio by remember { mutableStateOf(false) }
+    var adminToken by remember { mutableStateOf("") }
+    var adminName by remember { mutableStateOf("") }
 
     val refreshLibrary: () -> Unit = {
         val endpoint = gatewayUrl
@@ -339,6 +342,7 @@ private fun HallsForgeApp() {
                         connected = connectionOnline,
                         configured = gatewayUrl.isNotBlank(),
                         onSettings = { showSettings = true },
+                        onAdminStudio = { showAdminStudio = true },
                     )
                     Spacer(Modifier.height(17.dp))
                     if (screen != ForgeScreen.FAILURE && !showLibrary) {
@@ -455,6 +459,22 @@ private fun HallsForgeApp() {
                     }
                     }
                 }
+                HallsForgeAdminStudio(
+                    visible = showAdminStudio,
+                    gatewayUrl = gatewayUrl,
+                    engineVersion = engineVersion,
+                    token = adminToken,
+                    administrator = adminName,
+                    onTokenChange = { adminToken = it },
+                    onAdministratorChange = { adminName = it },
+                    onClose = { showAdminStudio = false },
+                    onTest = { source ->
+                        script = source
+                        showAdminStudio = false
+                        errorMessage = null
+                        startGeneration()
+                    },
+                )
                 if (showBrandSplash) {
                     BrandSplash()
                 }
@@ -532,7 +552,7 @@ private fun rememberFramePhase(periodMillis: Long): Float {
 
 
 @Composable
-private fun AppHeader(connected: Boolean, configured: Boolean, onSettings: () -> Unit) {
+private fun AppHeader(connected: Boolean, configured: Boolean, onSettings: () -> Unit, onAdminStudio: () -> Unit) {
     val pulse = rememberFramePhase(1100L)
     val ledAlpha = if (connected) 0.48f + (0.52f * (0.5f + 0.5f * kotlin.math.sin(pulse * 6.28318f))) else 1f
     Row(
@@ -557,7 +577,18 @@ private fun AppHeader(connected: Boolean, configured: Boolean, onSettings: () ->
                 Text("3D asset studio", color = Muted, fontSize = 11.sp)
             }
         }
-        Row(
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(
+                "Admin Studio",
+                color = AccentSoft,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(9.dp))
+                    .background(Panel)
+                    .clickable(onClick = onAdminStudio)
+                    .padding(horizontal = 9.dp, vertical = 9.dp),
+            )
+            Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(12.dp))
                 .background(Panel)
@@ -580,6 +611,7 @@ private fun AppHeader(connected: Boolean, configured: Boolean, onSettings: () ->
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
             )
+            }
         }
     }
 }
