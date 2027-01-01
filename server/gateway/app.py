@@ -18,6 +18,11 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+try:
+    from .library import router as library_router
+except ImportError:  # `uvicorn app:app --app-dir server/gateway`
+    from library import router as library_router
+
 GITHUB_API = "https://api.github.com"
 REPOSITORY = os.getenv("HALLSFORGE_REPOSITORY", "jaydencyril67/HallsForge")
 WORKFLOW = "generate-asset.yml"
@@ -46,6 +51,7 @@ GLOBAL_HOURLY_LIMIT = _positive_limit("HALLSFORGE_GLOBAL_HOURLY_LIMIT", 30, 1000
 GLOBAL_DAILY_LIMIT = _positive_limit("HALLSFORGE_GLOBAL_DAILY_LIMIT", 100, 1000)
 
 app = FastAPI(title="HallsForge Generation Gateway", version="0.12.0")
+app.include_router(library_router)
 _submission_lock = asyncio.Lock()
 _RATE_KEY_PATTERN = re.compile(r"\[client:([0-9a-f]{32})\]")
 
