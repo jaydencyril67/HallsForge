@@ -251,9 +251,28 @@ The APK calls the HallsForge gateway. The gateway holds the private GitHub Actio
 
 ### Deploy the generation gateway
 
-The root `render.yaml` Blueprint is configured for a **Render Free web service** in Frankfurt. It uses the repository's Dockerfile, the `/health` health check and Render's injected `PORT`; it does not provision a paid service, persistent disk, database or Key Value instance. The Android app defaults to `https://hallsforge-gateway.onrender.com` and allows an alternative URL in Service Settings.
+Create a **Web Service** directly in the Render Dashboard; this repository intentionally has no Render Blueprint or `render.yaml` file. Connect `jaydencyril67/HallsForge` and select the `main` branch. Configure the service as follows:
 
-When creating the Blueprint in Render, choose the free service configuration and set `HALLSFORGE_GITHUB_TOKEN` as a private environment secret. Use a fine-grained token restricted to this repository with **Actions: Read and write** permission. The credential must never be placed in the APK, app settings, client source or user script. The `HALLSFORGE_REPOSITORY` value and quota settings are supplied by `render.yaml`.
+| Render setting | Value |
+| --- | --- |
+| Name | `hallsforge-gateway` |
+| Language/runtime | Docker |
+| Dockerfile path | `server/gateway/Dockerfile` |
+| Docker build context | `.` (repository root) |
+| Health check path | `/health` |
+| Instance type | Free |
+| Region | Frankfurt (or the closest available region) |
+
+Add these environment variables manually in Render:
+
+- `HALLSFORGE_GITHUB_TOKEN`: required private fine-grained GitHub token, restricted to this repository with **Actions: Read and write** permission.
+- `HALLSFORGE_REPOSITORY`: `jaydencyril67/HallsForge`.
+- `HALLSFORGE_PER_CLIENT_HOURLY_LIMIT`: `5`.
+- `HALLSFORGE_PER_CLIENT_DAILY_LIMIT`: `20`.
+- `HALLSFORGE_GLOBAL_HOURLY_LIMIT`: `30`.
+- `HALLSFORGE_GLOBAL_DAILY_LIMIT`: `100`.
+
+Do not put the GitHub token in the APK, app settings, client source or user script. Render injects `PORT`; the Dockerfile already starts Uvicorn on that port. The Android app defaults to `https://hallsforge-gateway.onrender.com`; if Render assigns a different hostname, update the URL in the app's Service Settings.
 
 Render Free web services can spin down after 15 minutes without inbound traffic and take about a minute to wake. Their local filesystem is ephemeral, so the gateway keeps no job state or generated assets there. GitHub Actions is the source of truth for job status and generated files. Artifact downloads use an 8 MiB in-memory spool threshold and stream the GLB response instead of loading the full archive and asset into RAM.
 
