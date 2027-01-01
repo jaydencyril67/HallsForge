@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hallsforge"
-version = "0.14.0"
+version = "0.15.0"
 description = "A procedural 3D geometry engine with specialised UV-mapped asset generators, physical surface detail, neutral clay previews, and GLB export."
 readme = "README.md"
 requires-python = ">=3.11"
