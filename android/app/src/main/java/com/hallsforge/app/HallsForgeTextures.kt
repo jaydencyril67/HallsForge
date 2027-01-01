@@ -61,13 +61,18 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 internal val HallsForgeTextureMapTypes = listOf(
     "Base Color",
     "Normal",
+    "Normal (OpenGL +Y)",
+    "Normal (DirectX -Y)",
     "Roughness",
     "Metallic",
     "Ambient Occlusion",
+    "ORM (Occlusion/Roughness/Metallic)",
     "Height / Displacement",
     "Opacity / Alpha",
     "Emissive",
@@ -115,6 +120,77 @@ internal object HallsForgeTextureStore {
             ?.sortedWith(compareByDescending<HallsForgeTexture> { it.createdAtMillis }.thenBy { it.name.lowercase(Locale.ROOT) })
             ?.toList()
             ?: emptyList()
+    }
+
+    /**
+     * Create a short-lived ZIP bundle of enabled maps for one or more isolated
+     * generation jobs. The original library files are never rewritten.
+     */
+    fun createBundle(context: Context): File {
+        val enabled = list(context).filter { it.enabledForUse && it.mapType != "Other" }
+        require(enabled.isNotEmpty()) {
+            "No textures are enabled. Enable at least one map or switch to Textureless mode."
+        }
+        require(enabled.size <= 128) { "A generation can use at most 128 texture maps." }
+        val totalBytes = enabled.sumOf { it.sizeBytes }
+        require(totalBytes <= 40L * 1024L * 1024L) {
+            "Enabled textures exceed the 40 MB generation bundle limit. Disable unused maps."
+        }
+        val totalPixels = enabled.sumOf { it.widthPx.toLong() * it.heightPx.toLong() }
+        require(totalPixels <= 64_000_000L) {
+            "Enabled textures exceed the 64-million decoded-pixel generation budget. Disable unused maps."
+        }
+
+        val manifest = JSONObject()
+            .put("schema_version", 1)
+            .put("textures", org.json.JSONArray())
+        val records = manifest.getJSONArray("textures")
+        enabled.forEach { texture ->
+            val normalY = when (texture.mapType) {
+                "Normal (DirectX -Y)" -> "directx"
+                else -> "opengl"
+            }
+            records.put(
+                JSONObject()
+                    .put("id", texture.id)
+                    .put("name", texture.name)
+                    .put("file_name", "textures/" + texture.id + "/" + texture.file.name)
+                    .put("mime_type", texture.mimeType)
+                    .put("sha256", texture.sha256)
+                    .put("width_px", texture.widthPx)
+                    .put("height_px", texture.heightPx)
+                    .put("map_group", texture.mapGroup)
+                    .put("map_type", texture.mapType)
+                    .put("normal_y", normalY)
+                    .put("enabled", true)
+            )
+        }
+
+        val destination = File(
+            context.cacheDir,
+            "hallsforge-textures-" + UUID.randomUUID().toString().replace("-", "") + ".zip",
+        )
+        try {
+            ZipOutputStream(FileOutputStream(destination)).use { zip ->
+                zip.setLevel(1)
+                enabled.forEach { texture ->
+                    val entryName = "textures/" + texture.id + "/" + texture.file.name
+                    zip.putNextEntry(ZipEntry(entryName))
+                    FileInputStream(texture.file).use { input -> input.copyTo(zip, 32 * 1024) }
+                    zip.closeEntry()
+                }
+                zip.putNextEntry(ZipEntry("manifest.json"))
+                zip.write(manifest.toString().toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+            require(destination.isFile && destination.length() in 1L..(40L * 1024L * 1024L)) {
+                "The generated texture bundle exceeds 40 MB."
+            }
+            return destination
+        } catch (exception: Exception) {
+            destination.delete()
+            throw exception
+        }
     }
 
     fun importTexture(context: Context, uri: Uri): HallsForgeTextureImportResult {
@@ -348,10 +424,12 @@ internal object HallsForgeTextureStore {
         val stem = name.replace(Regex("(?i)\\.(jpg|jpeg|png|webp)$"), "")
         val suffixes = listOf(
             "Base Color" to listOf("basecolor", "base_color", "albedo", "diffuse", "diff", "color"),
-            "Normal" to listOf("normaldx", "normalgl", "normal"),
+            "Normal (DirectX -Y)" to listOf("normaldx"),
+            "Normal (OpenGL +Y)" to listOf("normalgl", "normal"),
             "Roughness" to listOf("roughness", "rough"),
             "Metallic" to listOf("metallic", "metalness", "metal"),
             "Ambient Occlusion" to listOf("ambientocclusion", "ambient_occlusion", "occlusion", "ao"),
+            "ORM (Occlusion/Roughness/Metallic)" to listOf("orm"),
             "Height / Displacement" to listOf("displacement", "height", "disp"),
             "Opacity / Alpha" to listOf("opacity", "alpha", "mask"),
             "Emissive" to listOf("emissive", "emission", "emit"),
@@ -426,6 +504,8 @@ private val TextureAccent = Color(0xFFD9DDE3)
 @Composable
 internal fun HallsForgeTexturesScreen(
     textures: List<HallsForgeTexture>,
+    textureMode: String,
+    onTextureModeChange: (String) -> Unit,
     loading: Boolean,
     error: String?,
     notice: String?,
@@ -477,6 +557,27 @@ internal fun HallsForgeTexturesScreen(
             }
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextureFilterChip("TEXTURED", textureMode == "TEXTURED") {
+                onTextureModeChange("TEXTURED")
+            }
+            TextureFilterChip("TEXTURELESS", textureMode == "TEXTURELESS") {
+                onTextureModeChange("TEXTURELESS")
+            }
+        }
+        Text(
+            if (textureMode == "TEXTURED")
+                "Enabled PBR maps are bundled for generation. Original library images remain unchanged."
+            else
+                "Geometry-only clay output. Imported textures stay stored and are not sent to the worker.",
+            color = TextureMuted,
+            fontSize = 8.sp,
+            lineHeight = 12.sp,
+        )
         TextureTextAction("＋  IMPORT JPG / PNG / WEBP", block = true, onClick = onImport)
 
         Box(
@@ -606,7 +707,7 @@ internal fun HallsForgeTexturesScreen(
         }
 
         Text(
-            "Stored locally on this device. READY / DISABLED is a library setting for Step 2; textures are not applied to generated models yet.",
+            "Enabled maps are uploaded as a temporary, checksum-verified generation bundle. The reusable originals stay in this library.",
             color = TextureMuted,
             fontSize = 8.sp,
             lineHeight = 11.sp,

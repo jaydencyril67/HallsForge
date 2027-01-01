@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import struct
 from pathlib import Path
@@ -89,11 +90,28 @@ def _deduplicate_export_vertices(vertices, faces, uv, streams):
 
 def _to_trimesh(mesh,*,include_normals=True,include_tangents=True,
                 include_custom_attributes=True,material=None,
-                world_transform=None,ambient_occlusion=None):
+                world_transform=None,ambient_occlusion=None,
+                material_cache=None,image_cache=None,uv_cache=None):
     import trimesh
     from .normals import compute_corner_normals,compute_tangents,compute_vertex_normals
 
     geometry_only = material is None
+    if material is not None and material.has_textures and mesh.corner_uvs is None and mesh.uvs is None:
+        # Keep the caller's geometry untouched. UV unwrapping runs on the
+        # temporary export mesh only and preserves geometry topology.
+        from .uv import unwrap_uv
+        try:
+            cache_key = id(mesh)
+            cached = uv_cache.get(cache_key) if uv_cache is not None else None
+            if cached is None:
+                cached = unwrap_uv(mesh)
+                if uv_cache is not None:
+                    uv_cache[cache_key] = cached
+            mesh = cached
+        except Exception as exc:
+            raise ExportError(
+                "This textured mesh has no UV map and automatic UV unwrapping failed: " + str(exc)
+            ) from exc
     if material is None:
         material = DEFAULT_CLAY
     if not isinstance(material, Material):
@@ -171,9 +189,15 @@ def _to_trimesh(mesh,*,include_normals=True,include_tangents=True,
     vertices, faces, uv, streams = _deduplicate_export_vertices(
         vertices, faces, uv, streams
     )
-    visual=trimesh.visual.TextureVisuals(
-        uv=uv, material=material.to_trimesh_material()
-    )
+    cache_key = material if material is not None else DEFAULT_CLAY
+    visual_material = None
+    if material_cache is not None:
+        visual_material = material_cache.get(cache_key)
+    if visual_material is None:
+        visual_material = material.to_trimesh_material(image_cache) if material is not None else DEFAULT_CLAY.to_trimesh_material(image_cache)
+        if material_cache is not None:
+            material_cache[cache_key] = visual_material
+    visual=trimesh.visual.TextureVisuals(uv=uv, material=visual_material)
     geometry=trimesh.Trimesh(vertices=vertices,faces=faces,visual=visual,
                               process=False)
     return geometry,streams
@@ -391,12 +415,143 @@ def _patch_glb_streams(data,streams_by_mesh,*,strip_materials=False):
             struct.pack("<II",len(binary_bytes),BIN_CHUNK)+binary_bytes)
 
 
+def _deduplicate_glb_images(data):
+    """Deduplicate byte-identical embedded images and compact the BIN chunk."""
+    import copy
+    import hashlib
+
+    offset=12
+    document=None
+    binary=bytearray()
+    while offset+8<=len(data):
+        length,chunk_type=struct.unpack_from("<II",data,offset)
+        offset+=8
+        payload=data[offset:offset+length]
+        if len(payload)!=length:
+            raise ExportError("GLB contains a truncated chunk while deduplicating images.")
+        if chunk_type==JSON_CHUNK:
+            document=json.loads(payload.decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+        elif chunk_type==BIN_CHUNK:
+            binary.extend(payload)
+        offset+=length
+    if document is None or not document.get("images") or not document.get("bufferViews"):
+        return data
+
+    views=document["bufferViews"]
+    images=document["images"]
+    image_index_map={}
+    image_view_map={}
+    image_signatures={}
+    duplicate_views=set()
+    for image_index,image in enumerate(images):
+        view_index=image.get("bufferView")
+        if view_index is None or not isinstance(view_index,int) or not 0<=view_index<len(views):
+            continue
+        view=views[view_index]
+        start=int(view.get("byteOffset",0))
+        length=int(view.get("byteLength",0))
+        payload=bytes(binary[start:start+length])
+        if len(payload)!=length:
+            raise ExportError("GLB image bufferView extends beyond the binary chunk.")
+        key=(image.get("mimeType",""),hashlib.sha256(payload).digest(),length)
+        previous=image_signatures.get(key)
+        if previous is None:
+            image_signatures[key]=(image_index,view_index)
+            image_index_map[image_index]=image_index
+            image_view_map[image_index]=view_index
+        else:
+            image_index_map[image_index]=previous[0]
+            image_view_map[image_index]=previous[1]
+            # If trimesh already reused the same bufferView, keep the canonical
+            # view. Only a distinct duplicate payload view is removed.
+            if view_index != previous[1]:
+                duplicate_views.add(view_index)
+
+    # Do not remove a duplicate image view if some non-image accessor also
+    # references it. In normal glTF exports these are image-only bufferViews.
+    non_image_views=set()
+    for accessor in document.get("accessors",[]):
+        if isinstance(accessor.get("bufferView"),int):
+            non_image_views.add(accessor["bufferView"])
+        sparse=accessor.get("sparse",{})
+        for field in ("indices","values"):
+            view=sparse.get(field,{})
+            if isinstance(view.get("bufferView"),int):
+                non_image_views.add(view["bufferView"])
+    remove_views=duplicate_views-non_image_views
+
+    new_images=[]
+    old_to_new_image={}
+    for old_index,image in enumerate(images):
+        canonical=image_index_map.get(old_index,old_index)
+        canonical_image=copy.deepcopy(images[canonical])
+        if canonical not in old_to_new_image:
+            old_to_new_image[canonical]=len(new_images)
+            new_images.append(canonical_image)
+        old_to_new_image[old_index]=old_to_new_image[canonical]
+
+    for texture in document.get("textures",[]):
+        if isinstance(texture.get("source"),int):
+            texture["source"]=old_to_new_image.get(texture["source"],texture["source"])
+
+    if remove_views:
+        new_views=[]
+        view_remap={}
+        new_binary=bytearray()
+        for old_index,view in enumerate(views):
+            if old_index in remove_views:
+                continue
+            view_copy=copy.deepcopy(view)
+            buffer_index=int(view_copy.get("buffer",0))
+            if buffer_index != 0:
+                # HallsForge exports a single GLB BIN buffer; preserve unknown
+                # external buffer views without trying to rewrite them.
+                view_remap[old_index]=len(new_views)
+                new_views.append(view_copy)
+                continue
+            start=int(view.get("byteOffset",0))
+            length=int(view.get("byteLength",0))
+            payload=bytes(binary[start:start+length])
+            while len(new_binary)%4:
+                new_binary.append(0)
+            view_copy["byteOffset"]=len(new_binary)
+            new_binary.extend(payload)
+            view_remap[old_index]=len(new_views)
+            new_views.append(view_copy)
+        for accessor in document.get("accessors",[]):
+            if isinstance(accessor.get("bufferView"),int):
+                accessor["bufferView"]=view_remap[accessor["bufferView"]]
+            sparse=accessor.get("sparse",{})
+            for field in ("indices","values"):
+                entry=sparse.get(field,{})
+                if isinstance(entry.get("bufferView"),int):
+                    entry["bufferView"]=view_remap[entry["bufferView"]]
+        for image in new_images:
+            if isinstance(image.get("bufferView"),int):
+                image["bufferView"]=view_remap[image["bufferView"]]
+        document["bufferViews"]=new_views
+        binary=new_binary
+
+    document["images"]=new_images
+    while len(binary)%4:
+        binary.append(0)
+    document["buffers"][0]["byteLength"]=len(binary)
+    json_bytes=json.dumps(document,separators=(",",":"),ensure_ascii=False).encode("utf-8")
+    json_bytes+=b" "*((-len(json_bytes))%4)
+    binary_bytes=bytes(binary)
+    total=12+8+len(json_bytes)+8+len(binary_bytes)
+    return (struct.pack("<4sII",MAGIC,VERSION,total)+
+            struct.pack("<II",len(json_bytes),JSON_CHUNK)+json_bytes+
+            struct.pack("<II",len(binary_bytes),BIN_CHUNK)+binary_bytes)
+
+
 def _write_glb(trimesh_scene,path,streams_by_mesh=None,*,geometry_only=False):
     try:
         data=trimesh_scene.export(file_type="glb")
         if not isinstance(data,(bytes,bytearray)):
             raise ExportError("GLB exporter returned no binary payload.")
         data=_patch_glb_streams(bytes(data),streams_by_mesh or {},strip_materials=geometry_only)
+        data=_deduplicate_glb_images(data)
         target=Path(path)
         if target.suffix.lower()!=".glb":
             target=target.with_suffix(".glb")
@@ -417,21 +572,29 @@ def export_glb(mesh: Mesh,path,name="HallsForge Asset",*,
         raise TypeError("export_glb expects a HallsForge Mesh.")
     if not len(mesh.triangulated_faces()):
         raise ExportError("Cannot export an empty mesh.")
+    force_textureless=os.getenv("HALLSFORGE_TEXTURE_MODE","TEXTURED").strip().upper() in {
+        "TEXTURELESS","OFF","DISABLED","0","FALSE"
+    }
+    effective_material=None if force_textureless else material
     if include_tangents is None:
-        include_tangents = material is not None
+        include_tangents = effective_material is not None
     elif not isinstance(include_tangents,bool):
         raise TypeError("include_tangents must be boolean or None.")
     try:
         import trimesh
+        material_cache={}
+        image_cache={}
+        uv_cache={}
         geometry,streams=_to_trimesh(
             mesh,include_normals=include_normals,
             include_tangents=include_tangents,
             include_custom_attributes=include_custom_attributes,
-            material=material,
+            material=effective_material,
+            material_cache=material_cache,image_cache=image_cache,uv_cache=uv_cache,
         )
         scene=trimesh.Scene()
         scene.add_geometry(geometry,geom_name=name,node_name=name)
-        return _write_glb(scene,path,{name:streams},geometry_only=material is None)
+        return _write_glb(scene,path,{name:streams},geometry_only=effective_material is None)
     except ExportError:
         raise
     except Exception as exc:
@@ -441,58 +604,73 @@ def export_glb(mesh: Mesh,path,name="HallsForge Asset",*,
 
 def export_scene_glb(scene,path,*,include_normals=True,include_tangents: bool | None=None,
                      include_custom_attributes=True,material: Material | None=None):
-    """Export shared scene geometry and mesh-level vertex streams to GLB."""
+    """Export shared scene geometry with optional per-node reusable PBR materials."""
     from .scene import Scene
     if not isinstance(scene,Scene):
         raise TypeError("export_scene_glb expects a HallsForge Scene.")
-    if include_tangents is None:
-        include_tangents = material is not None
-    elif not isinstance(include_tangents,bool):
-        raise TypeError("include_tangents must be boolean or None.")
+    if material is not None and not isinstance(material,Material):
+        raise TypeError("material must be a HallsForge Material or None.")
+    force_textureless=os.getenv("HALLSFORGE_TEXTURE_MODE","TEXTURED").strip().upper() in {
+        "TEXTURELESS","OFF","DISABLED","0","FALSE"
+    }
+    global_material=None if force_textureless else material
     try:
         import trimesh
         output=trimesh.Scene(base_frame=scene.root.name)
         content_cache={}
         export_context_cache={}
         streams_by_mesh={}
+        material_cache={}
+        image_cache={}
+        uv_cache={}
         instances=list(scene.mesh_instances())
+        node_materials={
+            id(node): (None if force_textureless else node.material or global_material)
+            for node,_ in instances
+        }
+        if include_tangents is None:
+            include_tangents=any(value is not None for value in node_materials.values())
+        elif not isinstance(include_tangents,bool):
+            raise TypeError("include_tangents must be boolean or None.")
+        geometry_only=not any(value is not None for value in node_materials.values())
         occlusion_by_node=(
-            scene_ambient_occlusion(instances) if material is None else {}
+            scene_ambient_occlusion(instances)
+            if any(value is None for value in node_materials.values()) else {}
         )
         for node,world in instances:
+            node_material=node_materials[id(node)]
+            if node_material is not None and not isinstance(node_material,Material):
+                raise TypeError("Scene node material must be a HallsForge Material or None.")
             labels=[]
             current=node
             while current is not None and current is not scene.root:
                 labels.append(current.name)
                 current=current.parent
             node_path="/".join(reversed(labels))
-            # A shared datablock at the same linear transform has identical
-            # local attributes and node-local preview shading. Translation is
-            # stored on the node; each placement keeps its own contact AO.
-            ambient_occlusion=occlusion_by_node.get(id(node))
+            ambient_occlusion=occlusion_by_node.get(id(node)) if node_material is None else None
+            material_key=hash(node_material) if node_material is not None else None
             context_key=(
                 id(node.mesh),
                 np.ascontiguousarray(world[:3,:3]).tobytes(),
                 id(ambient_occlusion),
+                material_key,
             )
             geometry_name=export_context_cache.get(context_key)
             if geometry_name is not None:
-                output.graph.update(frame_to=node_path,matrix=world,
-                                    geometry=geometry_name)
+                output.graph.update(frame_to=node_path,matrix=world,geometry=geometry_name)
                 continue
 
-            # Different rotations/scales get fresh world-dependent clay
-            # streams. They are only merged later if the final exported data
-            # is still byte-identical.
             geometry,streams=_to_trimesh(
                 node.mesh,include_normals=include_normals,
                 include_tangents=include_tangents,
                 include_custom_attributes=include_custom_attributes,
-                material=material,
+                material=node_material,
                 world_transform=world,
                 ambient_occlusion=ambient_occlusion,
+                material_cache=material_cache,image_cache=image_cache,
+                uv_cache=uv_cache,
             )
-            content_key=_export_geometry_signature(geometry,streams)
+            content_key=(_export_geometry_signature(geometry,streams),material_key)
             geometry_name=None
             for candidate_name in content_cache.get(content_key,()):
                 if _export_streams_equivalent(streams_by_mesh[candidate_name],streams):
@@ -505,12 +683,11 @@ def export_scene_glb(scene,path,*,include_normals=True,include_tangents: bool | 
                 content_cache.setdefault(content_key,[]).append(geometry_name)
                 streams_by_mesh[geometry_name]=streams
             else:
-                output.graph.update(frame_to=node_path,matrix=world,
-                                    geometry=geometry_name)
+                output.graph.update(frame_to=node_path,matrix=world,geometry=geometry_name)
             export_context_cache[context_key]=geometry_name
         if not output.geometry:
             raise ExportError("Scene contains no mesh instances to export.")
-        return _write_glb(output,path,streams_by_mesh,geometry_only=material is None)
+        return _write_glb(output,path,streams_by_mesh,geometry_only=geometry_only)
     except ExportError:
         raise
     except Exception as exc:

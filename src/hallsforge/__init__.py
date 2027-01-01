@@ -18,7 +18,8 @@ from .asset_generators import (
     asset_generator_names, build_asset, make_door, make_window,
     make_staircase, make_table, make_gear,
 )
-from .materials import DEFAULT_CLAY, DEFAULT_POLISHED_METAL, Material
+from .materials import DEFAULT_CLAY, DEFAULT_POLISHED_METAL, Material, TextureMap
+from .texture_library import TextureAsset, TextureLibrary
 from .export import export_glb, export_scene_glb, validate_glb
 from .implicit import ImplicitField, Metaball, MetaballField, SphereField
 from .mesh import Mesh
@@ -78,7 +79,7 @@ __all__ = [
     "OperationSpec", "SocketRef", "BezierCurve", "BezierSurfacePatch",
     "CatmullRomSpline", "ExportError",
     "GeometryError", "ImplicitField", "Mesh", "Metaball", "MetaballField",
-    "Material", "DEFAULT_CLAY", "DEFAULT_POLISHED_METAL", "polish_mesh",
+    "Material", "TextureMap", "TextureAsset", "TextureLibrary", "DEFAULT_CLAY", "DEFAULT_POLISHED_METAL", "polish_mesh",
     "ParametricSurface", "Scene", "SceneNode", "SphereField", "VoxelVolume",
     "bevel_edges", "bezier_surface_patch", "boolean_mesh", "bridge_loops",
     "clear_uv_seams", "compose_transform", "compute_corner_normals",

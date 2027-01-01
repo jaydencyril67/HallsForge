@@ -141,6 +141,11 @@ private data class BatchAssetDraft(
     val script: String,
 )
 
+private data class HallsForgeTextureBundleCapability(
+    val bundleId: String,
+    val token: String,
+)
+
 private data class BatchAssetUiState(
     val draftId: String,
     val jobId: String,
@@ -197,6 +202,14 @@ private fun HallsForgeApp() {
     var showSidebar by remember { mutableStateOf(false) }
     var showAssets by remember { mutableStateOf(false) }
     var showTextures by remember { mutableStateOf(false) }
+    var textureMode by remember {
+        mutableStateOf(
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString("texture_mode", "TEXTURELESS")
+                ?.takeIf { it == "TEXTURED" || it == "TEXTURELESS" }
+                ?: "TEXTURELESS"
+        )
+    }
     var textureItems by remember { mutableStateOf<List<HallsForgeTexture>>(emptyList()) }
     var textureLoading by remember { mutableStateOf(false) }
     var textureError by remember { mutableStateOf<String?>(null) }
@@ -249,6 +262,15 @@ private fun HallsForgeApp() {
             } finally {
                 assetsLoading = false
             }
+        }
+    }
+
+    val changeTextureMode: (String) -> Unit = { selected ->
+        val normalized = selected.trim().uppercase()
+        if (normalized == "TEXTURED" || normalized == "TEXTURELESS") {
+            textureMode = normalized
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putString("texture_mode", normalized).apply()
         }
     }
 
@@ -363,6 +385,7 @@ private fun HallsForgeApp() {
             screen = ForgeScreen.SCRIPT
         } else {
             val submittedScript = script
+            val submittedTextureMode = textureMode
             batchRunActive = false
             val endpoint = gatewayUrl
             busy = true
@@ -385,7 +408,21 @@ private fun HallsForgeApp() {
                     val id = UUID.randomUUID().toString().replace("-", "")
                     jobId = id
                     val runId = withContext(Dispatchers.IO) {
-                        HallsForgeGatewayClient.dispatchGeneration(endpoint, id, submittedScript)
+                        val capability = if (submittedTextureMode == "TEXTURED") {
+                            val bundle = HallsForgeTextureStore.createBundle(context)
+                            try {
+                                HallsForgeGatewayClient.uploadTextureBundle(endpoint, bundle)
+                            } finally {
+                                bundle.delete()
+                            }
+                        } else null
+                        HallsForgeGatewayClient.dispatchGeneration(
+                            endpoint,
+                            id,
+                            submittedScript,
+                            submittedTextureMode,
+                            capability,
+                        )
                     }
                     stage = "Waiting for a HallsForge runner"
                     progress = 5
@@ -492,6 +529,7 @@ private fun HallsForgeApp() {
             }
             else -> {
                 val endpoint = gatewayUrl
+                val generationTextureMode = textureMode
                 val submitted = batchDrafts.mapIndexed { index, draft ->
                     BatchAssetUiState(
                         draftId = draft.id,
@@ -514,6 +552,17 @@ private fun HallsForgeApp() {
 
                 scope.launch {
                     try {
+                        val textureCapability = if (generationTextureMode == "TEXTURED") {
+                            withContext(Dispatchers.IO) {
+                                val bundle = HallsForgeTextureStore.createBundle(context)
+                                try {
+                                    HallsForgeGatewayClient.uploadTextureBundle(endpoint, bundle)
+                                } finally {
+                                    bundle.delete()
+                                }
+                            }
+                        } else null
+
                         // Each request gets its own id and workflow. The gateway serializes
                         // quota checks while GitHub runs the accepted jobs independently.
                         val dispatchResults = coroutineScope {
@@ -524,6 +573,8 @@ private fun HallsForgeApp() {
                                             endpoint,
                                             pending.jobId,
                                             pending.script,
+                                            generationTextureMode,
+                                            textureCapability,
                                         )
                                         pending.copy(
                                             runId = id,
@@ -871,6 +922,17 @@ private fun HallsForgeApp() {
                         } else if (showTextures) {
                             HallsForgeTexturesScreen(
                                 textures = textureItems,
+                                textureMode = textureMode,
+                                onTextureModeChange = { selectedMode ->
+                                    if (selectedMode == "TEXTURED" &&
+                                        textureItems.none { it.enabledForUse && it.mapType != "Other" }
+                                    ) {
+                                        textureError = "Enable at least one supported PBR map before selecting Textured mode."
+                                    } else {
+                                        textureError = null
+                                        changeTextureMode(selectedMode)
+                                    }
+                                },
                                 loading = textureLoading,
                                 error = textureError,
                                 notice = textureNotice,
@@ -2820,8 +2882,77 @@ private object HallsForgeGatewayClient {
             ?: throw IllegalStateException("The gateway did not report its engine version.")
     }
 
-    fun dispatchGeneration(baseUrl: String, jobId: String, script: String): Long {
-        val body = JSONObject().put("job_id", jobId).put("script", script)
+    fun uploadTextureBundle(baseUrl: String, bundleFile: File): HallsForgeTextureBundleCapability {
+        require(bundleFile.isFile && bundleFile.length() in 1L..(40L * 1024L * 1024L)) {
+            "Texture bundle is missing or exceeds the 40 MB upload limit."
+        }
+        val bundleId = UUID.randomUUID().toString().replace("-", "")
+        val connection = openConnection(baseUrl, "POST", "/v1/texture-bundles/" + bundleId)
+        try {
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/zip")
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setFixedLengthStreamingMode(bundleFile.length())
+            connection.outputStream.use { output ->
+                FileInputStream(bundleFile).use { input ->
+                    val buffer = ByteArray(32 * 1024)
+                    var written = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        written += count.toLong()
+                        if (written > 40L * 1024L * 1024L) {
+                            throw IllegalStateException("Texture bundle exceeds the upload limit.")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                    if (written != bundleFile.length()) {
+                        throw IllegalStateException("Texture bundle changed during upload.")
+                    }
+                }
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                val message = runCatching { JSONObject(responseText).optString("detail") }
+                    .getOrNull()?.takeIf { it.isNotBlank() }
+                throw IllegalStateException(message ?: "Texture bundle upload failed (" + code + ").")
+            }
+            val response = JSONObject(responseText)
+            val returnedId = response.optString("bundle_id")
+            val token = response.optString("texture_token")
+            require(returnedId == bundleId && token.length >= 32) {
+                "The gateway returned an invalid texture bundle capability."
+            }
+            return HallsForgeTextureBundleCapability(returnedId, token)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun dispatchGeneration(
+        baseUrl: String,
+        jobId: String,
+        script: String,
+        textureMode: String = "TEXTURELESS",
+        textureCapability: HallsForgeTextureBundleCapability? = null,
+    ): Long {
+        val mode = textureMode.trim().uppercase()
+        require(mode == "TEXTURED" || mode == "TEXTURELESS") {
+            "Texture mode must be TEXTURED or TEXTURELESS."
+        }
+        require(textureCapability == null || mode == "TEXTURED") {
+            "A texture bundle cannot be sent in TEXTURELESS mode."
+        }
+        val body = JSONObject()
+            .put("job_id", jobId)
+            .put("script", script)
+            .put("texture_mode", mode)
+        textureCapability?.let { capability ->
+            body.put("texture_bundle_id", capability.bundleId)
+                .put("texture_token", capability.token)
+        }
         val response = apiRequest(baseUrl, "POST", "/v1/jobs", body).json()
         val runId = response.optLong("run_id", 0L)
         if (runId <= 0L) throw IllegalStateException("The gateway did not return a generation run ID.")

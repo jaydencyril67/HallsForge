@@ -9,6 +9,7 @@ import ipaddress
 import logging
 import os
 import re
+import secrets
 import struct
 import tempfile
 import zipfile
@@ -16,9 +17,14 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
+
+try:
+    from .texture_bundles import MAX_BUNDLE_BYTES, store_texture_bundle, read_texture_bundle
+except ImportError:
+    from texture_bundles import MAX_BUNDLE_BYTES, store_texture_bundle, read_texture_bundle
 
 try:
     from .library import ensure_default_library_scripts, router as library_router
@@ -77,6 +83,9 @@ class JobRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     job_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     script: str = Field(min_length=1, max_length=MAX_SCRIPT_BYTES)
+    texture_mode: str = Field(default="TEXTURELESS", max_length=16)
+    texture_bundle_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    texture_token: str | None = Field(default=None, min_length=32, max_length=128)
 
 
 def _token() -> str:
@@ -236,6 +245,73 @@ async def _find_run(job_id: str, rate_key: str) -> int:
     raise HTTPException(504, "GitHub accepted the job but its workflow run was not discovered.")
 
 
+
+@app.post("/v1/texture-bundles/{bundle_id}")
+async def upload_texture_bundle(bundle_id: str, request: Request):
+    if not re.fullmatch(r"[0-9a-f]{32}", bundle_id):
+        raise HTTPException(422, "Invalid texture bundle ID.")
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/zip":
+        raise HTTPException(415, "Texture bundles must be uploaded as application/zip.")
+    content_length = request.headers.get("content-length", "")
+    if content_length.isdecimal() and int(content_length) > MAX_BUNDLE_BYTES:
+        raise HTTPException(413, "Texture bundle exceeds the 40 MB upload limit.")
+
+    chunks = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > MAX_BUNDLE_BYTES:
+            raise HTTPException(413, "Texture bundle exceeds the 40 MB upload limit.")
+        chunks.append(chunk)
+    if total == 0:
+        raise HTTPException(422, "Texture bundle upload is empty.")
+
+    token = secrets.token_urlsafe(32)
+    rate_key = _rate_key_for_ip(_request_ip(request))
+    try:
+        await store_texture_bundle(bundle_id, token, b"".join(chunks), rate_key)
+    except ValueError as exc:
+        message = str(exc)
+        status_code = 429 if "upload limit" in message.lower() or "capacity reached" in message.lower() else 422
+        raise HTTPException(status_code, message) from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Texture bundle storage failed.")
+        raise HTTPException(503, "The texture bundle store is unavailable. Check the gateway PostgreSQL connection.") from exc
+    return {
+        "bundle_id": bundle_id,
+        "texture_token": token,
+        "expires_in_seconds": 6 * 60 * 60,
+        "stored_bytes": total,
+    }
+
+
+@app.get("/v1/texture-bundles/{bundle_id}")
+async def download_texture_bundle(bundle_id: str, authorization: str | None = Header(default=None)):
+    if not re.fullmatch(r"[0-9a-f]{32}", bundle_id):
+        raise HTTPException(422, "Invalid texture bundle ID.")
+    token = authorization[7:].strip() if authorization and authorization.startswith("Bearer ") else ""
+    if len(token) < 32:
+        raise HTTPException(401, "A valid texture bundle capability token is required.")
+    try:
+        payload = await read_texture_bundle(bundle_id, token)
+    except Exception as exc:
+        logger.exception("Texture bundle retrieval failed.")
+        raise HTTPException(503, "The texture bundle store is unavailable.") from exc
+    if payload is None:
+        raise HTTPException(404, "Texture bundle was not found, has expired, or its capability token is invalid.")
+    return Response(
+        content=payload,
+        media_type="application/zip",
+        headers={
+            "Content-Length": str(len(payload)),
+            "Content-Disposition": 'attachment; filename="hallsforge-textures.zip"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
 @app.get("/health")
 async def health():
     return {
@@ -262,6 +338,22 @@ async def create_job(payload: JobRequest, request: Request):
     if len(payload.script.encode("utf-8")) > MAX_SCRIPT_BYTES:
         raise HTTPException(413, "The script exceeds the 48 KB limit.")
 
+    texture_mode = payload.texture_mode.strip().upper()
+    if texture_mode not in {"TEXTURED", "TEXTURELESS"}:
+        raise HTTPException(422, "texture_mode must be TEXTURED or TEXTURELESS.")
+    supplied_bundle = bool(payload.texture_bundle_id or payload.texture_token)
+    texture_gateway_url = os.getenv(
+        "HALLSFORGE_PUBLIC_URL", "https://hallsforge-gateway.onrender.com"
+    ).strip().rstrip("/")
+    if supplied_bundle:
+        if texture_mode != "TEXTURED" or not (
+            payload.texture_bundle_id and payload.texture_token
+        ):
+            raise HTTPException(422, "A texture bundle ID and capability token must be supplied together in TEXTURED mode.")
+        parsed_gateway = urlparse(texture_gateway_url)
+        if parsed_gateway.scheme != "https" or not parsed_gateway.hostname or parsed_gateway.username or parsed_gateway.password:
+            raise HTTPException(503, "The gateway public HTTPS URL is not configured correctly.")
+
     rate_key = _rate_key_for_ip(_request_ip(request))
     # Render Free runs a single instance. This lock serializes check+dispatch
     # within that instance; GitHub run history preserves the counters on wake.
@@ -278,6 +370,10 @@ async def create_job(payload: JobRequest, request: Request):
                         "job_id": payload.job_id,
                         "script": payload.script,
                         "rate_key": rate_key,
+                        "texture_mode": texture_mode,
+                        "texture_bundle_id": payload.texture_bundle_id or "",
+                        "texture_token": payload.texture_token or "",
+                        "texture_gateway_url": texture_gateway_url if supplied_bundle else "",
                     },
                 },
             )

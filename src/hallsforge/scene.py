@@ -66,13 +66,17 @@ def _same_mesh_data(left: Mesh, right: Mesh) -> bool:
 
 
 class SceneNode:
-    def __init__(self,name="Node",mesh: Mesh | None=None,transform=None):
+    def __init__(self,name="Node",mesh: Mesh | None=None,transform=None,*,material=None):
+        from .materials import Material
         if not isinstance(name,str) or not name.strip():
             raise GeometryError("Scene node name must be a non-empty string.")
         if mesh is not None and not isinstance(mesh,Mesh):
             raise TypeError("Scene node mesh must be a HallsForge Mesh or None.")
+        if material is not None and not isinstance(material,Material):
+            raise TypeError("Scene node material must be a HallsForge Material or None.")
         self.name=name
         self.mesh=mesh
+        self.material=material
         self.local_transform=validate_transform(identity_matrix() if transform is None else transform)
         self.parent: SceneNode | None=None
         self.children: list[SceneNode]=[]
@@ -86,7 +90,7 @@ class SceneNode:
         """Create a new node sharing this node's exact Mesh datablock."""
         if self.mesh is None:
             raise GeometryError("Only a mesh-bearing scene node can be instanced.")
-        instance=SceneNode(name,self.mesh,transform)
+        instance=SceneNode(name,self.mesh,transform,material=self.material)
         instance.instance_source=self
         return instance
 
