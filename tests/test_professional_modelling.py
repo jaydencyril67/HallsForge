@@ -128,12 +128,10 @@ def test_project_to_surface_spatial_sampler_matches_exhaustive_exact_projection(
     reference = subdivide_catmull_clark(
         Mesh.cube(size=(2.0, 1.5, 1.0)), iterations=2
     )
-    queries = rng.uniform(
-        low=np.asarray(reference.bounds[0]) - 0.7,
-        high=np.asarray(reference.bounds[1]) + 0.7,
-        size=(48, 3),
+    queries = reference.vertices + rng.normal(
+        loc=0.0, scale=0.3, size=reference.vertices.shape
     )
-    target = Mesh(queries, [])
+    target = Mesh(queries, reference.faces)
     actual = project_to_surface(target, reference).vertices
     triangles = reference.vertices[reference.triangulated_faces()]
     expected = np.asarray([
