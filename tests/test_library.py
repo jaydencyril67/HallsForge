@@ -186,7 +186,7 @@ def test_default_forge_door_migrates_builtins_and_refreshes_only_untouched_stock
     migration = calls[0]
     assert "SET engine_version=%s" in migration["sql"]
     assert migration["params"] == (
-        ENGINE_VERSION, ["0.12.0", "0.13.0", "0.14.0"],
+        ENGINE_VERSION, ["0.12.0", "0.13.0", "0.14.0", "0.15.0", "0.16.0"],
         ["ornate-panel-door", "framed-window", "modern-staircase",
          "studio-table", "spur-gear", "forge-door"],
     )
@@ -198,7 +198,7 @@ def test_default_forge_door_migrates_builtins_and_refreshes_only_untouched_stock
     assert "public.hallsforge_library_scripts.description IN (%s, %s, %s)" in saved["sql"]
     assert "public.hallsforge_library_scripts.script LIKE %s" in saved["sql"]
     assert "OR public.hallsforge_library_scripts.script LIKE %s" in saved["sql"]
-    assert "engine_version IN (EXCLUDED.engine_version, '0.12.0', '0.13.0', '0.14.0')" in saved["sql"]
+    assert "engine_version IN (EXCLUDED.engine_version, '0.12.0', '0.13.0', '0.14.0', '0.15.0', '0.16.0')" in saved["sql"]
     assert saved["params"][0:3] == ("forge-door", "Forge Door", "Architecture")
     assert saved["params"][5] == ENGINE_VERSION
     assert saved["params"][6:8] == (True, 5)
