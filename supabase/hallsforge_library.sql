@@ -81,6 +81,7 @@ or PBR payloads are authored by this script.
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 import numpy as np
 
 from hallsforge import (
@@ -230,30 +231,52 @@ def add_mesh(name, mesh, position=(0.0, 0.0, 0.0),
     return node
 
 
-def add_box(name, size, position, *, rotation=(0.0, 0.0, 0.0),
-            bevel=0.012):
+@lru_cache(maxsize=256)
+def _cached_box_mesh(size, bevel, segments):
+    """Reuse identical finished box meshes across the multi-part door."""
     mesh = Mesh.cube(size=size)
     if bevel > 0.0:
-        label = name.casefold()
-        primary_structure = any(token in label for token in (
-            "structural core", "structural frame", "frame jamb",
-            "frame lintel", "outer casing",
-        ))
-        precision_detail = any(token in label for token in (
-            "flute", "bead", "screw", "hinge", "escutcheon",
-            "slider", "faceplate", "flush bolt", "strike", "latch",
-        ))
-        # Keep the broad door structure softly multi-segmented. Most
-        # secondary trim uses a two-step bevel; tiny fittings use a single
-        # clean chamfer because their authored cross-section is already small.
-        bevel_segments = 3 if primary_structure else (1 if precision_detail else 2)
         mesh = polish_mesh(
             mesh,
             bevel_ratio=bevel,
-            segments=bevel_segments,
+            segments=segments,
             sharp_angle_degrees=34.0,
             profile=0.46,
         )
+    return unwrap_uv(mesh, padding=0.025)
+
+
+def add_box(name, size, position, *, rotation=(0.0, 0.0, 0.0),
+            bevel=0.012):
+    label = name.casefold()
+    primary_structure = any(token in label for token in (
+        "structural core", "structural frame", "frame jamb",
+        "frame lintel", "outer casing",
+    ))
+    screw_head = "screw" in label
+    precision_detail = any(token in label for token in (
+        "flute", "bead", "hinge", "escutcheon", "slider",
+        "faceplate", "flush bolt", "strike", "latch",
+    ))
+    # Keep broad structural pieces softly multi-segmented. Repeated trim and
+    # hardware dimensions share an identical bevelled, UV-mapped local mesh;
+    # this avoids polishing and unwrapping the same geometry hundreds of times.
+    bevel_segments = 3 if primary_structure else (1 if precision_detail else 2)
+    if screw_head or primary_structure:
+        # These pieces receive name-specific sculpting below, so they must keep
+        # their own mesh rather than sharing the geometry cache.
+        mesh = Mesh.cube(size=size)
+        if bevel > 0.0:
+            mesh = polish_mesh(
+                mesh,
+                bevel_ratio=bevel,
+                segments=bevel_segments,
+                sharp_angle_degrees=34.0,
+                profile=0.46,
+            )
+    else:
+        size_key = tuple(float(value) for value in size)
+        mesh = _cached_box_mesh(size_key, float(bevel), bevel_segments)
     return add_mesh(name, mesh, position, rotation)
 
 
