@@ -130,7 +130,7 @@ FRAME_HEIGHT = HEIGHT + 0.13
 FRONT = -1
 BACK = 1
 
-scene = Scene("HallsForge Forge Door | Slim Double Leaf Architectural Entry")
+scene = Scene("HallsForge Forge Door | Slim Double Leaf Architectural Entry", share_identical_meshes=True)
 
 
 def _finish_component_surface(name, mesh):
