@@ -93,6 +93,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
@@ -1146,9 +1147,10 @@ private fun ExportScreen(
     onNewAsset: () -> Unit,
 ) {
     val diskSize = previewFile?.takeIf { it.isFile }?.let { formatAssetBytes(it.length()) } ?: "—"
-    val geometryVram = inspection?.let {
+    val geometryVram = inspectionData?.let {
         if (it.inspectionError == null) formatAssetBytes(it.geometryVramBytes) else "Unavailable"
     } ?: "—"
+    val inspectionData = inspection?.takeIf { it.inspectionError == null }
 
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -1206,7 +1208,7 @@ private fun ExportScreen(
                 )
                 AssetMetricCard(
                     "TOTAL MESHES",
-                    inspection?.meshCount?.toString() ?: "—",
+                    inspectionData?.meshCount?.toString() ?: "—",
                     Modifier.weight(1f),
                 )
             }
@@ -1214,26 +1216,26 @@ private fun ExportScreen(
             AssetDetailsSection(
                 title = "UV MAPPING CHECK",
                 rows = listOf(
-                    "Mesh primitives with UVs" to (inspection?.let {
+                    "Mesh primitives with UVs" to (inspectionData?.let {
                         it.uvPrimitiveCount.toString() + " / " + it.primitiveCount.toString()
                     } ?: "—"),
-                    "TEXCOORD_0" to (inspection?.uvCoverageStatus ?: "—"),
-                    "UV coordinates" to (inspection?.uvCoordinateStatus ?: "—"),
+                    "TEXCOORD_0" to (inspectionData?.uvCoverageStatus ?: "—"),
+                    "UV coordinates" to (inspectionData?.uvCoordinateStatus ?: "—"),
                 ),
             )
 
             AssetDetailsSection(
                 title = "GEOMETRY & ATTRIBUTES",
                 rows = listOf(
-                    "Total meshes" to (inspection?.meshCount?.toString() ?: "—"),
-                    "Mesh primitives" to (inspection?.primitiveCount?.toString() ?: "—"),
-                    "Vertices" to (inspection?.vertexCount?.let { String.format(java.util.Locale.US, "%,d", it) } ?: "—"),
-                    "Triangles" to (inspection?.triangleCount?.let { String.format(java.util.Locale.US, "%,d", it) } ?: "—"),
-                    "Normals" to (inspection?.normalCoverageStatus ?: "—"),
-                    "Tangents" to (inspection?.tangentCoverageStatus ?: "—"),
-                    "Vertex colours" to (inspection?.colorCoverageStatus ?: "—"),
-                    "Nodes" to (inspection?.nodeCount?.toString() ?: "—"),
-                    "Materials" to (inspection?.materialCount?.toString() ?: "—"),
+                    "Total meshes" to (inspectionData?.meshCount?.toString() ?: "—"),
+                    "Mesh primitives" to (inspectionData?.primitiveCount?.toString() ?: "—"),
+                    "Vertices" to (inspectionData?.vertexCount?.let { String.format(java.util.Locale.US, "%,d", it) } ?: "—"),
+                    "Triangles" to (inspectionData?.triangleCount?.let { String.format(java.util.Locale.US, "%,d", it) } ?: "—"),
+                    "Normals" to (inspectionData?.normalCoverageStatus ?: "—"),
+                    "Tangents" to (inspectionData?.tangentCoverageStatus ?: "—"),
+                    "Vertex colours" to (inspectionData?.colorCoverageStatus ?: "—"),
+                    "Nodes" to (inspectionData?.nodeCount?.toString() ?: "—"),
+                    "Materials" to (inspectionData?.materialCount?.toString() ?: "—"),
                 ),
             )
 
