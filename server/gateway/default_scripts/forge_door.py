@@ -208,11 +208,29 @@ def add_box(name, size, position, *, rotation=(0.0, 0.0, 0.0),
     return add_mesh(name, mesh, position, rotation)
 
 
-def add_cylinder(name, radius, length, position, *, side_axis=False,
-                 axis=None, segments=24, bevel=False):
+@lru_cache(maxsize=128)
+def _cached_cylinder_mesh(radius, length, segments, bevel):
+    """Build and UV-map each identical hardware cylinder only once."""
     mesh = cylinder(radius=radius, height=length, segments=segments)
     if bevel:
         mesh = polish_mesh(mesh, bevel_ratio=0.008, segments=2)
+    return unwrap_uv(mesh, padding=0.025)
+
+
+@lru_cache(maxsize=64)
+def _cached_torus_mesh(major, minor, major_segments, minor_segments):
+    """Share identical torus geometry across matching lock and hinge details."""
+    mesh = torus(
+        major_radius=major,
+        minor_radius=minor,
+        major_segments=major_segments,
+        minor_segments=minor_segments,
+    )
+    return unwrap_uv(mesh, padding=0.025)
+
+
+def add_cylinder(name, radius, length, position, *, side_axis=False,
+                 axis=None, segments=24, bevel=False):
     rotation = (0.0, 0.0, 0.0)
     if side_axis:
         rotation = (-FRONT * math.pi / 2.0, 0.0, 0.0)
@@ -222,21 +240,20 @@ def add_cylinder(name, radius, length, position, *, side_axis=False,
         rotation = (-math.pi / 2.0, 0.0, 0.0)
     elif axis not in (None, "z"):
         raise GeometryError("Cylinder axis must be 'x', 'y', or 'z'.")
-    return add_mesh(name, mesh, position, rotation)
+    mesh = _cached_cylinder_mesh(
+        float(radius), float(length), int(segments), bool(bevel)
+    )
+    return add_mesh(name, mesh, position, rotation, map_uv=False)
 
 
 def add_front_torus(name, major, minor, position, side):
-    mesh = torus(
-        major_radius=major,
-        minor_radius=minor,
-        major_segments=24,
-        minor_segments=8,
-    )
+    mesh = _cached_torus_mesh(float(major), float(minor), 24, 8)
     return add_mesh(
         name,
         mesh,
         position,
         (-side * math.pi / 2.0, 0.0, 0.0),
+        map_uv=False,
     )
 
 
