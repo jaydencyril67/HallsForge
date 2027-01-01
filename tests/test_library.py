@@ -169,7 +169,7 @@ def test_script_normalization_preserves_nested_python_indentation():
 
 
 
-def test_default_forge_door_is_seeded_once_without_overwriting_edits(monkeypatch):
+def test_default_forge_door_refreshes_only_untouched_stock_seed(monkeypatch):
     import asyncio
 
     saved = {}
@@ -189,6 +189,8 @@ def test_default_forge_door_is_seeded_once_without_overwriting_edits(monkeypatch
     assert saved["params"][0:3] == ("forge-door", "Forge Door", "Architecture")
     assert saved["params"][5] == ENGINE_VERSION
     assert saved["params"][6:8] == (True, 5)
+    assert saved["params"][8] == "A hybrid architectural entry door with double-sided panel geometry, curved mouldings, machined hardware, UVs and physical surface detail."
+    assert saved["params"][9] == "\"\"\"Forge Door — hybrid architectural entry assembly%"
     script = saved["params"][4]
     assert script.startswith('"""Forge Door')
     assert "surface_relief(" in script
