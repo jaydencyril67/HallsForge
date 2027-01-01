@@ -230,7 +230,7 @@ def sculpt_brush(
             raise GeometryError("The grab brush requires a non-zero direction offset.")
         points += vector[None, :] * (float(strength) * weights)[:, None]
     elif brush == "flatten":
-        normal = normals.mean(axis=0) if vector is None else vector
+        normal = np.sum(normals * weights[:, None], axis=0) if vector is None else vector
         length = float(np.linalg.norm(normal))
         if length < 1e-12:
             raise GeometryError("Flatten brush requires a stable plane normal.")
@@ -247,7 +247,7 @@ def sculpt_brush(
         if brush == "crease":
             points -= normals * (abs(float(strength)) * 0.25 * weights)[:, None]
     elif brush == "scrape":
-        normal = normals.mean(axis=0) if vector is None else vector
+        normal = np.sum(normals * weights[:, None], axis=0) if vector is None else vector
         length = float(np.linalg.norm(normal))
         if length < 1e-12:
             raise GeometryError("Scrape brush requires a stable plane normal.")
