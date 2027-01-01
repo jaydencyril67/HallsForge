@@ -295,7 +295,7 @@ def add_sculpted_field(name, width, height, center_x, center_z, side, seed):
         depth=0.0007,
         direction=(1.0, 0.0, 0.0),
         preserve_boundary=True,
-        max_vertices=16000,
+        max_vertices=2400,
     )
     detail = surface_dents(
         detail,
@@ -306,7 +306,7 @@ def add_sculpted_field(name, width, height, center_x, center_z, side, seed):
         radii=(0.023, 0.018),
         depths=(0.00035, 0.00025),
         preserve_boundary=True,
-        max_vertices=16000,
+        max_vertices=2400,
     )
     detail = unwrap_uv(detail, padding=0.025)
     rotation = (
