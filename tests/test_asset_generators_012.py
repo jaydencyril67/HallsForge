@@ -191,6 +191,9 @@ def test_builtin_asset_builders_reuse_identical_component_meshes_without_losing_
 
     assert scene.share_identical_meshes
     assert len(set(mesh_ids)) < len(mesh_ids)
+    # The repeated tread/riser shapes also reuse their finished, UV-mapped
+    # box meshes instead of polishing and unwrapping each copy again.
+    assert len(scene._box_mesh_cache) < len(nodes)
 
     shared_id = next(value for value in set(mesh_ids) if mesh_ids.count(value) > 1)
     group = [node for node in nodes if id(node.mesh) == shared_id]
