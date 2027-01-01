@@ -132,7 +132,8 @@ async def ensure_default_library_scripts() -> list[dict[str, Any]]:
             (slug, name, category, description, script, engine_version, published, sort_order)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (slug) DO UPDATE
-        SET script = EXCLUDED.script
+        SET script = EXCLUDED.script,
+            description = EXCLUDED.description
         WHERE public.hallsforge_library_scripts.version = 1
           AND public.hallsforge_library_scripts.name = EXCLUDED.name
           AND public.hallsforge_library_scripts.category = EXCLUDED.category
