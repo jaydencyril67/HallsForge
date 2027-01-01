@@ -5,6 +5,7 @@ import hmac
 import os
 import re
 import textwrap
+from pathlib import Path
 from typing import Any
 
 import psycopg
@@ -118,6 +119,32 @@ def _check_script_size(script: str | None) -> None:
         raise HTTPException(422, "A generation script cannot be empty.")
     if len(script.encode("utf-8")) > MAX_SCRIPT_BYTES:
         raise HTTPException(413, "A library script cannot exceed 48 KB.")
+
+
+async def ensure_default_library_scripts() -> list[dict[str, Any]]:
+    """Insert bundled defaults without overwriting administrator-authored edits."""
+    script_path = Path(__file__).with_name("default_scripts") / "forge_door.py"
+    script = _normalize_script(script_path.read_text(encoding="utf-8"))
+    _check_script_size(script)
+    return await _query(
+        f"""
+        INSERT INTO {TABLE}
+            (slug, name, category, description, script, engine_version, published, sort_order)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        ON CONFLICT (slug) DO NOTHING
+        RETURNING slug
+        """,
+        (
+            "forge-door",
+            "Forge Door",
+            "Architecture",
+            "A hybrid architectural entry door with double-sided panel geometry, curved mouldings, machined hardware, UVs and physical surface detail.",
+            script,
+            ENGINE_VERSION,
+            True,
+            5,
+        ),
+    )
 
 
 def _valid_slug(slug: str) -> None:
