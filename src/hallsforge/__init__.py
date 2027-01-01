@@ -84,5 +84,6 @@ __all__ = [
     "mesh_quality_report", "simplify_mesh", "smooth_mesh", "project_to_surface",
     "retopo_relax", "sculpt_brush", "SculptLayerStack", "MultiresolutionMesh",
     "MeshSelection", "select_vertices", "select_edges", "select_faces",
-    "transform_gizmo", "transform_selection", "snap_selection",\n    "select_edge_loop", "select_edge_ring",
+    "transform_gizmo", "transform_selection", "snap_selection",
+    "select_edge_loop", "select_edge_ring",
 ]
