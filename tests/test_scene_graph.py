@@ -150,3 +150,22 @@ def test_export_does_not_share_components_with_different_uv_seams(tmp_path):
     path = export_scene_glb(scene, tmp_path / "uv_safe.glb")
     loaded = trimesh.load(path, force="scene")
     assert len(loaded.geometry) == 2
+
+
+
+def test_export_keeps_different_contact_shading_for_shared_mesh_placements(tmp_path):
+    scene = Scene("Placement-specific contact shading", share_identical_meshes=True)
+    shared_mesh = Mesh.cube()
+    scene.add(SceneNode("Near target", shared_mesh))
+
+    far_transform = translation_matrix((10, 0, 0))
+    scene.add(SceneNode("Far target", shared_mesh, far_transform))
+
+    blocker_transform = translation_matrix((0.6, 0.6, 0.6))
+    scene.add(SceneNode("Nearby blocker", Mesh.cube(size=0.2), blocker_transform))
+
+    path = export_scene_glb(scene, tmp_path / "contact_shading.glb")
+    loaded = trimesh.load(path, force="scene")
+
+    assert len(loaded.geometry) == 3
+    assert len(loaded.graph.nodes_geometry) == 3
