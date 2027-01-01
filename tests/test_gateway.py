@@ -102,6 +102,28 @@ def test_job_submission_dispatches_and_returns_matching_run(monkeypatch):
     assert any(method == "POST" for method, _, _ in calls)
 
 
+def test_retried_job_submission_returns_existing_run_without_dispatch(monkeypatch):
+    job_id = "9" * 32
+    recent_runs = [_run(job_id, _client_key(), run_id=45678)]
+    calls = []
+
+    async def fake_github(method, path, **kwargs):
+        calls.append((method, path))
+        assert method == "GET"
+        assert path.endswith("/actions/workflows/generate-asset.yml/runs")
+        return FakeResponse(200, {"workflow_runs": recent_runs})
+
+    monkeypatch.setattr(gateway, "_github", fake_github)
+    response = client.post(
+        "/v1/jobs",
+        json={"job_id": job_id, "script": "print('retry')"},
+        headers={"CF-Connecting-IP": "203.0.113.8"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {"job_id": job_id, "run_id": 45678, "status": "queued"}
+    assert len(calls) == 1  # same job ID is recovered; no second dispatch
+
+
 def test_rate_limit_survives_gateway_restart_using_github_run_history(monkeypatch):
     rate_key = _client_key()
     recent_runs = [
