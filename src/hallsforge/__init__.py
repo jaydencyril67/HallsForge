@@ -12,7 +12,7 @@ from .editing import (
 )
 from .errors import ExportError, GeometryError
 from .finishing import polish_mesh
-from .materials import DEFAULT_POLISHED_METAL, Material
+from .materials import DEFAULT_CLAY, DEFAULT_POLISHED_METAL, Material
 from .export import export_glb, export_scene_glb, validate_glb
 from .implicit import ImplicitField, Metaball, MetaballField, SphereField
 from .mesh import Mesh
@@ -66,7 +66,7 @@ __all__ = [
     "OperationSpec", "SocketRef", "BezierCurve", "BezierSurfacePatch",
     "CatmullRomSpline", "ExportError",
     "GeometryError", "ImplicitField", "Mesh", "Metaball", "MetaballField",
-    "Material", "DEFAULT_POLISHED_METAL", "polish_mesh",
+    "Material", "DEFAULT_CLAY", "DEFAULT_POLISHED_METAL", "polish_mesh",
     "ParametricSurface", "Scene", "SceneNode", "SphereField", "VoxelVolume",
     "bevel_edges", "bezier_surface_patch", "boolean_mesh", "bridge_loops",
     "clear_uv_seams", "compose_transform", "compute_corner_normals",
