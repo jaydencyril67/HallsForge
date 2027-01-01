@@ -304,6 +304,21 @@ Add the secrets under **HallsForge → Settings → Secrets and variables → Ac
 
 The signed publishing workflow is the APK release workflow and is manual-dispatch only, so ordinary pushes and pull requests do not publish releases.
 
+## Live Supabase Asset Library
+
+The Android app includes a dedicated Asset Library that reads published generation scripts dynamically through the HallsForge gateway. Library records and script source are stored in one Supabase PostgreSQL table; the APK contains no Supabase credentials. Publishing, editing, unpublishing or deleting a compatible script does not require an Android release.
+
+Run [\u0060supabase/hallsforge_library.sql\u0060](supabase/hallsforge_library.sql) once in the Supabase SQL Editor. Configure the Render gateway with:
+
+- \u0060SUPABASE_URL\u0060 — your Supabase project URL.
+- \u0060SUPABASE_SERVICE_ROLE_KEY\u0060 — the server-side service-role key. Never place it in the Android app or commit it to Git.
+
+The app fetches catalogue metadata from \u0060GET /v1/library/scripts\u0060 and fetches the selected source from \u0060GET /v1/library/scripts/{slug}\u0060. Only published scripts matching the running engine version (currently \u00600.12.0\u0060) are shown.
+
+For protected script administration, optionally configure \u0060HALLSFORGE_LIBRARY_ADMIN_TOKEN\u0060 on Render. The gateway then exposes authenticated create, update, delete and management-list endpoints under \u0060/v1/admin/library/scripts\u0060. The Supabase Table Editor can also be used directly to upload, edit, publish, unpublish or delete rows.
+
+The gateway proxies all Supabase access. The worker continues to execute selected scripts in the existing isolated, network-disabled generation container.
+
 ## Android generator app and HallsForge gateway
 
 The `android/` project is the native HallsForge generator interface: paste a Python script, tap Generate, watch GitHub Actions step progress and the live shimmer, inspect the returned GLB in the interactive 3D preview, then export it to Downloads. The preview uses Google's `<model-viewer>` 4.4.0 renderer inside the native Android app's WebView; it is not a separate web application.
