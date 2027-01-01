@@ -221,10 +221,18 @@ private fun HallsForgeApp() {
     LaunchedEffect(Unit) {
         assetsLoading = true
         try {
+            val initialAssets = withContext(Dispatchers.IO) {
+                val migrated = HallsForgeAssetStore.migrateLegacyPreview(context)
+                HallsForgeAssetStore.list(context) to migrated
+            }
+            savedAssets = initialAssets.first
+            if (initialAssets.second != null) {
+                assetsNotice = "Recovered your previous preview into My Assets."
+            }
+        } catch (exception: Exception) {
             savedAssets = withContext(Dispatchers.IO) {
                 HallsForgeAssetStore.list(context)
             }
-        } catch (exception: Exception) {
             assetsError = exception.message ?: "Could not load saved assets."
         } finally {
             assetsLoading = false
