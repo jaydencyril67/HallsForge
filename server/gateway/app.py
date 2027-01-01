@@ -143,16 +143,26 @@ async def _workflow_runs() -> list[dict]:
     return payload.get("workflow_runs", []) if isinstance(payload, dict) else []
 
 
-async def _enforce_submission_limits(rate_key: str) -> None:
+async def _enforce_submission_limits(rate_key: str, job_id: str) -> int | None:
     now = datetime.now(timezone.utc)
     hour_ago = now - timedelta(hours=1)
     day_ago = now - timedelta(days=1)
     recent_global: list[datetime] = []
     recent_client: list[datetime] = []
+    runs = await _workflow_runs()
 
-    # GitHub Actions run history is the durable ledger. It survives Render Free
-    # sleep/restarts, unlike local files, RAM counters, and Free Key Value.
-    for run in await _workflow_runs():
+    # Make dispatch idempotent: a client retry after a cold start or lost
+    # response must receive the already-created run instead of starting a
+    # duplicate generation. Workflow history is also the durable quota ledger.
+    for run in runs:
+        title = str(run.get("display_title", "")) + " " + str(run.get("name", ""))
+        existing_run_id = int(run.get("id") or 0)
+        if job_id in title and existing_run_id > 0:
+            return existing_run_id
+
+    # GitHub Actions run history survives Render Free sleep/restarts, unlike
+    # local files, RAM counters, and Free Key Value.
+    for run in runs:
         created = _parse_github_time(run.get("created_at"))
         if created is None or created < day_ago:
             continue
@@ -189,6 +199,7 @@ async def _enforce_submission_limits(rate_key: str) -> None:
             "The daily generation limit for this network address has been reached.",
             int((oldest + timedelta(days=1) - now).total_seconds()) + 1,
         )
+    return None
 
 
 async def _find_run(job_id: str, rate_key: str) -> int:
@@ -222,19 +233,22 @@ async def create_job(payload: JobRequest, request: Request):
     # Render Free runs a single instance. This lock serializes check+dispatch
     # within that instance; GitHub run history preserves the counters on wake.
     async with _submission_lock:
-        await _enforce_submission_limits(rate_key)
-        await _github(
-            "POST", "/actions/workflows/" + WORKFLOW + "/dispatches",
-            json={
-                "ref": "main",
-                "inputs": {
-                    "job_id": payload.job_id,
-                    "script": payload.script,
-                    "rate_key": rate_key,
+        existing_run_id = await _enforce_submission_limits(rate_key, payload.job_id)
+        if existing_run_id:
+            run_id = existing_run_id
+        else:
+            await _github(
+                "POST", "/actions/workflows/" + WORKFLOW + "/dispatches",
+                json={
+                    "ref": "main",
+                    "inputs": {
+                        "job_id": payload.job_id,
+                        "script": payload.script,
+                        "rate_key": rate_key,
+                    },
                 },
-            },
-        )
-        run_id = await _find_run(payload.job_id, rate_key)
+            )
+            run_id = await _find_run(payload.job_id, rate_key)
 
     return {"job_id": payload.job_id, "run_id": run_id, "status": "queued"}
 
