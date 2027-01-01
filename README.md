@@ -251,11 +251,17 @@ The APK calls the HallsForge gateway. The gateway holds the private GitHub Actio
 
 ### Deploy the generation gateway
 
-Deploy the root `render.yaml` blueprint. Set `HALLSFORGE_GITHUB_TOKEN` as a private Render environment variable using a fine-grained token restricted to this repository with **Actions: Read and write** permission. The credential must never be placed in the APK, app settings, client source or user script. The blueprint names the service `hallsforge-gateway`; the Android app defaults to `https://hallsforge-gateway.onrender.com` and allows an alternative URL in Service Settings.
+The root `render.yaml` Blueprint is configured for a **Render Free web service** in Frankfurt. It uses the repository's Dockerfile, the `/health` health check and Render's injected `PORT`; it does not provision a paid service, persistent disk, database or Key Value instance. The Android app defaults to `https://hallsforge-gateway.onrender.com` and allows an alternative URL in Service Settings.
 
-The gateway currently has a basic in-memory per-network submission quota. This is not a complete public-service abuse-prevention system. Keep the service restricted until persistent rate limiting, monitoring and user-level quotas are added.
+When creating the Blueprint in Render, choose the free service configuration and set `HALLSFORGE_GITHUB_TOKEN` as a private environment secret. Use a fine-grained token restricted to this repository with **Actions: Read and write** permission. The credential must never be placed in the APK, app settings, client source or user script. The `HALLSFORGE_REPOSITORY` value and quota settings are supplied by `render.yaml`.
 
-The workflow checks out the HallsForge engine, builds the existing `server/worker/Dockerfile` worker image and runs the script in a disposable non-root container with networking disabled, a read-only root filesystem, memory/CPU/process limits and a four-minute script execution limit. Scripts must export `output.glb`; generated assets are limited to 50 MB. The workflow stores the GLB as a one-day Actions artifact for the APK to retrieve.
+Render Free web services can spin down after 15 minutes without inbound traffic and take about a minute to wake. Their local filesystem is ephemeral, so the gateway keeps no job state or generated assets there. GitHub Actions is the source of truth for job status and generated files. Artifact downloads use an 8 MiB in-memory spool threshold and stream the GLB response instead of loading the full archive and asset into RAM.
+
+The gateway uses GitHub Actions workflow-run history as its durable quota ledger, so limits continue to apply after Render sleeps or restarts. It enforces 5 jobs per client network per hour, 20 per client network per day, 30 jobs globally per hour and 100 globally per day by default. The client identifier stored in a workflow run name is a keyed HMAC digest derived from the trusted `CF-Connecting-IP` header and the server-side GitHub token; the raw IP address is not written to GitHub. The single-instance lock serializes quota checks and dispatches on the Render Free service. Do not scale this configuration to multiple instances without adding a shared atomic rate-limit store.
+
+The workflow checks out the HallsForge engine, builds the existing `server/worker/Dockerfile` worker image and runs the script in a disposable non-root container with networking disabled, a read-only root filesystem, memory/CPU/process limits and a four-minute script execution limit. Scripts must export `output.glb`; generated assets are limited to 50 MB. Generated GLBs are retained as GitHub Actions artifacts for **90 days** (the maximum configurable duration for this public repository), not indefinitely. Download and export assets before their artifacts expire.
+
+To change the default quotas, edit the four `HALLSFORGE_*_LIMIT` values in `render.yaml`. A Render Free service still has cold starts, shared workspace usage limits and no guaranteed always-on availability; it is suitable for testing and hobby use rather than production-critical uptime.
 
 
 ## License
