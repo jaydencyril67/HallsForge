@@ -58,3 +58,52 @@ def test_default_export_preserves_uvs_without_material_payload(tmp_path):
     assert "materials" not in document
     assert "textures" not in document
     assert "images" not in document
+
+
+def _glb_position_count(path):
+    import json
+    data = path.read_bytes()
+    json_size, kind = struct.unpack_from("<II", data, 12)
+    assert kind == 0x4E4F534A
+    document = json.loads(data[20:20 + json_size])
+    primitive = document["meshes"][0]["primitives"][0]
+    accessor = document["accessors"][primitive["attributes"]["POSITION"]]
+    return accessor["count"]
+
+
+def test_export_reuses_identical_corner_records_without_losing_geometry(tmp_path):
+    import numpy as np
+
+    mesh = Mesh(
+        np.asarray([
+            [0, 0, 0], [1, 0, 0], [0, 1, 0],
+            [0, 0, 0], [1, 0, 0], [0, 1, 0],
+        ], dtype=float),
+        [(0, 1, 2), (3, 4, 5)],
+        corner_uvs=np.asarray([
+            [0, 0], [1, 0], [0, 1],
+            [0, 0], [1, 0], [0, 1],
+        ], dtype=float),
+    )
+    target = export_glb(mesh, tmp_path / "deduplicated.glb")
+    assert validate_glb(target)
+    assert _glb_position_count(target) == 3
+
+
+def test_export_keeps_uv_seams_when_compacting_identical_positions(tmp_path):
+    import numpy as np
+
+    mesh = Mesh(
+        np.asarray([
+            [0, 0, 0], [1, 0, 0], [0, 1, 0],
+            [0, 0, 0], [1, 0, 0], [0, 1, 0],
+        ], dtype=float),
+        [(0, 1, 2), (3, 4, 5)],
+        corner_uvs=np.asarray([
+            [0, 0], [1, 0], [0, 1],
+            [0.25, 0], [1, 0.25], [0.25, 1],
+        ], dtype=float),
+    )
+    target = export_glb(mesh, tmp_path / "uv_seams.glb")
+    assert validate_glb(target)
+    assert _glb_position_count(target) == 6
