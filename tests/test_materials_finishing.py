@@ -134,10 +134,31 @@ def test_scene_contact_occlusion_darkens_nearby_component_vertices():
         (blocker, blocker_transform),
     ])
 
-    assert occlusion[id(target_mesh)].shape == (target_mesh.vertex_count,)
-    assert float(occlusion[id(target_mesh)].min()) < 0.80
-    assert np.all(occlusion[id(target_mesh)] <= 1.0)
-    assert np.all(occlusion[id(target_mesh)] >= 0.66)
+    assert occlusion[id(target)].shape == (target_mesh.vertex_count,)
+    assert float(occlusion[id(target)].min()) < 0.80
+    assert np.all(occlusion[id(target)] <= 1.0)
+    assert np.all(occlusion[id(target)] >= 0.66)
+
+
+def test_scene_contact_occlusion_is_calculated_per_shared_mesh_placement():
+    shared_mesh = Mesh.cube()
+    near_target = SceneNode("Near target", shared_mesh)
+    far_transform = np.eye(4, dtype=float)
+    far_transform[:3, 3] = (10.0, 0.0, 0.0)
+    far_target = SceneNode("Far target", shared_mesh, far_transform)
+
+    blocker_transform = np.eye(4, dtype=float)
+    blocker_transform[:3, 3] = (0.6, 0.6, 0.6)
+    blocker = SceneNode("Nearby blocker", Mesh.cube(size=0.2), blocker_transform)
+
+    occlusion = scene_ambient_occlusion([
+        (near_target, np.eye(4, dtype=float)),
+        (far_target, far_transform),
+        (blocker, blocker_transform),
+    ])
+
+    assert occlusion[id(near_target)].min() < 0.80
+    assert occlusion[id(far_target)].min() > 0.95
 
 
 def test_curved_geometry_gets_continuous_directional_clay_values(tmp_path):
