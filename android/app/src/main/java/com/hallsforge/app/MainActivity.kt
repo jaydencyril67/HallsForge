@@ -91,6 +91,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebViewAssetLoader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -130,6 +133,24 @@ private enum class ForgeScreen(val label: String, val eyebrow: String, val title
     FAILURE("ERROR", "GENERATION ERROR", "Your script needs a fix.", "The HallsForge engine returned an error while running your script.")
 }
 
+private data class BatchAssetDraft(
+    val id: String,
+    val name: String,
+    val script: String,
+)
+
+private data class BatchAssetUiState(
+    val draftId: String,
+    val jobId: String,
+    val name: String,
+    val script: String,
+    val runId: Long? = null,
+    val progress: Int = 0,
+    val status: String = "Preparing",
+    val stage: String = "Waiting to submit",
+    val error: String? = null,
+)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -148,6 +169,12 @@ private fun HallsForgeApp() {
     var engineVersion by remember { mutableStateOf("Checking…") }
     var showSettings by remember { mutableStateOf(false) }
     var script by remember { mutableStateOf("") }
+    var batchMode by remember { mutableStateOf(false) }
+    var batchRunActive by remember { mutableStateOf(false) }
+    var batchDrafts by remember {
+        mutableStateOf(listOf(BatchAssetDraft(UUID.randomUUID().toString(), "Asset 1", "")))
+    }
+    var batchJobs by remember { mutableStateOf<List<BatchAssetUiState>>(emptyList()) }
     var screen by remember { mutableStateOf(ForgeScreen.SCRIPT) }
     var highestScreen by remember { mutableStateOf(ForgeScreen.SCRIPT.ordinal) }
     var busy by remember { mutableStateOf(false) }
@@ -265,6 +292,7 @@ private fun HallsForgeApp() {
             screen = ForgeScreen.SCRIPT
         } else {
             val submittedScript = script
+            batchRunActive = false
             val endpoint = gatewayUrl
             busy = true
             screen = ForgeScreen.GENERATING
@@ -366,6 +394,207 @@ private fun HallsForgeApp() {
                     progress = progress.coerceAtMost(96)
                 } finally {
                     busy = false
+                }
+            }
+        }
+    }
+
+    fun updateBatchJob(jobId: String, transform: (BatchAssetUiState) -> BatchAssetUiState) {
+        batchJobs = batchJobs.map { current ->
+            if (current.jobId == jobId) transform(current) else current
+        }
+    }
+
+    val startBatchGeneration: () -> Unit = {
+        when {
+            gatewayUrl.isBlank() -> showSettings = true
+            batchDrafts.isEmpty() || batchDrafts.size > 5 -> {
+                errorMessage = "A batch must contain between 1 and 5 assets."
+            }
+            batchDrafts.any { it.script.isBlank() } -> {
+                errorMessage = "Add a Python script to every asset, or remove the empty slot."
+            }
+            batchDrafts.any {
+                it.script.toByteArray(Charsets.UTF_8).size > HallsForgeGatewayClient.MAX_SCRIPT_BYTES
+            } -> {
+                errorMessage = "Each asset script must stay within the 48 KB limit."
+            }
+            else -> {
+                val endpoint = gatewayUrl
+                val submitted = batchDrafts.mapIndexed { index, draft ->
+                    BatchAssetUiState(
+                        draftId = draft.id,
+                        jobId = UUID.randomUUID().toString().replace("-", ""),
+                        name = draft.name.trim().take(80).ifBlank { "Asset " + (index + 1) },
+                        script = draft.script,
+                        status = "Submitting",
+                        stage = "Sending an independent generation job",
+                    )
+                }
+                batchRunActive = true
+                batchJobs = submitted
+                busy = true
+                screen = ForgeScreen.GENERATING
+                highestScreen = maxOf(highestScreen, ForgeScreen.GENERATING.ordinal)
+                errorMessage = null
+                scriptError = null
+                exportMessage = null
+                exported = false
+
+                scope.launch {
+                    try {
+                        // Each request gets its own id and workflow. The gateway serializes
+                        // quota checks while GitHub runs the accepted jobs independently.
+                        val dispatchResults = coroutineScope {
+                            submitted.map { pending ->
+                                async(Dispatchers.IO) {
+                                    try {
+                                        val id = HallsForgeGatewayClient.dispatchGeneration(
+                                            endpoint,
+                                            pending.jobId,
+                                            pending.script,
+                                        )
+                                        pending.copy(
+                                            runId = id,
+                                            status = "Queued",
+                                            stage = "Waiting for a HallsForge runner",
+                                        )
+                                    } catch (exception: Exception) {
+                                        pending.copy(
+                                            status = "Failed",
+                                            stage = "Submission failed",
+                                            error = exception.message ?: "The gateway rejected this asset.",
+                                        )
+                                    }
+                                }
+                            }.awaitAll()
+                        }
+                        batchJobs = dispatchResults
+
+                        coroutineScope {
+                            dispatchResults.filter { it.runId != null }.map { pending ->
+                                async {
+                                    var finished = false
+                                    var attempts = 0
+                                    try {
+                                        val runId = pending.runId
+                                            ?: throw IllegalStateException("The generation run ID is missing.")
+                                        while (!finished && attempts < 360) {
+                                            delay(4000)
+                                            val update = withContext(Dispatchers.IO) {
+                                                HallsForgeGatewayClient.getGenerationProgress(
+                                                    endpoint,
+                                                    runId,
+                                                    pending.jobId,
+                                                )
+                                            }
+                                            updateBatchJob(pending.jobId) { current ->
+                                                current.copy(
+                                                    progress = update.progress.coerceIn(2, 96),
+                                                    status = if (update.status == "queued") "Queued" else "Running",
+                                                    stage = update.stage,
+                                                )
+                                            }
+
+                                            if (update.status == "completed") {
+                                                if (update.conclusion != "success") {
+                                                    val diagnostic = try {
+                                                        withContext(Dispatchers.IO) {
+                                                            HallsForgeGatewayClient.getScriptError(
+                                                                endpoint,
+                                                                runId,
+                                                                pending.jobId,
+                                                            )
+                                                        }
+                                                    } catch (diagnosticException: Exception) {
+                                                        "The worker diagnostics could not be loaded: " +
+                                                            (diagnosticException.message ?: "unknown error")
+                                                    }
+                                                    updateBatchJob(pending.jobId) { current ->
+                                                        current.copy(
+                                                            progress = 100,
+                                                            status = "Failed",
+                                                            stage = "Generation failed",
+                                                            error = diagnostic
+                                                                ?: "Generation failed in workflow run " + runId + ".",
+                                                        )
+                                                    }
+                                                } else {
+                                                    val temporary = File(
+                                                        context.cacheDir,
+                                                        "hallsforge-batch-" + pending.jobId + ".glb",
+                                                    )
+                                                    try {
+                                                        withContext(Dispatchers.IO) {
+                                                            HallsForgeGatewayClient.downloadGeneratedAsset(
+                                                                endpoint,
+                                                                runId,
+                                                                pending.jobId,
+                                                                temporary,
+                                                            )
+                                                            HallsForgeAssetStore.save(
+                                                                context = context,
+                                                                source = temporary,
+                                                                name = pending.name,
+                                                                sourceScript = pending.script,
+                                                                jobId = pending.jobId,
+                                                            )
+                                                        }
+                                                        updateBatchJob(pending.jobId) { current ->
+                                                            current.copy(
+                                                                progress = 100,
+                                                                status = "Saved",
+                                                                stage = "Saved to My Assets",
+                                                                error = null,
+                                                            )
+                                                        }
+                                                    } finally {
+                                                        temporary.delete()
+                                                        File(temporary.parentFile, temporary.name + ".part").delete()
+                                                    }
+                                                }
+                                                finished = true
+                                            }
+                                            attempts++
+                                        }
+                                        if (!finished) {
+                                            throw IllegalStateException(
+                                                "Generation timed out. Check the gateway service and try again.",
+                                            )
+                                        }
+                                    } catch (exception: Exception) {
+                                        updateBatchJob(pending.jobId) { current ->
+                                            current.copy(
+                                                status = "Failed",
+                                                stage = "Generation failed",
+                                                error = exception.message ?: "This asset could not be completed.",
+                                            )
+                                        }
+                                    }
+                                }
+                            }.awaitAll()
+                        }
+
+                        savedAssets = withContext(Dispatchers.IO) {
+                            HallsForgeAssetStore.list(context)
+                        }
+                        assetsError = null
+                        val savedCount = batchJobs.count { it.status == "Saved" }
+                        assetsNotice = "Batch complete: " + savedCount + " of " +
+                            batchJobs.size + " assets saved to My Assets."
+                    } catch (exception: Exception) {
+                        errorMessage = exception.message ?: "The batch could not be completed."
+                        batchJobs = batchJobs.map { current ->
+                            if (current.status == "Saved" || current.status == "Failed") current
+                            else current.copy(
+                                status = "Failed",
+                                stage = "Batch interrupted",
+                                error = errorMessage,
+                            )
+                        }
+                    } finally {
+                        busy = false
+                    }
                 }
             }
         }
@@ -604,23 +833,86 @@ private fun HallsForgeApp() {
                                 label = "forge-workspace",
                             ) { active ->
                                 when (active) {
-                                    ForgeScreen.SCRIPT -> ScriptScreen(
-                                        script = script,
-                                        engineVersion = engineVersion,
-                                        errorMessage = errorMessage,
-                                        onScriptChange = { script = it; errorMessage = null },
-                                        onClear = { script = ""; errorMessage = null },
-                                        onGenerate = startGeneration,
-                                    )
-                                    ForgeScreen.GENERATING -> GenerateScreen(
-                                        progress = progress,
-                                        stage = stage,
-                                        busy = busy,
-                                        errorMessage = errorMessage,
-                                        jobId = jobId,
-                                        onEditScript = { screen = ForgeScreen.SCRIPT; errorMessage = null },
-                                        onRetry = startGeneration,
-                                    )
+                                    ForgeScreen.SCRIPT -> if (batchMode) {
+                                        BatchScriptScreen(
+                                            drafts = batchDrafts,
+                                            engineVersion = engineVersion,
+                                            errorMessage = errorMessage,
+                                            onDraftChange = { updated ->
+                                                batchDrafts = batchDrafts.map {
+                                                    if (it.id == updated.id) updated else it
+                                                }
+                                                errorMessage = null
+                                            },
+                                            onAddAsset = {
+                                                if (batchDrafts.size < 5) {
+                                                    batchDrafts = batchDrafts + BatchAssetDraft(
+                                                        UUID.randomUUID().toString(),
+                                                        "Asset " + (batchDrafts.size + 1),
+                                                        "",
+                                                    )
+                                                }
+                                            },
+                                            onRemoveAsset = { id ->
+                                                if (batchDrafts.size > 1) {
+                                                    batchDrafts = batchDrafts.filterNot { it.id == id }
+                                                }
+                                            },
+                                            onSwitchSingle = {
+                                                script = batchDrafts.firstOrNull()?.script.orEmpty()
+                                                batchMode = false
+                                                errorMessage = null
+                                            },
+                                            onGenerate = startBatchGeneration,
+                                        )
+                                    } else {
+                                        ScriptScreen(
+                                            script = script,
+                                            engineVersion = engineVersion,
+                                            errorMessage = errorMessage,
+                                            onScriptChange = { script = it; errorMessage = null },
+                                            onClear = { script = ""; errorMessage = null },
+                                            onGenerate = startGeneration,
+                                            onBatchMode = {
+                                                batchDrafts = listOf(
+                                                    BatchAssetDraft(
+                                                        UUID.randomUUID().toString(),
+                                                        "Asset 1",
+                                                        script,
+                                                    ),
+                                                )
+                                                batchMode = true
+                                                errorMessage = null
+                                            },
+                                        )
+                                    }
+                                    ForgeScreen.GENERATING -> if (batchRunActive) {
+                                        BatchGenerationScreen(
+                                            jobs = batchJobs,
+                                            busy = busy,
+                                            onMyAssets = {
+                                                showAssets = true
+                                                showLibrary = false
+                                                refreshAssets()
+                                            },
+                                            onNewBatch = {
+                                                batchRunActive = false
+                                                batchMode = true
+                                                screen = ForgeScreen.SCRIPT
+                                                errorMessage = null
+                                            },
+                                        )
+                                    } else {
+                                        GenerateScreen(
+                                            progress = progress,
+                                            stage = stage,
+                                            busy = busy,
+                                            errorMessage = errorMessage,
+                                            jobId = jobId,
+                                            onEditScript = { screen = ForgeScreen.SCRIPT; errorMessage = null },
+                                            onRetry = startGeneration,
+                                        )
+                                    }
                                     ForgeScreen.FAILURE -> ScriptFailureScreen(
                                         error = scriptError ?: "The generation worker reported an unknown script error.",
                                         onEditScript = {
@@ -1029,6 +1321,7 @@ private fun ScriptScreen(
     onScriptChange: (String) -> Unit,
     onClear: () -> Unit,
     onGenerate: () -> Unit,
+    onBatchMode: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -1037,7 +1330,18 @@ private fun ScriptScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text("Python source", color = Bright, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-            Text("ENGINE $engineVersion", color = Muted, fontSize = 8.sp, letterSpacing = 0.35.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "BATCH CREATE · UP TO 5",
+                    color = AccentSoft,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onBatchMode)
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                )
+                Text("ENGINE $engineVersion", color = Muted, fontSize = 8.sp, letterSpacing = 0.35.sp)
+            }
         }
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth()
@@ -1097,6 +1401,265 @@ private fun ScriptScreen(
         }
         errorMessage?.let { Text(it, color = Failure, fontSize = 10.sp, lineHeight = 14.sp) }
         GlassActionButton(text = "Generate", enabled = script.isNotBlank(), onClick = onGenerate)
+    }
+}
+
+
+@Composable
+private fun BatchScriptScreen(
+    drafts: List<BatchAssetDraft>,
+    engineVersion: String,
+    errorMessage: String?,
+    onDraftChange: (BatchAssetDraft) -> Unit,
+    onAddAsset: () -> Unit,
+    onRemoveAsset: (String) -> Unit,
+    onSwitchSingle: () -> Unit,
+    onGenerate: () -> Unit,
+) {
+    val valid = drafts.isNotEmpty() && drafts.size <= 5 && drafts.all { draft ->
+        draft.script.isNotBlank() &&
+            draft.script.toByteArray(Charsets.UTF_8).size <= HallsForgeGatewayClient.MAX_SCRIPT_BYTES
+    }
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().height(31.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("Batch creation", color = Bright, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            Text("ENGINE " + engineVersion, color = Muted, fontSize = 8.sp, letterSpacing = 0.35.sp)
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                "Create 1–5 separate assets in parallel.",
+                color = Muted,
+                fontSize = 10.sp,
+            )
+            Text(
+                "SINGLE MODE",
+                color = AccentSoft,
+                fontSize = 8.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onSwitchSingle)
+                    .padding(horizontal = 7.dp, vertical = 6.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            drafts.forEachIndexed { index, draft ->
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        .background(PanelInner)
+                        .border(1.dp, Hairline, RoundedCornerShape(14.dp))
+                        .padding(11.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            "ASSET " + (index + 1).toString().padStart(2, '0'),
+                            color = AccentSoft,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.5.sp,
+                        )
+                        if (drafts.size > 1) {
+                            Text(
+                                "REMOVE",
+                                color = Failure,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable { onRemoveAsset(draft.id) }
+                                    .padding(horizontal = 5.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    Text("ASSET NAME", color = Muted, fontSize = 8.sp, letterSpacing = 0.35.sp)
+                    BasicTextField(
+                        value = draft.name,
+                        onValueChange = { onDraftChange(draft.copy(name = it.take(80))) },
+                        modifier = Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Panel)
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        singleLine = true,
+                        textStyle = TextStyle(color = Bright, fontSize = 11.sp),
+                        decorationBox = { inner ->
+                            if (draft.name.isBlank()) Text("Name this asset", color = Muted, fontSize = 11.sp)
+                            inner()
+                        },
+                    )
+                    Text("PYTHON SOURCE", color = Muted, fontSize = 8.sp, letterSpacing = 0.35.sp)
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = 128.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF050608))
+                            .border(1.dp, Hairline, RoundedCornerShape(8.dp))
+                            .padding(10.dp),
+                    ) {
+                        if (draft.script.isBlank()) {
+                            Text(
+                                "Paste a separate HallsForge Python script for this asset.",
+                                color = Muted.copy(alpha = 0.7f),
+                                fontSize = 10.sp,
+                                lineHeight = 16.sp,
+                            )
+                        }
+                        BasicTextField(
+                            value = draft.script,
+                            onValueChange = { onDraftChange(draft.copy(script = it)) },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 108.dp),
+                            textStyle = TextStyle(
+                                color = Bright,
+                                fontSize = 10.sp,
+                                lineHeight = 16.sp,
+                                fontFamily = FontFamily.Monospace,
+                            ),
+                            cursorBrush = Brush.verticalGradient(listOf(AccentSoft, Accent)),
+                        )
+                    }
+                    val scriptBytes = draft.script.toByteArray(Charsets.UTF_8).size
+                    Text(
+                        scriptBytes.toString() + " bytes · " +
+                            String.format(java.util.Locale.US, "%.1f / 48 KB", scriptBytes / 1024.0),
+                        color = if (scriptBytes > HallsForgeGatewayClient.MAX_SCRIPT_BYTES) Failure else Muted,
+                        fontSize = 8.sp,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+            }
+            if (drafts.size < 5) {
+                Text(
+                    "＋  ADD ANOTHER ASSET  (" + drafts.size + "/5)",
+                    color = AccentSoft,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Panel)
+                        .border(1.dp, Hairline, RoundedCornerShape(10.dp))
+                        .clickable(onClick = onAddAsset)
+                        .padding(vertical = 13.dp),
+                )
+            } else {
+                Text("Maximum batch size reached · 5 independent assets", color = Muted, fontSize = 9.sp)
+            }
+        }
+        errorMessage?.let { Text(it, color = Failure, fontSize = 10.sp, lineHeight = 14.sp) }
+        GlassActionButton(
+            text = "Generate " + drafts.size + " assets",
+            enabled = valid,
+            onClick = onGenerate,
+        )
+    }
+}
+
+
+@Composable
+private fun BatchGenerationScreen(
+    jobs: List<BatchAssetUiState>,
+    busy: Boolean,
+    onMyAssets: () -> Unit,
+    onNewBatch: () -> Unit,
+) {
+    val saved = jobs.count { it.status == "Saved" }
+    val completed = jobs.count { it.status == "Saved" || it.status == "Failed" }
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Batch generation", color = Bright, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            StatusChip(
+                if (busy) "RUNNING " + completed + "/" + jobs.size
+                else if (saved == jobs.size) "COMPLETE"
+                else "FINISHED",
+                if (busy) Warning else if (saved > 0) Success else Failure,
+            )
+        }
+        Text(
+            if (busy) "Each asset is running as an independent job."
+            else "Saved " + saved + " of " + jobs.size + " assets to My Assets.",
+            color = Muted,
+            fontSize = 10.sp,
+            lineHeight = 15.sp,
+        )
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            jobs.forEach { job ->
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(Panel)
+                        .border(1.dp, Hairline, RoundedCornerShape(12.dp))
+                        .padding(11.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            job.name,
+                            modifier = Modifier.weight(1f),
+                            color = Bright,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 2,
+                        )
+                        Text(
+                            job.status.uppercase(),
+                            color = when (job.status) {
+                                "Saved" -> Success
+                                "Failed" -> Failure
+                                else -> Warning
+                            },
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Hairline)) {
+                        Box(
+                            Modifier.fillMaxWidth(job.progress.coerceIn(0, 100) / 100f)
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .background(if (job.status == "Failed") Failure else Success),
+                        )
+                    }
+                    Text(
+                        job.stage + " · " + job.progress.coerceIn(0, 100) + "%",
+                        color = Muted,
+                        fontSize = 8.sp,
+                    )
+                    job.error?.let {
+                        Text(it, color = Failure, fontSize = 9.sp, lineHeight = 13.sp)
+                    }
+                }
+            }
+        }
+        if (!busy) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GhostActionButton("MY ASSETS", Modifier.weight(1f), onMyAssets)
+                GlassActionButton(
+                    text = "NEW BATCH",
+                    modifier = Modifier.weight(1f),
+                    onClick = onNewBatch,
+                )
+            }
+        }
     }
 }
 
