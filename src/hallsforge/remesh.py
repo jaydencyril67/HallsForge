@@ -81,27 +81,40 @@ def _split_triangle(triangle,midpoints):
 
 
 def _laplacian_smooth(vertices,faces,iterations,factor,preserve_boundary):
+    """Smooth with vectorized edge accumulation and optional fixed boundaries."""
     if iterations==0:
         return vertices
-    adjacency=face_adjacency(Mesh(vertices,faces))
-    neighbors=[set() for _ in vertices]
-    boundary=set()
-    for edge,incident in adjacency.items():
-        a,b=edge
-        neighbors[a].add(b)
-        neighbors[b].add(a)
-        if len(incident)==1:
-            boundary.add(a)
-            boundary.add(b)
-    result=np.asarray(vertices,dtype=float).copy()
+    topology = Mesh(vertices, faces)
+    edges = topology.edges
+    source_ids = np.concatenate((edges[:, 1], edges[:, 0]))
+    target_ids = np.concatenate((edges[:, 0], edges[:, 1]))
+    degree = np.bincount(target_ids, minlength=topology.vertex_count)
+    boundary_vertices = np.zeros(topology.vertex_count, dtype=bool)
+    if preserve_boundary:
+        adjacency = face_adjacency(topology)
+        boundary_edges = np.asarray(
+            [edge for edge, incident in adjacency.items() if len(incident) == 1],
+            dtype=np.int64,
+        )
+        if boundary_edges.size:
+            boundary_vertices[np.unique(boundary_edges)] = True
+    movable = (degree > 0) & ~boundary_vertices
+    result = np.asarray(vertices, dtype=float).copy()
     for _ in range(iterations):
-        updated=result.copy()
-        for index,connected in enumerate(neighbors):
-            if not connected or (preserve_boundary and index in boundary):
-                continue
-            average=np.mean(result[np.asarray(sorted(connected))],axis=0)
-            updated[index]=result[index]*(1-factor)+average*factor
-        result=updated
+        sums = np.column_stack([
+            np.bincount(
+                target_ids, weights=result[source_ids, axis],
+                minlength=topology.vertex_count,
+            )
+            for axis in range(3)
+        ])
+        averages = np.zeros_like(result)
+        np.divide(sums, degree[:, None], out=averages, where=degree[:, None] > 0)
+        updated = result.copy()
+        updated[movable] = (
+            result[movable] * (1.0 - factor) + averages[movable] * factor
+        )
+        result = updated
     return result
 
 
@@ -129,42 +142,58 @@ def remesh_adaptive(mesh: Mesh,target_edge_length,*,max_iterations=6,
             raise GeometryError(f"{name} must be an integer from {minimum} to {maximum}.")
     if not np.isfinite(smooth_factor) or not 0<=smooth_factor<=1:
         raise GeometryError("smooth_factor must be in [0, 1].")
-    vertices=[point.copy() for point in mesh.vertices]
-    faces=[tuple(map(int,face)) for face in mesh.triangulated_faces()]
+    points = np.asarray(mesh.vertices, dtype=float).copy()
+    faces = np.asarray(mesh.triangulated_faces(), dtype=np.int64)
     for _ in range(int(max_iterations)):
-        edge_set=set()
-        for face in faces:
-            for a,b in zip(face,face[1:]+face[:1]):
-                edge=tuple(sorted((a,b)))
-                if np.linalg.norm(np.asarray(vertices[a])-vertices[b])>target_edge_length:
-                    edge_set.add(edge)
-        if not edge_set:
-            break
-        projected_count=len(vertices)+len(edge_set)
-        if projected_count>max_vertices:
-            raise GeometryError("Adaptive remesh exceeds max_vertices; increase target_edge_length or the vertex budget.")
-        midpoints={}
-        for edge in sorted(edge_set):
-            a,b=edge
-            midpoints[edge]=len(vertices)
-            vertices.append((np.asarray(vertices[a])+np.asarray(vertices[b]))*0.5)
-        next_faces=[]
-        for face in faces:
-            next_faces.extend(_split_triangle(face,midpoints))
-        faces=next_faces
-    else:
-        remaining=max(
-            (np.linalg.norm(np.asarray(vertices[a])-vertices[b])
-             for face in faces for a,b in zip(face,face[1:]+face[:1])),
-            default=0.0
+        triangle_edges = np.concatenate((
+            faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]],
+        ), axis=0)
+        unique_edges = np.unique(np.sort(triangle_edges, axis=1), axis=0)
+        edge_lengths = np.linalg.norm(
+            points[unique_edges[:, 0]] - points[unique_edges[:, 1]], axis=1
         )
-        if remaining>target_edge_length*(1+1e-9):
-            raise GeometryError("Adaptive remesh reached max_iterations before meeting target_edge_length.")
-    points=np.asarray(vertices,dtype=float)
+        split_edges = unique_edges[edge_lengths > float(target_edge_length)]
+        if not len(split_edges):
+            break
+        projected_count = len(points) + len(split_edges)
+        if projected_count > max_vertices:
+            raise GeometryError(
+                "Adaptive remesh exceeds max_vertices; increase target_edge_length or the vertex budget."
+            )
+        midpoint_start = len(points)
+        midpoint_ids = np.arange(
+            midpoint_start, midpoint_start + len(split_edges), dtype=np.int64
+        )
+        midpoint_points = 0.5 * (
+            points[split_edges[:, 0]] + points[split_edges[:, 1]]
+        )
+        midpoints = {
+            tuple(map(int, edge)): int(index)
+            for edge, index in zip(split_edges, midpoint_ids)
+        }
+        points = np.concatenate((points, midpoint_points), axis=0)
+        next_faces = []
+        for face in faces:
+            next_faces.extend(_split_triangle(tuple(map(int, face)), midpoints))
+        faces = np.asarray(next_faces, dtype=np.int64)
+    else:
+        triangle_edges = np.concatenate((
+            faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]],
+        ), axis=0)
+        unique_edges = np.unique(np.sort(triangle_edges, axis=1), axis=0)
+        remaining = np.linalg.norm(
+            points[unique_edges[:, 0]] - points[unique_edges[:, 1]], axis=1
+        ).max(initial=0.0)
+        if remaining > target_edge_length * (1.0 + 1e-9):
+            raise GeometryError(
+                "Adaptive remesh reached max_iterations before meeting target_edge_length."
+            )
     if smooth_iterations:
-        points=_laplacian_smooth(points,faces,int(smooth_iterations),
-                                 float(smooth_factor),bool(preserve_boundary))
-    result=Mesh(points,faces)
+        points = _laplacian_smooth(
+            points, faces, int(smooth_iterations),
+            float(smooth_factor), bool(preserve_boundary),
+        )
+    result=Mesh(points,faces.tolist())
     if transfer_attributes:
         result=transfer_mesh_attributes(mesh,result,max_distance=max_transfer_distance)
     return result
