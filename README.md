@@ -290,71 +290,17 @@ The 0.14.0 test suite covers the existing asset builders, per-component UVs, geo
     python examples/live_work.py --output artifacts/hallsforge-0.14.0-live-work.glb
     python benchmarks/geometry_benchmarks.py --output artifacts/hallsforge-0.14.0-benchmarks.json
 
-The CI workflow runs the Python suite, measures bevel/subdivision/voxel-remesh/GLB-export timing and memory at increasing mesh sizes, builds the neutral-clay live-work GLB and editable `.hfp` project, and uploads benchmark results. Ordinary pushes and pull requests also assemble and verify an Android debug APK.
+The automated checks run the Python suite, measure bevel/subdivision/voxel-remesh/GLB-export timing and memory at increasing mesh sizes, build the neutral-clay live-work GLB and editable `.hfp` project, and upload benchmark results. They also assemble and verify an Android debug APK.
 
-## Signed Android releases
+## Dynamic script library
 
-Run **HallsForge Android Release APK** from the repository's GitHub Actions tab and enable `publish_release`. The workflow calculates the next published Android app semantic version automatically, increments Android's `versionCode`, builds a signed release APK, validates the APK signature/package/version, uploads the APK and SHA-256 checksum, and publishes a GitHub Release.
-
-The release workflow uses these GitHub Actions repository secrets:
-
-- `ANDROID_RELEASE_KEYSTORE_BASE64` — Base64-encoded permanent Android release keystore.
-- `ANDROID_RELEASE_KEYSTORE_PASSWORD` — keystore password.
-- `ANDROID_RELEASE_KEY_ALIAS` — private signing-key alias.
-- `ANDROID_RELEASE_KEY_PASSWORD` — optional; defaults to the keystore password.
-
-Add the secrets under **HallsForge → Settings → Secrets and variables → Actions**. A secret stored only in another repository is not automatically available to HallsForge. Use the same permanent signing keystore for every release so Android recognizes each APK as an update to the installed app. Never commit the keystore or passwords to the repository.
-
-The signed publishing workflow is the APK release workflow and is manual-dispatch only, so ordinary pushes and pull requests do not publish releases.
-
-## Live Supabase Asset Library
-
-The Android app includes a private **Creator Studio** for two administrator identities. Administrators can create drafts, edit or delete scripts, publish approved scripts to the live catalogue, and test scripts through the isolated generation workflow before inspecting the resulting GLB in the built-in 3D viewer. Configure `HALLSFORGE_ADMIN_1_TOKEN` and `HALLSFORGE_ADMIN_2_TOKEN` (plus optional display-name variables) on Render. The Android app reads published generation scripts dynamically through the HallsForge gateway. The gateway connects directly to Supabase PostgreSQL using one server-side Render variable, `DATABASE_URL`; no Supabase API key is placed in the APK.
-
-Run [`supabase/hallsforge_library.sql`](supabase/hallsforge_library.sql) once in Supabase SQL Editor. In Render, set `DATABASE_URL` to the PostgreSQL connection string from Supabase → Connect → Connection string. Keep it private. If Render cannot reach the direct database host, use the Supabase pooler connection string. Set both `HALLSFORGE_ADMIN_1_TOKEN` and `HALLSFORGE_ADMIN_2_TOKEN` for protected management endpoints.
-
-The Android app fetches published catalogue metadata from `GET /v1/library/scripts` and the selected source from `GET /v1/library/scripts/{slug}`. Only published scripts matching engine version `0.14.0` appear. Manage rows through Supabase Table Editor; script edits do not require an APK update.
-
+The Android app includes a private **Creator Studio** for two administrator identities. Administrators can create drafts, edit or delete scripts, publish approved scripts to the live catalogue, and test scripts through the isolated generation workflow before inspecting the resulting GLB in the built-in 3D viewer. Published generation scripts are retrieved dynamically through the HallsForge gateway, so catalogue updates do not require an APK update. The library stores script metadata and source separately from the Android client; administrative credentials and database connection details remain server-side and are not documented or embedded in the APK.
 
 ## Android generator app and HallsForge gateway
 
 The `android/` project is the native HallsForge generator interface: paste a Python script, tap Generate, watch GitHub Actions step progress and the live shimmer, inspect the returned GLB in the interactive 3D preview, then export it to Downloads. The preview uses Google's `<model-viewer>` 4.4.0 renderer inside the native Android app's WebView; it is not a separate web application.
 
 The APK calls the HallsForge gateway. The gateway holds the private GitHub Actions credential server-side, dispatches [`.github/workflows/generate-asset.yml`](.github/workflows/generate-asset.yml), polls generation and streams the GLB back. The APK never receives or stores a GitHub token.
-
-### Deploy the generation gateway
-
-Create a **Web Service** directly in the Render Dashboard; this repository intentionally has no Render Blueprint or `render.yaml` file. Connect `jaydencyril67/HallsForge` and select the `main` branch. Configure the service as follows:
-
-| Render setting | Value |
-| --- | --- |
-| Name | `hallsforge-gateway` |
-| Language/runtime | Docker |
-| Dockerfile path | `server/gateway/Dockerfile` |
-| Docker build context | `.` (repository root) |
-| Health check path | `/health` |
-| Instance type | Free |
-| Region | Frankfurt (or the closest available region) |
-
-Add these environment variables manually in Render:
-
-- `HALLSFORGE_GITHUB_TOKEN`: required private fine-grained GitHub token, restricted to this repository with **Actions: Read and write** permission.
-- `HALLSFORGE_REPOSITORY`: `jaydencyril67/HallsForge`.
-- `HALLSFORGE_PER_CLIENT_HOURLY_LIMIT`: `5`.
-- `HALLSFORGE_PER_CLIENT_DAILY_LIMIT`: `20`.
-- `HALLSFORGE_GLOBAL_HOURLY_LIMIT`: `30`.
-- `HALLSFORGE_GLOBAL_DAILY_LIMIT`: `100`.
-
-Do not put the GitHub token in the APK, app settings, client source or user script. Render injects `PORT`; the Dockerfile already starts Uvicorn on that port. The Android app defaults to `https://hallsforge-gateway.onrender.com`; if Render assigns a different hostname, update the URL in the app's Service Settings.
-
-Render Free web services can spin down after 15 minutes without inbound traffic and take about a minute to wake. Their local filesystem is ephemeral, so the gateway keeps no job state or generated assets there. GitHub Actions is the source of truth for job status and generated files. Artifact downloads use an 8 MiB in-memory spool threshold and stream the GLB response instead of loading the full archive and asset into RAM.
-
-The gateway uses GitHub Actions workflow-run history as its durable quota ledger, so limits continue to apply after Render sleeps or restarts. It enforces 5 jobs per client network per hour, 20 per client network per day, 30 jobs globally per hour and 100 globally per day by default. The client identifier stored in a workflow run name is a keyed HMAC digest derived from the trusted `CF-Connecting-IP` header and the server-side GitHub token; the raw IP address is not written to GitHub. The single-instance lock serializes quota checks and dispatches on the Render Free service. Do not scale this configuration to multiple instances without adding a shared atomic rate-limit store.
-
-The workflow checks out the HallsForge engine, builds the existing `server/worker/Dockerfile` worker image and runs the script in a disposable non-root container with networking disabled, a read-only root filesystem, memory/CPU/process limits and a four-minute script execution limit. Scripts must export `output.glb`; generated assets are limited to 50 MB. Generated GLBs are retained as GitHub Actions artifacts for **90 days** (the maximum configurable duration for this public repository), not indefinitely. Download and export assets before their artifacts expire.
-
-To change the default quotas, edit the four `HALLSFORGE_*_LIMIT` environment variables in the Render service settings. A Render Free service still has cold starts, shared workspace usage limits and no guaranteed always-on availability; it is suitable for testing and hobby use rather than production-critical uptime.
-
 
 ## License
 
