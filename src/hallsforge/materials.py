@@ -66,7 +66,7 @@ class Material:
 
 DEFAULT_CLAY = Material(
     name="HallsForge Neutral Clay",
-    base_color=(0.78, 0.79, 0.81, 1.0),
+    base_color=(0.46, 0.47, 0.49, 1.0),
     metallic_factor=0.0,
     roughness_factor=0.92,
 )
