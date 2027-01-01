@@ -184,6 +184,7 @@ def test_default_forge_door_refreshes_only_untouched_stock_seed(monkeypatch):
     assert result == [{"slug": "forge-door"}]
     assert "ON CONFLICT (slug) DO UPDATE" in saved["sql"]
     assert "public.hallsforge_library_scripts.version = 1" in saved["sql"]
+    assert "description = EXCLUDED.description" in saved["sql"]
     assert "public.hallsforge_library_scripts.script LIKE %s" in saved["sql"]
     assert saved["params"][0:3] == ("forge-door", "Forge Door", "Architecture")
     assert saved["params"][5] == ENGINE_VERSION
