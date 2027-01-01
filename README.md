@@ -70,6 +70,26 @@ surface_relief adds deterministic, multi-octave displacement directly to vertex 
 
 The displacement is physical geometry and therefore increases vertex count only when refinement is requested. Use small amplitudes and an explicit edge-length/vertex budget on mobile-bound assets.
 
+Add machined channels and local impact dents as further geometry operations:
+
+    from hallsforge import Mesh, surface_grooves, surface_dents
+
+    machined = surface_grooves(
+        Mesh.cube(size=(1.0, 1.0, 0.2)),
+        spacing=0.04,
+        width=0.004,
+        depth=0.001,
+        direction=(1.0, 0.0, 0.0),
+    )
+    marked = surface_dents(
+        machined,
+        centers=[(0.2, 0.0, 0.1), (-0.25, 0.15, 0.1)],
+        radii=[0.035, 0.02],
+        depths=[0.004, 0.002],
+    )
+
+Grooves and dents are also available as modifier.surface_grooves and modifier.surface_dents graph nodes. They preserve UV data, support masks and boundary protection, and can optionally run after adaptive refinement.
+
 ### Neutral-clay studio presentation
 
 CLAY_STUDIO supplies map-free preview settings and camera_for_bounds() computes a camera target and orbit distance for an asset. The Android preview uses a built-in neutral environment, ACES tone mapping, controlled exposure and soft contact shadows. These are presentation settings only: no camera, light rig, HDR image or texture payload is inserted into the gameplay GLB.
