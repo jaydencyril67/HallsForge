@@ -92,3 +92,20 @@ def test_unwrap_preserves_geometry_and_produces_valid_uvs():
     report=validate_uv(result,require_unit_square=True)
     assert report["degenerate_uv_triangles"]==0
     assert report["inside_unit_square"]
+
+
+def test_uv_quality_report_uses_signed_2d_determinant_for_flipped_triangles():
+    vertices=np.asarray([
+        (0.0,0.0,0.0), (1.0,0.0,0.0), (0.0,1.0,0.0),
+    ])
+    flipped=Mesh(
+        vertices,[(0,1,2)],
+        corner_uvs=np.asarray([
+            (0.0,0.0), (0.0,1.0), (1.0,0.0),
+        ]),
+    )
+    report=uv_quality_report(flipped)
+    assert report["triangle_count"]==1
+    assert report["uv_area"]==pytest.approx(0.5)
+    assert report["flipped_triangles"]==1
+    assert report["degenerate_uv_triangles"]==0
