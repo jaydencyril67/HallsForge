@@ -38,6 +38,9 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -190,9 +193,24 @@ internal object HallsForgeAssetStore {
             output.write(metadata.toString().toByteArray(Charsets.UTF_8))
             output.fd.sync()
         }
-        if (!temporary.renameTo(destination)) {
+        try {
+            try {
+                Files.move(
+                    temporary.toPath(),
+                    destination.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(
+                    temporary.toPath(),
+                    destination.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            }
+        } catch (exception: Exception) {
             temporary.delete()
-            throw IllegalStateException("Could not save the asset details.")
+            throw IllegalStateException("Could not save the asset details.", exception)
         }
     }
 
