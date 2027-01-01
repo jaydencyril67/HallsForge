@@ -145,9 +145,11 @@ class _SurfaceSampler:
         return triangle_ids, tri_vertices, weights
 
 
-def _sample_surface(source: Mesh, points, max_distance=None):
-    """Compatibility helper for an exact closest-surface transfer query."""
-    return _SurfaceSampler(source).sample(points, max_distance)
+def _sample_surface(source: Mesh, points, max_distance=None, *, chunk_size=4096):
+    """Compatibility helper for exact closest-surface transfer with bounded batches."""
+    return _SurfaceSampler(source).sample(
+        points, max_distance, chunk_size=chunk_size
+    )
 
 
 def _interpolate(values, indices, weights):
