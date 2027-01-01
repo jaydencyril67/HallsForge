@@ -224,6 +224,8 @@ def test_default_forge_door_migrates_builtins_and_refreshes_only_untouched_stock
     assert "include_normals=True" in script
     assert "include_tangents=False" in script
     assert "include_custom_attributes=False" in script
+    # Keep panel relief at the mobile geometry budget.
+    assert "max_vertices=2400" in script
 
 
 def test_gateway_startup_attempts_default_library_seed(monkeypatch):
