@@ -143,6 +143,7 @@ internal object HallsForgeAssetStore {
         metadata.put("name", cleanName(name))
         writeMetadata(directory, metadata)
         return readAsset(directory)
+            ?: throw IllegalStateException("The saved asset could not be reopened after rename.")
     }
 
     fun delete(context: Context, id: String): Boolean {
