@@ -13,7 +13,7 @@ client = TestClient(gateway.app)
 @pytest.fixture(autouse=True)
 def library_environment(monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "test-service-role")
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "sb_secret_test-service-role")
     monkeypatch.setenv("HALLSFORGE_LIBRARY_ADMIN_TOKEN", "test-library-admin")
 
 
