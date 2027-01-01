@@ -2,7 +2,7 @@
 
 **HallsForge 0.13.0 — Specialised procedural asset generation and geometry realism.**
 
-HallsForge is a Blender-independent, modular Python engine for constructing, editing, refining, repairing, evaluating, saving and exporting production-ready assets for real-time applications such as Godot. Version 0.13.0 adds specialised multi-part asset generators, deterministic physical surface relief, UV-preserving geometry workflows and a refined neutral-clay studio preview. HallsForge exports grey, untextured geometry with UV coordinates and standard vertex colours; default GLBs contain no material, texture or image payload. Image maps and final game materials remain under the consuming project's control.
+HallsForge is a Blender-independent, modular Python engine for constructing, editing, refining, repairing, evaluating, saving and exporting production-ready assets for real-time applications such as Godot. Version 0.13.0 strengthens the existing geometry pipeline: polygon triangulation and edge extraction, area-weighted normal calculation, adaptive remeshing, smoothing and deterministic physical surface relief. It preserves the existing generators, APIs, UV workflow, texture-free GLB export and clay-preview direction; no new feature categories are introduced. HallsForge exports grey, untextured geometry with UV coordinates and standard vertex colours; default GLBs contain no material, texture or image payload. Image maps and final game materials remain under the consuming project's control.
 
 > **Product direction:** HallsForge is a script-driven 3D asset generator with an Android APK interface. The engine exposes component selection, proportional transforms, snapping, sculpt layers and multiresolution APIs. The Android client currently focuses on generation, preview and export rather than direct touch-based mesh editing.
 
@@ -12,6 +12,7 @@ HallsForge is a Blender-independent, modular Python engine for constructing, edi
 
 | System | Capabilities |
 | --- | --- |
+| Core pipeline performance | Convex polygon fan triangulation, vectorized unique-edge extraction, area-weighted normal accumulation, single-pass smoothing-fan construction, vectorized adaptive edge refinement and Laplacian smoothing |
 | Geometry polishing | Scale-aware, multi-segment bevels on sharp two-face manifold creases; boundary and non-manifold edges are preserved; smooth curved regions remain untouched |
 | Geometry-only GLB | UV-mapped mesh components with normals and tangents; no embedded image textures or PBR map payloads |
 | Default finish | Neutral medium-dark grey `COLOR_0` vertex colours for inspection; no GLB material, texture image, sampler or PBR map payload is emitted |
@@ -227,7 +228,7 @@ Supported built-in operations are listed in `hallsforge.OPERATIONS.names()`. Pyt
 | Remeshing | Uniform voxel remesh and adaptive conforming edge refinement |
 | Shading data | Face, vertex and split corner normals; UV-aware tangent frames |
 | Surface finish | Scale-aware crease detection and multi-segment topology-aware edge polishing |
-| Export finish | Geometry-only GLB with grey `COLOR_0` vertex colours, UVs, normals and tangents; no default material or map payload |
+| Export finish | Geometry-only GLB with medium-dark grey `COLOR_0` vertex colours, UVs, normals and tangents; no default material or map payload |
 | Curves and surfaces | Bézier and Catmull-Rom curves, parametric and bicubic Bézier patches, lofts and sweeps |
 | Implicit and volume | Gaussian metaballs, scalar voxel grids and marching-cubes extraction |
 | Boolean | Union, difference and intersection with optional Manifold3D |
@@ -281,7 +282,7 @@ SciPy is used by the LSCM UV solver. Manifold3D is optional and provides Boolean
 
 ## Run tests and build the live-work asset
 
-The 0.13.0 test suite covers specialised asset construction, per-component UVs, geometry-only GLB output with UVs and medium-dark medium-dark grey vertex colours, deterministic mesh relief and clay studio camera framing.
+The 0.13.0 test suite covers the existing asset builders, per-component UVs, geometry-only GLB output, seeded physical relief, smoothing-fan normals, polygon triangulation and remeshing. The upgrade adds faster paths inside existing operations rather than new generator categories.
 
     python -m pytest -q
     python examples/live_work.py --output artifacts/hallsforge-0.13.0-live-work.glb
