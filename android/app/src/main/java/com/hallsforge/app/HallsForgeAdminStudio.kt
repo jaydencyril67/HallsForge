@@ -195,6 +195,36 @@ internal fun HallsForgeAdminStudio(
         message = null
     }
 
+    fun saveDraft(makePublic: Boolean) {
+        loading = true
+        message = null
+        try {
+            HallsForgeAdminClient.save(
+                gatewayUrl, token,
+                AdminScript(
+                    slug = slug.trim(),
+                    name = name.trim(),
+                    category = category.trim(),
+                    description = description.trim(),
+                    script = source,
+                    engineVersion = engineVersion,
+                    version = 1,
+                    published = makePublic,
+                ),
+                isNew = selectedSlug == null,
+                publish = makePublic,
+            )
+            entries = HallsForgeAdminClient.list(gatewayUrl, token)
+            selectedSlug = slug.trim()
+            published = makePublic
+            message = if (makePublic) "Script published to the live library." else "Draft saved privately."
+        } catch (error: Exception) {
+            message = error.message ?: "Could not save the script."
+        } finally {
+            loading = false
+        }
+    }
+
     if (!visible) return
 
     Column(
@@ -315,8 +345,6 @@ internal fun HallsForgeAdminStudio(
         }
     }
 
-    @androidx.compose.runtime.Composable
-    fun unused() = Unit
 }
 
 @Composable
