@@ -138,7 +138,7 @@ async def ensure_default_library_scripts() -> list[dict[str, Any]]:
           AND public.hallsforge_library_scripts.name = EXCLUDED.name
           AND public.hallsforge_library_scripts.category = EXCLUDED.category
           AND public.hallsforge_library_scripts.description = %s
-          AND public.hallsforge_library_scripts.engine_version = EXCLUDED.engine_version
+          AND public.hallsforge_library_scripts.engine_version IN (EXCLUDED.engine_version, '0.12.0')
           AND public.hallsforge_library_scripts.script LIKE %s
         RETURNING slug
         """,
