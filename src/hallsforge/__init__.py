@@ -12,7 +12,7 @@ from .editing import (
 )
 from .errors import ExportError, GeometryError
 from .finishing import polish_mesh
-from .surface_detail import surface_relief
+from .surface_detail import surface_relief, surface_grooves, surface_dents
 from .studio import ClayStudioProfile, CLAY_STUDIO
 from .asset_generators import (
     asset_generator_names, build_asset, make_door, make_window,
@@ -96,7 +96,7 @@ __all__ = [
     "MeshSelection", "select_vertices", "select_edges", "select_faces",
     "transform_gizmo", "transform_selection", "snap_selection",
     "select_edge_loop", "select_edge_ring",
-    "surface_relief", "ClayStudioProfile", "CLAY_STUDIO",
+    "surface_relief", "surface_grooves", "surface_dents", "ClayStudioProfile", "CLAY_STUDIO",
     "asset_generator_names", "build_asset", "make_door", "make_window",
     "make_staircase", "make_table", "make_gear",
 ]
