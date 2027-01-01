@@ -163,5 +163,6 @@ def test_two_admin_identities_can_authenticate_independently(monkeypatch):
 
 
 def test_script_normalization_preserves_nested_python_indentation():
-    source = "                if True:\\n                    print('nested')\\n"
-    assert library._normalize_script(source) == "if True:\\n    print('nested')\\n"
+    source = "                if True:" + chr(10) + "                    print('nested')" + chr(10)
+    expected = "if True:" + chr(10) + "    print('nested')" + chr(10)
+    assert library._normalize_script(source) == expected
