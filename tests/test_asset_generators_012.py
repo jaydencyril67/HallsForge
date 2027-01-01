@@ -7,7 +7,7 @@ import pytest
 from hallsforge import (
     CLAY_STUDIO, GeometryError, Mesh, NodeGraph, Scene,
     asset_generator_names, build_asset, export_scene_glb, plane,
-    surface_relief, topology_report, unwrap_uv, validate_glb,
+    surface_relief, surface_grooves, surface_dents, topology_report, unwrap_uv, validate_glb,
 )
 
 
@@ -89,6 +89,53 @@ def test_surface_relief_validates_mask_and_detail_parameters():
         surface_relief(mesh, octaves=0)
 
 
+def test_surface_grooves_are_real_uv_preserving_recesses():
+    source = unwrap_uv(plane(width=2.0, depth=1.0, segments=(40, 12)))
+    result = surface_grooves(
+        source, spacing=0.2, width=0.035, depth=0.012,
+        direction=(1.0, 0.0, 0.0),
+    )
+    np.testing.assert_array_equal(result.corner_uvs, source.corner_uvs)
+    assert not np.allclose(result.vertices, source.vertices)
+    boundary = sorted({
+        vertex
+        for edge in topology_report(source)["boundary_edges"]
+        for vertex in edge
+    })
+    np.testing.assert_array_equal(result.vertices[boundary], source.vertices[boundary])
+
+
+def test_surface_dents_create_localised_physical_depressions():
+    source = unwrap_uv(plane(width=2.0, depth=2.0, segments=(30, 30)))
+    result = surface_dents(
+        source,
+        centers=[(0.0, 0.0, 0.0), (0.5, 0.35, 0.0)],
+        radii=[0.32, 0.18],
+        depths=[0.045, 0.025],
+    )
+    center_index = int(np.argmin(np.linalg.norm(source.vertices, axis=1)))
+    assert result.vertices[center_index, 2] < source.vertices[center_index, 2]
+    np.testing.assert_array_equal(result.corner_uvs, source.corner_uvs)
+    boundary = sorted({
+        vertex
+        for edge in topology_report(source)["boundary_edges"]
+        for vertex in edge
+    })
+    np.testing.assert_array_equal(result.vertices[boundary], source.vertices[boundary])
+
+
+def test_surface_grooves_and_dents_validate_their_profiles():
+    mesh = plane(segments=(4, 4))
+    with pytest.raises(GeometryError):
+        surface_grooves(mesh, spacing=0.01, width=0.01)
+    with pytest.raises(GeometryError):
+        surface_grooves(mesh, direction=(0.0, 0.0, 0.0))
+    with pytest.raises(GeometryError):
+        surface_dents(mesh, centers=[(0.0, 0.0, 0.0)], radii=0.0)
+    with pytest.raises(GeometryError):
+        surface_dents(mesh, centers=[])
+
+
 def test_surface_relief_is_available_in_procedural_node_graphs():
     graph = NodeGraph("Fine surface finish")
     source = graph.add_node("primitive.plane", width=2.0, depth=2.0, segments=(8, 8))
@@ -103,6 +150,20 @@ def test_surface_relief_is_available_in_procedural_node_graphs():
     result = graph.evaluate(detail)
     assert isinstance(result, Mesh)
     assert not np.allclose(result.vertices, graph.evaluate(source).vertices)
+
+
+def test_surface_grooves_and_dents_are_available_in_procedural_graphs():
+    for operation, parameters in (
+        ("modifier.surface_grooves", {"spacing": 0.4, "width": 0.05, "depth": 0.01}),
+        ("modifier.surface_dents", {"centers": [(0.0, 0.0, 0.0)], "radii": 0.5, "depths": 0.02}),
+    ):
+        graph = NodeGraph("Geometry finish")
+        source = graph.add_node("primitive.plane", width=2.0, depth=2.0, segments=(8, 8))
+        detail = graph.add_node(operation, **parameters)
+        graph.connect(source, detail, "geometry")
+        result = graph.evaluate(detail)
+        assert isinstance(result, Mesh)
+        assert not np.allclose(result.vertices, graph.evaluate(source).vertices)
 
 
 def test_clay_studio_profile_frames_objects_without_changing_the_glb(tmp_path):
