@@ -749,8 +749,14 @@ def uv_quality_report(mesh: Mesh, *, check_overlaps=False,
         e2=xyz[2]-xyz[0]
         length=float(np.linalg.norm(e1))
         cross=float(np.linalg.norm(np.cross(e1,e2)))
-        signed_uv=float(np.cross(coords[1]-coords[0],
-                                 coords[2]-coords[0]))
+        # UV coordinates are 2D. NumPy 2.0+ no longer accepts
+        # 2-component vectors in np.cross, so compute the scalar 2D
+        # determinant explicitly to preserve signed area and flip detection.
+        uv_edge_1=coords[1]-coords[0]
+        uv_edge_2=coords[2]-coords[0]
+        signed_uv=float(
+            uv_edge_1[0]*uv_edge_2[1]-uv_edge_1[1]*uv_edge_2[0]
+        )
         area_uv=0.5*abs(signed_uv)
         uv_area+=area_uv
         if signed_uv< -overlap_tolerance:
