@@ -19,7 +19,7 @@ class ClayStudioProfile:
 
     name: str = "HallsForge Neutral Clay Studio"
     environment: str = "neutral"
-    tone_mapping: str = "aces"
+    tone_mapping: str = "neutral"
     exposure: float = 1.1
     shadow_intensity: float = 1.0
     shadow_softness: float = 0.82
@@ -34,8 +34,8 @@ class ClayStudioProfile:
             raise GeometryError("Studio profile name must be non-empty.")
         if self.environment != "neutral":
             raise GeometryError("The built-in clay studio uses the map-free neutral environment.")
-        if self.tone_mapping not in ("aces", "neutral", "filmic"):
-            raise GeometryError("tone_mapping must be 'aces', 'neutral', or 'filmic'.")
+        if self.tone_mapping not in ("neutral", "aces", "filmic"):
+            raise GeometryError("tone_mapping must be 'neutral', 'aces', or 'filmic'.")
         if not np.isfinite(self.exposure) or not 0.1 <= self.exposure <= 4.0:
             raise GeometryError("exposure must be in [0.1, 4].")
         if not np.isfinite(self.shadow_intensity) or not 0.0 <= self.shadow_intensity <= 2.0:
