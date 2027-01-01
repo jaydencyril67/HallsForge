@@ -64,7 +64,12 @@ from .selection import (MeshSelection, select_vertices, select_edges, select_fac
                         select_edge_loop, select_edge_ring, transform_gizmo,
                         transform_selection, snap_selection)
 
-__version__ = "0.12.0"
+from importlib.metadata import PackageNotFoundError, version as _distribution_version
+
+try:
+    __version__ = _distribution_version("hallsforge")
+except PackageNotFoundError:
+    __version__ = "0+unknown"
 
 __all__ = [
     "EvaluationCache", "GeometryNode", "GeometryProject", "Modifier",
