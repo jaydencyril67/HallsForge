@@ -181,3 +181,22 @@ def test_clay_studio_profile_frames_objects_without_changing_the_glb(tmp_path):
     assert "texture" not in settings
     with pytest.raises(GeometryError):
         CLAY_STUDIO.camera_for_bounds(np.zeros((2, 3)))
+
+
+
+def test_builtin_asset_builders_reuse_identical_component_meshes_without_losing_editability():
+    scene = build_asset("staircase", step_count=4, include_rails=False)
+    nodes = [node for node in scene.traverse() if node.mesh is not None]
+    mesh_ids = [id(node.mesh) for node in nodes]
+
+    assert scene.share_identical_meshes
+    assert len(set(mesh_ids)) < len(mesh_ids)
+
+    shared_id = next(value for value in set(mesh_ids) if mesh_ids.count(value) > 1)
+    group = [node for node in nodes if id(node.mesh) == shared_id]
+    original = group[0].mesh
+    detached = scene.make_mesh_unique(group[0])
+
+    assert detached is group[0].mesh
+    assert detached is not group[1].mesh
+    np.testing.assert_array_equal(detached.vertices, group[1].mesh.vertices)
