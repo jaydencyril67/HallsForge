@@ -54,6 +54,16 @@ def test_gateway_health_never_exposes_server_credential():
     assert "test-server-token" not in response.text
 
 
+def test_gateway_ping_endpoint_returns_heartbeat():
+    response = client.get("/ping")
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "pong",
+        "service": "HallsForge Generation Gateway",
+        "engine_version": "0.11.0",
+    }
+
+
 def test_status_endpoint_is_registered_only_once():
     routes = [
         route for route in gateway.app.routes
