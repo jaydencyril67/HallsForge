@@ -177,55 +177,79 @@ def transfer_mesh_attributes(source: Mesh, target: Mesh, *, max_distance=None,
     if not isinstance(source, Mesh) or not isinstance(target, Mesh):
         raise TypeError("transfer_mesh_attributes expects source and target Mesh instances.")
 
-    sampler = _SurfaceSampler(source)
-    source_face_ids = np.repeat(
-        np.arange(source.face_count),
-        [len(face) - 2 for face in source.faces],
-    )
-    source_loop_triangles = source.triangulated_corner_indices()
+    need_vertex_uvs = include_uvs and source.uvs is not None
+    need_vertex_attributes = include_vertex_attributes and bool(source.vertex_attributes)
+    need_face_attributes = include_face_attributes and bool(source.face_attributes)
+    need_corner_uvs = include_uvs and source.corner_uvs is not None
+    need_corner_attributes = include_corner_attributes and bool(source.corner_attributes)
 
-    vertex_tri_ids, vertex_indices, vertex_weights = sampler.sample(
-        target.vertices, max_distance
-    )
     vertex_uvs = None
-    if include_uvs and source.uvs is not None:
-        vertex_uvs = _interpolate(source.uvs, vertex_indices, vertex_weights)
-    vertex_attributes = {}
-    if include_vertex_attributes:
-        vertex_attributes = {
-            name: _interpolate(values, vertex_indices, vertex_weights)
-            for name, values in source.vertex_attributes.items()
-        }
-
-    centers = np.asarray([
-        np.mean(target.vertices[np.asarray(face)], axis=0)
-        for face in target.faces
-    ], dtype=float)
-    face_tri_ids, _, _ = sampler.sample(centers, max_distance)
-    face_attributes = {}
-    if include_face_attributes:
-        parent_faces = source_face_ids[face_tri_ids]
-        face_attributes = {
-            name: np.asarray(values)[parent_faces]
-            for name, values in source.face_attributes.items()
-        }
-
-    target_corner_points = np.vstack([
-        target.vertices[np.asarray(face)] for face in target.faces
-    ])
-    corner_tri_ids, _, corner_weights = sampler.sample(
-        target_corner_points, max_distance
-    )
-    corner_ids = source_loop_triangles[corner_tri_ids]
     corner_uvs = None
-    if include_uvs and source.corner_uvs is not None:
-        corner_uvs = _interpolate(source.corner_uvs, corner_ids, corner_weights)
+    vertex_attributes = {}
+    face_attributes = {}
     corner_attributes = {}
-    if include_corner_attributes:
-        corner_attributes = {
-            name: _interpolate(values, corner_ids, corner_weights)
-            for name, values in source.corner_attributes.items()
-        }
+
+    # Geometry-only meshes are common during procedural construction and beveling.
+    # Avoid building a spatial index when there is no data to transfer.
+    if any((
+        need_vertex_uvs,
+        need_vertex_attributes,
+        need_face_attributes,
+        need_corner_uvs,
+        need_corner_attributes,
+    )):
+        sampler = _SurfaceSampler(source)
+
+        if need_vertex_uvs or need_vertex_attributes:
+            _, vertex_indices, vertex_weights = sampler.sample(
+                target.vertices, max_distance
+            )
+            if need_vertex_uvs:
+                vertex_uvs = _interpolate(source.uvs, vertex_indices, vertex_weights)
+            if need_vertex_attributes:
+                vertex_attributes = {
+                    name: _interpolate(values, vertex_indices, vertex_weights)
+                    for name, values in source.vertex_attributes.items()
+                }
+
+        if need_face_attributes:
+            source_face_ids = np.repeat(
+                np.arange(source.face_count),
+                [len(face) - 2 for face in source.faces],
+            )
+            centers = np.asarray([
+                np.mean(target.vertices[np.asarray(face)], axis=0)
+                for face in target.faces
+            ], dtype=float).reshape((-1, 3))
+            face_tri_ids, _, _ = sampler.sample(centers, max_distance)
+            parent_faces = source_face_ids[face_tri_ids]
+            face_attributes = {
+                name: np.asarray(values)[parent_faces]
+                for name, values in source.face_attributes.items()
+            }
+
+        if need_corner_uvs or need_corner_attributes:
+            target_corner_points = (
+                np.vstack([
+                    target.vertices[np.asarray(face)] for face in target.faces
+                ])
+                if target.corner_count
+                else np.empty((0, 3), dtype=float)
+            )
+            corner_tri_ids, _, corner_weights = sampler.sample(
+                target_corner_points, max_distance
+            )
+            source_loop_triangles = source.triangulated_corner_indices()
+            corner_ids = source_loop_triangles[corner_tri_ids]
+            if need_corner_uvs:
+                corner_uvs = _interpolate(
+                    source.corner_uvs, corner_ids, corner_weights
+                )
+            if need_corner_attributes:
+                corner_attributes = {
+                    name: _interpolate(values, corner_ids, corner_weights)
+                    for name, values in source.corner_attributes.items()
+                }
 
     if preserve_target_attributes:
         vertex_attributes = {**target.vertex_attributes, **vertex_attributes}
