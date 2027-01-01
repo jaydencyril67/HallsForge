@@ -125,34 +125,51 @@ scene = Scene("HallsForge Forge Door | Slim Double Leaf Architectural Entry")
 
 
 def _finish_component_surface(name, mesh):
-    """Sculpt physical grain and machining into real vertices on each part."""
+    """Finish the principal wood surfaces and machine screw recesses efficiently.
+
+    Bevelled mouldings, swept handles, hinge barrels, pins and other fittings
+    already have their real cross-section geometry. Applying a dense sculpt
+    pass to every tiny part was redundant and multiplied asset-build time.
+    Broad structural wood surfaces keep physical grain and shallow wear;
+    screw heads retain their cross-recess machining.
+    """
     label = name.casefold()
     if "sculpted field" in label:
         return mesh
-    hardware = any(token in label for token in (
-        "hinge", "handle", "lever", "escutcheon", "lock", "keyway", "screw",
-        "knuckle", "pin", "latch", "strike", "flush bolt", "compression seal",
+
+    screw_head = "screw" in label
+    primary_surface = any(token in label for token in (
+        "structural core", "frame jamb", "frame lintel",
     ))
-    timber = any(token in label for token in (
-        "door leaf", "panel", "moulding", "stile", "rail", "frame",
-        "casing", "astragal", "threshold", "plinth", "capital", "bead",
-    ))
-    if not hardware and not timber:
+    if not (screw_head or primary_surface):
         return mesh
+
     dimensions = np.ptp(mesh.vertices, axis=0)
     diagonal = float(np.linalg.norm(dimensions))
     if diagonal < 1e-6:
         return mesh
     seed = sum((index + 1) * ord(character)
                for index, character in enumerate(name)) % 1000003
-    groove_spacing = max(0.018, min(0.105, diagonal * (0.055 if timber else 0.045)))
-    # Reserve adaptive refinement for broad structural surfaces. Small
-    # mouldings, fittings and fasteners already carry segmented source meshes;
-    # their sculpt passes below avoid the cost of rebuilding each tiny part.
-    primary_surface = any(token in label for token in (
-        "structural core", "frame jamb", "frame lintel",
-    ))
-    if primary_surface and diagonal >= 0.20:
+
+    if screw_head:
+        # Keep the cross-drive recess, but avoid noise displacement on the
+        # already segmented screw head and shaft.
+        slot_spacing = max(0.0075, min(0.011, diagonal * 0.75))
+        slot_width = min(0.0018, slot_spacing * 0.20)
+        slot_depth = min(0.0011, max(0.00035, diagonal * 0.09))
+        for direction in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0)):
+            mesh = surface_grooves(
+                mesh, spacing=slot_spacing, width=slot_width,
+                depth=slot_depth, direction=direction,
+                preserve_boundary=False, max_vertices=2400,
+            )
+        return mesh
+
+    # Only broad structural members need additional surface tessellation.
+    # The smaller raised rails, beads and mouldings retain their bevelled,
+    # separately-authored geometry without an expensive remesh/surface pass.
+    groove_spacing = max(0.018, min(0.105, diagonal * 0.055))
+    if diagonal >= 0.20:
         target_edge = max(0.028, min(0.050, diagonal / 46.0))
         try:
             mesh = remesh_adaptive(
@@ -162,34 +179,7 @@ def _finish_component_surface(name, mesh):
         except GeometryError:
             # Preserve the finished source mesh if a thin member cannot refine.
             pass
-    if hardware:
-        amplitude = min(0.00016, max(0.000045, diagonal * 0.00012))
-        wavelength = max(0.006, min(0.026, diagonal * 0.045))
-        mesh = surface_relief(
-            mesh, amplitude=amplitude, wavelength=wavelength,
-            octaves=3, persistence=0.42, seed=seed,
-            preserve_boundary=False, max_vertices=9000,
-        )
-        if "screw" in label:
-            slot_spacing = max(0.0075, min(0.011, diagonal * 0.75))
-            slot_width = min(0.0018, slot_spacing * 0.20)
-            slot_depth = min(0.0011, max(0.00035, diagonal * 0.09))
-            for direction in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0)):
-                mesh = surface_grooves(
-                    mesh, spacing=slot_spacing, width=slot_width,
-                    depth=slot_depth, direction=direction,
-                    preserve_boundary=False, max_vertices=9000,
-                )
-        else:
-            machining_width = min(0.0018, max(0.0007, diagonal * 0.002))
-            mesh = surface_grooves(
-                mesh, spacing=groove_spacing,
-                width=min(machining_width, groove_spacing * 0.2),
-                depth=min(0.00045, max(0.00012, diagonal * 0.0012)),
-                direction=(0.0, 0.0, 1.0),
-                preserve_boundary=False, max_vertices=9000,
-            )
-        return mesh
+
     amplitude = min(0.00072, max(0.00016, diagonal * 0.00030))
     wavelength = max(0.018, min(0.085, diagonal * 0.055))
     mesh = surface_relief(
@@ -206,9 +196,7 @@ def _finish_component_surface(name, mesh):
         depth=grain_depth, direction=grain_axis,
         preserve_boundary=False, max_vertices=9000,
     )
-    if diagonal > 0.20 and any(token in label for token in (
-        "structural core", "jamb", "panel", "casing", "astragal",
-    )):
+    if diagonal > 0.20:
         x0, y0, z0 = mesh.bounds[0]
         x1, y1, z1 = mesh.bounds[1]
         radius = max(0.018, min(0.055, diagonal * 0.025))
@@ -222,7 +210,6 @@ def _finish_component_surface(name, mesh):
             preserve_boundary=False, max_vertices=9000,
         )
     return mesh
-
 
 def add_mesh(name, mesh, position=(0.0, 0.0, 0.0),
              rotation=(0.0, 0.0, 0.0), scale=(1.0, 1.0, 1.0), *,
