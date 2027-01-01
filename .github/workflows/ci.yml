@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Python 3.12 geometry tests and benchmarks
+  python-tests:
+    name: Python geometry and gateway tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -29,23 +29,60 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev,booleans,gateway]"
-      - name: Run geometry tests
+      - name: Run the complete test suite
         run: python -m pytest -q -ra --tb=short --durations=20 -n 4 --dist loadscope tests
+
+  geometry-benchmarks:
+    name: Geometry scaling benchmarks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install HallsForge
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
       - name: Run increasing-mesh geometry benchmarks
         run: |
           mkdir -p artifacts
           python benchmarks/geometry_benchmarks.py --output artifacts/hallsforge-0.15.0-benchmarks.json
+      - name: Upload geometry benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: hallsforge-0.15.0-geometry-benchmarks
+          path: artifacts/hallsforge-0.15.0-benchmarks.json
+          if-no-files-found: error
+          retention-days: 30
+
+  live-work:
+    name: Live-work GLB and project validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install HallsForge
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
       - name: Build neutral-clay live-work asset
         run: |
+          mkdir -p artifacts
           python examples/live_work.py \
             --output artifacts/hallsforge-0.15.0-live-work.glb \
             --project artifacts/hallsforge-0.15.0-live-work.hfp
-      - name: Upload geometry benchmark and live-work outputs
+      - name: Upload live-work validation outputs
         uses: actions/upload-artifact@v4
         with:
-          name: hallsforge-0.15.0-ci-artifacts
+          name: hallsforge-0.15.0-live-work
           path: |
-            artifacts/hallsforge-0.15.0-benchmarks.json
             artifacts/hallsforge-0.15.0-live-work.glb
             artifacts/hallsforge-0.15.0-live-work.hfp
             artifacts/hallsforge-0.15.0-live-work.json
