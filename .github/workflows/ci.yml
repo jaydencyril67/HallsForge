@@ -8,10 +8,17 @@ on:
 permissions:
   contents: read
 
+# Keep only the newest run for each branch. Rapid engine commits should not
+# leave obsolete geometry suites consuming runners or appearing stuck.
+concurrency:
+  group: hallsforge-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: Python 3.12 geometry tests and benchmarks
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -23,7 +30,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev,booleans,gateway]"
       - name: Run geometry tests
-        run: python -m pytest -q tests
+        run: python -m pytest -q -ra --tb=short tests
       - name: Run increasing-mesh geometry benchmarks
         run: |
           mkdir -p artifacts
@@ -48,6 +55,7 @@ jobs:
   android-build:
     name: Android debug APK verification
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - name: Set up Java 17
