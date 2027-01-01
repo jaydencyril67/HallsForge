@@ -6,6 +6,7 @@ import numpy as np
 from .errors import GeometryError
 from .mesh import Mesh
 from .topology import face_adjacency
+from .transfer import _SurfaceSampler
 
 
 def _face_normals(mesh: Mesh) -> np.ndarray:
@@ -78,22 +79,25 @@ def _closest_point_batch(point: np.ndarray, triangles: np.ndarray):
     return closest[index], normals[index], float(distances[index])
 
 
-def _project_points(points: np.ndarray, reference: Mesh):
-    triangles = reference.vertices[reference.triangulated_faces()]
-    if len(triangles) == 0:
-        raise GeometryError("Reference surface contains no triangles.")
-    cross = np.cross(triangles[:, 1] - triangles[:, 0],
-                     triangles[:, 2] - triangles[:, 0])
-    valid = np.linalg.norm(cross, axis=1) > 1e-15
-    triangles = triangles[valid]
-    if len(triangles) == 0:
-        raise GeometryError("Reference surface contains no non-degenerate triangles.")
-    projected = np.empty_like(points, dtype=float)
-    normals = np.empty_like(points, dtype=float)
-    distances = np.empty(len(points), dtype=float)
-    for index, point in enumerate(points):
-        projected[index], normals[index], distances[index] = _closest_point_batch(point, triangles)
-    return projected, normals, np.sqrt(distances)
+def _project_points(points: np.ndarray, reference: Mesh, *, sampler=None):
+    """Project points with HallsForge's exact, spatially accelerated surface sampler.
+
+    The sampler's spatial tree is reusable across a complete relaxation pass, so
+    each iteration does not rebuild the reference-surface index.
+    """
+    query = np.asarray(points, dtype=float)
+    active_sampler = _SurfaceSampler(reference) if sampler is None else sampler
+    _, triangle_vertices, weights = active_sampler.sample(query)
+    triangles = active_sampler.source_vertices[triangle_vertices]
+    projected = np.einsum("ni,nij->nj", weights, triangles)
+    cross = np.cross(
+        triangles[:, 1] - triangles[:, 0],
+        triangles[:, 2] - triangles[:, 0],
+    )
+    lengths = np.linalg.norm(cross, axis=1)
+    normals = cross / np.maximum(lengths[:, None], 1e-15)
+    distances = np.linalg.norm(projected - query, axis=1)
+    return projected, normals, distances
 
 
 def project_to_surface(
@@ -111,7 +115,8 @@ def project_to_surface(
         raise TypeError("project_to_surface expects two HallsForge Mesh objects.")
     if max_distance is not None and (not np.isfinite(max_distance) or max_distance <= 0):
         raise GeometryError("max_distance must be positive and finite when supplied.")
-    points, _, distances = _project_points(mesh.vertices, reference)
+    sampler = _SurfaceSampler(reference)
+    points, _, distances = _project_points(mesh.vertices, reference, sampler=sampler)
     if max_distance is not None and np.any(distances > max_distance):
         worst = float(distances.max())
         raise GeometryError(
@@ -158,10 +163,21 @@ def retopo_relax(
             boundary.update((a, b))
     locked = set(boundary) if preserve_boundary else set()
 
-    current = project_to_surface(mesh, reference, max_distance=max_projection_distance)
+    sampler = _SurfaceSampler(reference)
+    current_points, _, initial_distances = _project_points(
+        mesh.vertices, reference, sampler=sampler
+    )
+    if (max_projection_distance is not None
+            and np.any(initial_distances > max_projection_distance)):
+        worst = float(initial_distances.max())
+        raise GeometryError(
+            f"Surface projection exceeded max_distance ({worst:.6g} > {max_projection_distance:.6g})."
+        )
+    current = Mesh(current_points, mesh.faces, mesh.uvs, mesh.corner_uvs,
+                   mesh.vertex_attributes, mesh.face_attributes, mesh.corner_attributes)
     locked_positions = current.vertices.copy()
     for _ in range(int(iterations)):
-        _, normals, _ = _project_points(current.vertices, reference)
+        _, normals, _ = _project_points(current.vertices, reference, sampler=sampler)
         proposed = current.vertices.copy()
         for vertex, connected in enumerate(neighbors):
             if vertex in locked or not connected:
@@ -173,7 +189,7 @@ def retopo_relax(
         if locked:
             ids = np.asarray(sorted(locked), dtype=int)
             proposed[ids] = locked_positions[ids]
-        candidate_points, _, distances = _project_points(proposed, reference)
+        candidate_points, _, distances = _project_points(proposed, reference, sampler=sampler)
         if max_projection_distance is not None and np.any(distances > max_projection_distance):
             raise GeometryError("Retopology relaxation exceeded max_projection_distance.")
         if locked:
@@ -199,7 +215,7 @@ def retopo_relax(
                     retry[vertex] += amount * tangent
                 if locked:
                     retry[ids] = locked_positions[ids]
-                retry, _, _ = _project_points(retry, reference)
+                retry, _, _ = _project_points(retry, reference, sampler=sampler)
                 if locked:
                     retry[ids] = locked_positions[ids]
                 test = Mesh(retry, current.faces)
