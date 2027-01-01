@@ -38,6 +38,16 @@ def _new_scene(name):
     return Scene("HallsForge " + name, share_identical_meshes=True)
 
 
+def _add_mapped_mesh(scene, name, mapped, position=(0, 0, 0), rotation=(0, 0, 0)):
+    node = SceneNode(
+        name,
+        mapped,
+        compose_transform(translation=position, rotation=rotation),
+    )
+    scene.add(node)
+    return node
+
+
 def _add_mesh(scene, name, mesh, position=(0, 0, 0), rotation=(0, 0, 0)):
     if not isinstance(mesh, Mesh):
         raise TypeError("Asset components must be HallsForge Mesh objects.")
@@ -52,13 +62,7 @@ def _add_mesh(scene, name, mesh, position=(0, 0, 0), rotation=(0, 0, 0)):
             scene._uv_mesh_cache[cache_key] = mapped
     else:
         mapped = unwrap_uv(mesh, padding=0.025)
-    node = SceneNode(
-        name,
-        mapped,
-        compose_transform(translation=position, rotation=rotation),
-    )
-    scene.add(node)
-    return node
+    return _add_mapped_mesh(scene, name, mapped, position, rotation)
 
 
 def _add_box(
@@ -71,15 +75,24 @@ def _add_box(
     bevel_ratio=0.006,
 ):
     dimensions = tuple(_positive(value, f"{name} size") for value in size)
-    mesh = Mesh.cube(size=dimensions)
-    if bevel_ratio:
-        mesh = polish_mesh(
-            mesh,
-            bevel_ratio=float(bevel_ratio),
-            segments=2,
-            sharp_angle_degrees=35.0,
-        )
-    return _add_mesh(scene, name, mesh, position, rotation)
+    ratio = float(bevel_ratio or 0.0)
+    cache_key = (dimensions, ratio, 2, 35.0, 0.025)
+    mapped = scene._box_mesh_cache.get(cache_key) if scene.share_identical_meshes else None
+    if mapped is None:
+        mesh = Mesh.cube(size=dimensions)
+        if ratio:
+            mesh = polish_mesh(
+                mesh,
+                bevel_ratio=ratio,
+                segments=2,
+                sharp_angle_degrees=35.0,
+            )
+        if scene.share_identical_meshes:
+            mapped = unwrap_uv(mesh, padding=0.025)
+            scene._box_mesh_cache[cache_key] = mapped
+        else:
+            return _add_mesh(scene, name, mesh, position, rotation)
+    return _add_mapped_mesh(scene, name, mapped, position, rotation)
 
 
 def make_door(
