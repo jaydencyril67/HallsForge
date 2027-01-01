@@ -88,3 +88,30 @@ def test_forge_door_uses_sculpted_joinery_and_complete_mechanical_hardware(forge
         node.mesh.corner_uvs is not None or node.mesh.uvs is not None
         for node in nodes
     )
+
+
+def test_repeated_swept_details_share_meshes_without_merging_components(forge_door_asset):
+    namespace, _output = forge_door_asset
+    nodes = [node for node, _world_transform in namespace["scene"].mesh_instances()]
+
+    # Each face retains its own named arch component, while all four identical
+    # local curves reference one mesh datablock.
+    arches = [node for node in nodes if node.name.endswith("upper arch moulding")]
+    assert len(arches) == 4
+    assert len({id(node.mesh) for node in arches}) == 1
+    assert len({node.name for node in arches}) == 4
+
+    # Matching cove profiles on the two leaves share geometry for every panel
+    # side and edge, but remain separate scene nodes at their original places.
+    for side in ("Front", "Rear"):
+        for panel in ("upper", "lower"):
+            for edge in ("left", "right", "top", "bottom"):
+                suffix = f"{side} {panel} panel {edge} rounded inner cove"
+                matching = [node for node in nodes if suffix in node.name]
+                assert len(matching) == 2, suffix
+                assert matching[0].mesh is matching[1].mesh, suffix
+                assert matching[0] is not matching[1], suffix
+                assert not np.array_equal(
+                    matching[0].local_transform,
+                    matching[1].local_transform,
+                ), suffix
