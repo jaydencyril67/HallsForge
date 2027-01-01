@@ -48,7 +48,7 @@ def test_gateway_health_never_exposes_server_credential():
     assert response.status_code == 200
     assert response.json() == {
         "status": "ok",
-        "engine_version": "0.11.0",
+        "engine_version": "0.12.0",
         "github_configured": True,
     }
     assert "test-server-token" not in response.text
@@ -60,7 +60,7 @@ def test_gateway_ping_endpoint_returns_heartbeat():
     assert response.json() == {
         "status": "pong",
         "service": "HallsForge Generation Gateway",
-        "engine_version": "0.11.0",
+        "engine_version": "0.12.0",
     }
 
 
