@@ -6,6 +6,7 @@ import hashlib
 from importlib.metadata import version as package_version
 import hmac
 import ipaddress
+import logging
 import os
 import re
 import struct
@@ -20,9 +21,9 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 try:
-    from .library import router as library_router
+    from .library import ensure_default_library_scripts, router as library_router
 except ImportError:  # `uvicorn app:app --app-dir server/gateway`
-    from library import router as library_router
+    from library import ensure_default_library_scripts, router as library_router
 
 GITHUB_API = "https://api.github.com"
 REPOSITORY = os.getenv("HALLSFORGE_REPOSITORY", "jaydencyril67/HallsForge")
@@ -54,6 +55,20 @@ GLOBAL_DAILY_LIMIT = _positive_limit("HALLSFORGE_GLOBAL_DAILY_LIMIT", 100, 1000)
 
 app = FastAPI(title="HallsForge Generation Gateway", version=ENGINE_VERSION)
 app.include_router(library_router)
+
+logger = logging.getLogger("hallsforge.gateway")
+
+
+@app.on_event("startup")
+async def seed_default_library_scripts():
+    # Seed only when a slug is absent. Never overwrite an edited or published
+    # administrator-owned script. A missing database must not block generation.
+    try:
+        inserted = await ensure_default_library_scripts()
+        if inserted:
+            logger.info("Seeded the Forge Door default library script.")
+    except Exception as exc:
+        logger.warning("Forge Door default seed was skipped (%s).", type(exc).__name__)
 _submission_lock = asyncio.Lock()
 _RATE_KEY_PATTERN = re.compile(r"\[client:([0-9a-f]{32})\]")
 
