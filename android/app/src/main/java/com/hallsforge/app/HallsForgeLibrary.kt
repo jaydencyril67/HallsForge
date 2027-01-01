@@ -112,13 +112,13 @@ internal object HallsForgeLibraryClient {
     }
 }
 
-private val LibraryInk = Color(0xFF050707)
-private val LibraryPanel = Color(0xFF101414)
-private val LibraryInner = Color(0xFF090C0C)
-private val LibraryAccent = Color(0xFFE6EBE7)
-private val LibraryMuted = Color(0xFF858E88)
-private val LibraryBright = Color(0xFFF2F5F2)
-private val LibraryHairline = Color(0xFF222A26)
+private val LibraryInk = Color(0xFF030304)
+private val LibraryPanel = Color(0xFF101114)
+private val LibraryInner = Color(0xFF090A0C)
+private val LibraryAccent = Color(0xFFF4F6F8)
+private val LibraryMuted = Color(0xFF9B9DA5)
+private val LibraryBright = Color(0xFFF3F4F6)
+private val LibraryHairline = Color(0xFF292B31)
 
 @Composable
 internal fun HallsForgeLibraryScreen(
@@ -148,7 +148,7 @@ internal fun HallsForgeLibraryScreen(
                 Text("Back", color = LibraryMuted, fontSize = 10.sp, modifier = Modifier.clickable(onClick = onBack).padding(4.dp))
                 Text(
                     if (loading) "Loading…" else "Refresh",
-                    color = if (loading) Color(0xFFF0B85B) else LibraryAccent,
+                    color = if (loading) Color(0xFFB7BFCA) else LibraryAccent,
                     fontSize = 10.sp,
                     modifier = Modifier.clickable(enabled = !loading, onClick = onRefresh).padding(4.dp),
                 )
@@ -205,7 +205,7 @@ internal fun HallsForgeLibraryScreen(
             verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             if (loading && scripts.isEmpty()) {
-                Text("Loading scripts…", color = Color(0xFFF0B85B), fontSize = 10.sp)
+                Text("Loading scripts…", color = Color(0xFFB7BFCA), fontSize = 10.sp)
             } else if (filtered.isEmpty() && error == null) {
                 Text(if (scripts.isEmpty()) "No published scripts." else "No matching scripts.", color = LibraryMuted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 10.dp))
             }
