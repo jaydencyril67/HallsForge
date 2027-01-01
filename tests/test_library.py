@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from hallsforge import __version__ as ENGINE_VERSION
 from server.gateway import app as gateway
 from server.gateway import library
 
@@ -20,13 +21,13 @@ def test_public_library_lists_only_published_compatible_scripts(monkeypatch):
 
     async def fake_query(sql, params=(), *, returning=True):
         calls.append((sql, params))
-        return [{"slug": "studio-table", "name": "Studio Table", "engine_version": "0.12.0", "version": 1}]
+        return [{"slug": "studio-table", "name": "Studio Table", "engine_version": ENGINE_VERSION, "version": 1}]
 
     monkeypatch.setattr(library, "_query", fake_query)
     response = client.get("/v1/library/scripts")
 
     assert response.status_code == 200
-    assert response.json()["engine_version"] == "0.12.0"
+    assert response.json()["engine_version"] == ENGINE_VERSION
     assert response.json()["scripts"][0]["slug"] == "studio-table"
     assert "published = TRUE" in calls[0][0]
     assert calls[0][1] == ("0.12.0",)
@@ -36,7 +37,7 @@ def test_public_library_lists_only_published_compatible_scripts(monkeypatch):
 def test_public_library_returns_published_script_source(monkeypatch):
     async def fake_query(sql, params=(), *, returning=True):
         assert "WHERE slug=%s AND published=TRUE" in sql
-        assert params == ("studio-table", "0.12.0")
+        assert params == ("studio-table", ENGINE_VERSION)
         return [{"slug": "studio-table", "script": "print('table')", "version": 2}]
 
     monkeypatch.setattr(library, "_query", fake_query)
