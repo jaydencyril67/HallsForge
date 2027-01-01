@@ -1,4 +1,4 @@
-"""Forge Door — slim dual-leaf architectural entrance for HallsForge 0.14.0.
+"""Forge Door — slim dual-leaf architectural entrance for HallsForge 0.15.0.
 
 A matched pair of independent, slim door leaves inside a fully modelled frame.
 The design uses layered casing, recessed and raised panels, precision beads,
