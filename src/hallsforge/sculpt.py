@@ -11,52 +11,86 @@ from .topology import face_adjacency
 
 def _refine_sculpt_region(mesh, center, radius, detail_size, max_subdivisions,
                           max_vertices, mask_values):
-    """Locally refine triangle edges under a dynamic-topology sculpt brush."""
+    """Vectorize local edge discovery while preserving conforming edge splits."""
     from .remesh import _split_triangle
     from .transfer import transfer_mesh_attributes
 
-    vertices = [point.copy() for point in mesh.vertices]
+    vertices = np.asarray(mesh.vertices, dtype=float).copy()
     faces = [tuple(map(int, face)) for face in mesh.triangulated_faces()]
-    refined_mask = [float(value) for value in mask_values]
+    refined_mask = np.asarray(mask_values, dtype=float).copy()
+    origin = np.asarray(center, dtype=float)
+
     for _ in range(int(max_subdivisions)):
-        selected = set()
-        for face in faces:
-            points = np.asarray([vertices[index] for index in face])
-            edge_lengths = [
-                float(np.linalg.norm(points[(index + 1) % 3] - points[index]))
-                for index in range(3)
-            ]
-            longest = max(edge_lengths)
-            if np.linalg.norm(points.mean(axis=0) - center) > radius + longest * 0.5:
-                continue
-            for index in range(3):
-                a = face[index]
-                b = face[(index + 1) % 3]
-                edge = tuple(sorted((a, b)))
-                length = edge_lengths[index]
-                midpoint = 0.5 * (vertices[a] + vertices[b])
-                if (length > detail_size and
-                        np.linalg.norm(midpoint - center) <= radius + length * 0.5):
-                    selected.add(edge)
-        if not selected:
+        triangles = np.asarray(faces, dtype=np.int64)
+        if len(triangles) == 0:
+            break
+
+        points = vertices[triangles]
+        edge_pairs = np.stack(
+            (triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]),
+            axis=1,
+        )
+        edge_lengths = np.linalg.norm(
+            vertices[edge_pairs[:, :, 0]] - vertices[edge_pairs[:, :, 1]],
+            axis=2,
+        )
+        midpoints = 0.5 * (
+            vertices[edge_pairs[:, :, 0]] + vertices[edge_pairs[:, :, 1]]
+        )
+        face_centers = points.mean(axis=1)
+        face_longest = edge_lengths.max(axis=1)
+        face_near_brush = (
+            np.linalg.norm(face_centers - origin, axis=1)
+            <= float(radius) + face_longest * 0.5
+        )
+        midpoint_near_brush = (
+            np.linalg.norm(midpoints - origin[None, None, :], axis=2)
+            <= float(radius) + edge_lengths * 0.5
+        )
+        eligible = (
+            face_near_brush[:, None]
+            & (edge_lengths > float(detail_size))
+            & midpoint_near_brush
+        )
+        selected = np.unique(
+            np.sort(edge_pairs[eligible], axis=1), axis=0
+        )
+        if len(selected) == 0:
             break
         if len(vertices) + len(selected) > int(max_vertices):
             raise GeometryError(
                 "Dynamic-topology sculpt exceeds max_vertices; increase detail_size "
                 "or raise the vertex budget."
             )
-        midpoints = {}
-        for a, b in sorted(selected):
-            midpoints[(a, b)] = len(vertices)
-            vertices.append(0.5 * (vertices[a] + vertices[b]))
-            refined_mask.append(0.5 * (refined_mask[a] + refined_mask[b]))
-        faces = [part for face in faces for part in _split_triangle(face, midpoints)]
+
+        next_ids = np.arange(
+            len(vertices), len(vertices) + len(selected), dtype=np.int64
+        )
+        midpoint_positions = 0.5 * (
+            vertices[selected[:, 0]] + vertices[selected[:, 1]]
+        )
+        midpoints_by_edge = {
+            (int(edge[0]), int(edge[1])): int(vertex_id)
+            for edge, vertex_id in zip(selected, next_ids)
+        }
+        refined_mask = np.concatenate((
+            refined_mask,
+            0.5 * (
+                refined_mask[selected[:, 0]] + refined_mask[selected[:, 1]]
+            ),
+        ))
+        vertices = np.vstack((vertices, midpoint_positions))
+        faces = [
+            part
+            for face in faces
+            for part in _split_triangle(face, midpoints_by_edge)
+        ]
 
     if len(vertices) == mesh.vertex_count:
-        return mesh, np.asarray(refined_mask, dtype=float)
-    refined = Mesh(np.asarray(vertices, dtype=float), faces)
+        return mesh, refined_mask
+    refined = Mesh(vertices, faces)
     refined = transfer_mesh_attributes(mesh, refined)
-    return refined, np.asarray(refined_mask, dtype=float)
+    return refined, refined_mask
 
 
 def _face_normals(mesh: Mesh) -> np.ndarray:
