@@ -10,6 +10,7 @@ import numpy as np
 
 from .errors import ExportError
 from .mesh import Mesh
+from .materials import DEFAULT_POLISHED_METAL, Material
 
 MAGIC,VERSION,JSON_CHUNK,BIN_CHUNK=b"glTF",2,0x4E4F534A,0x004E4942
 
@@ -36,9 +37,14 @@ def _triangle_face_sources(mesh):
 
 
 def _to_trimesh(mesh,*,include_normals=True,include_tangents=True,
-                include_custom_attributes=True):
+                include_custom_attributes=True,material=None):
     import trimesh
     from .normals import compute_corner_normals,compute_tangents,compute_vertex_normals
+
+    if material is None:
+        material = DEFAULT_POLISHED_METAL
+    if not isinstance(material, Material):
+        raise TypeError("material must be a HallsForge Material or None.")
 
     triangles=mesh.triangulated_faces()
     corner_ids=mesh.triangulated_corner_indices()
@@ -95,7 +101,9 @@ def _to_trimesh(mesh,*,include_normals=True,include_tangents=True,
                 if name.startswith("__hallsforge_"):
                     continue
                 streams[f"_HF_VERTEX_{_semantic_name(name)}"]=np.asarray(values)
-    visual=trimesh.visual.TextureVisuals(uv=uv) if uv is not None else None
+    visual=trimesh.visual.TextureVisuals(
+        uv=uv, material=material.to_trimesh_material()
+    )
     geometry=trimesh.Trimesh(vertices=vertices,faces=faces,visual=visual,
                               process=False)
     return geometry,streams
@@ -253,7 +261,7 @@ def _write_glb(trimesh_scene,path,streams_by_mesh=None):
 
 def export_glb(mesh: Mesh,path,name="HallsForge Asset",*,
                include_normals=True,include_tangents=True,
-               include_custom_attributes=True):
+               include_custom_attributes=True,material: Material | None=None):
     if not isinstance(mesh,Mesh):
         raise TypeError("export_glb expects a HallsForge Mesh.")
     if not len(mesh.triangulated_faces()):
@@ -263,7 +271,8 @@ def export_glb(mesh: Mesh,path,name="HallsForge Asset",*,
         geometry,streams=_to_trimesh(
             mesh,include_normals=include_normals,
             include_tangents=include_tangents,
-            include_custom_attributes=include_custom_attributes
+            include_custom_attributes=include_custom_attributes,
+            material=material,
         )
         scene=trimesh.Scene()
         scene.add_geometry(geometry,geom_name=name,node_name=name)
@@ -275,7 +284,7 @@ def export_glb(mesh: Mesh,path,name="HallsForge Asset",*,
 
 
 def export_scene_glb(scene,path,*,include_normals=True,include_tangents=True,
-                     include_custom_attributes=True):
+                     include_custom_attributes=True,material: Material | None=None):
     """Export shared scene geometry and mesh-level vertex streams to GLB."""
     from .scene import Scene
     if not isinstance(scene,Scene):
@@ -299,7 +308,8 @@ def export_scene_glb(scene,path,*,include_normals=True,include_tangents=True,
                 geometry,streams=_to_trimesh(
                     node.mesh,include_normals=include_normals,
                     include_tangents=include_tangents,
-                    include_custom_attributes=include_custom_attributes
+                    include_custom_attributes=include_custom_attributes,
+                    material=material,
                 )
                 output.add_geometry(geometry,geom_name=geometry_name,
                                     node_name=node_path,transform=world)

@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 from hallsforge import Mesh, bevel_edges, export_glb, mesh_quality_report, remesh_voxel, subdivide_catmull_clark, face_adjacency
 
-ENGINE_VERSION = "0.10.0"
+ENGINE_VERSION = "0.11.0"
 
 
 def measure(operation):
@@ -75,7 +75,7 @@ def run_benchmarks(output: Path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", default="artifacts/hallsforge-0.10.0-benchmarks.json")
+    parser.add_argument("--output", default="artifacts/hallsforge-0.11.0-benchmarks.json")
     args = parser.parse_args()
     result = run_benchmarks(Path(args.output))
     print(json.dumps({"engine_version": result["engine_version"], "levels": len(result["levels"]), "output": args.output}, indent=2))

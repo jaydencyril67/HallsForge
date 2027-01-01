@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hallsforge"
-version = "0.10.0"
-description = "A professional procedural 3D modelling engine with feature-aware subdivision, sculpt brushes, retopology projection, and GLB export."
+version = "0.11.0"
+description = "A procedural 3D modelling engine with topology-aware geometry finishing, metallic PBR materials, sculpting, and GLB export."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"

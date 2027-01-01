@@ -1,7 +1,7 @@
 """Build a geometry-only coupe assembly to exercise HallsForge end-to-end.
 
 Run from the repository root:
-    python examples/live_work.py --output artifacts/hallsforge-0.10.0-live-work.glb
+    python examples/live_work.py --output artifacts/hallsforge-0.11.0-live-work.glb
 """
 from __future__ import annotations
 
@@ -12,9 +12,9 @@ from pathlib import Path
 import numpy as np
 
 from hallsforge import (
-    GeometryProject, Mesh, ModifierStack, NodeGraph, Scene, SceneNode,
-    compose_transform, export_scene_glb, load_project, save_project,
-    torus, cylinder, uv_sphere, validate_glb,
+    DEFAULT_POLISHED_METAL, GeometryProject, Mesh, ModifierStack, NodeGraph,
+    Scene, SceneNode, compose_transform, export_scene_glb, load_project,
+    polish_mesh, save_project, torus, cylinder, uv_sphere, validate_glb,
 )
 
 
@@ -77,10 +77,10 @@ def _make_project():
         graph, output_node="body_finish",
         modifier_stacks={"body": stack},
         metadata={
-            "title": "HallsForge 0.10.0 Coupe Live Work",
-            "description": "Editable procedural geometry-only coupe assembly.",
+            "title": "HallsForge 0.11.0 Coupe Live Work",
+            "description": "Editable procedural coupe assembly with polished trim geometry and grey-metal PBR export.",
             "units": "metres",
-            "geometry_stage": "finished geometry; no textures or baked materials",
+            "geometry_stage": "polished geometry; default grey-metal PBR material is embedded in the GLB",
         },
     )
 
@@ -164,16 +164,21 @@ def build_live_work(output_path="artifacts/hallsforge-07-live-work.glb",
         )
 
     # Simple independent bumpers and side sills retain editable part structure.
+    bumper_mesh = polish_mesh(
+        Mesh.cube((0.10, 1.48, 0.12)), bevel_ratio=0.01, segments=3
+    )
     bumper = SceneNode(
-        "Front Bumper", Mesh.cube((0.10, 1.48, 0.12)),
+        "Front Bumper", bumper_mesh,
         compose_transform(translation=(2.22, 0, -0.18)),
     )
     scene.add(bumper)
     scene.add(SceneNode(
-        "Rear Bumper", __import__("hallsforge").Mesh.cube((0.10, 1.48, 0.12)),
+        "Rear Bumper", bumper_mesh,
         compose_transform(translation=(-2.22, 0, -0.18)),
     ))
-    sill = __import__("hallsforge").Mesh.cube((2.35, 0.055, 0.10))
+    sill = polish_mesh(
+        Mesh.cube((2.35, 0.055, 0.10)), bevel_ratio=0.006, segments=3
+    )
     for side, y in (("Left", -0.91), ("Right", 0.91)):
         scene.add(SceneNode(
             f"{side} Side Sill", sill,
@@ -203,6 +208,11 @@ def build_live_work(output_path="artifacts/hallsforge-07-live-work.glb",
         "bounds": bounds.tolist(),
         "glb_valid": True,
         "project_round_trip": True,
+        "material": {
+            "name": DEFAULT_POLISHED_METAL.name,
+            "metallic_factor": DEFAULT_POLISHED_METAL.metallic_factor,
+            "roughness_factor": DEFAULT_POLISHED_METAL.roughness_factor,
+        },
     }
     summary_path = exported.with_suffix(".json")
     summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

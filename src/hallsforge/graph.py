@@ -414,6 +414,7 @@ def _register_builtins():
     from .booleans import boolean_mesh
     from .conversion import to_mesh
     from .editing import inset_faces
+    from .finishing import polish_mesh
     from .modifiers import bevel_edges, subdivide_catmull_clark
     from .paths import loft
     from .primitives import cone, cylinder, plane, torus, uv_sphere
@@ -464,6 +465,11 @@ def _register_builtins():
     )
     OPERATIONS.register(
         "modifier.bevel", with_geometry(bevel_edges),
+        required_inputs=("geometry",), input_types={"geometry": "mesh"},
+        output_type="mesh",
+    )
+    OPERATIONS.register(
+        "modifier.polish", with_geometry(polish_mesh),
         required_inputs=("geometry",), input_types={"geometry": "mesh"},
         output_type="mesh",
     )

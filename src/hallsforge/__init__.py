@@ -11,6 +11,8 @@ from .editing import (
     snap_vertices, split_edges,
 )
 from .errors import ExportError, GeometryError
+from .finishing import polish_mesh
+from .materials import DEFAULT_POLISHED_METAL, Material
 from .export import export_glb, export_scene_glb, validate_glb
 from .implicit import ImplicitField, Metaball, MetaballField, SphereField
 from .mesh import Mesh
@@ -56,7 +58,7 @@ from .selection import (MeshSelection, select_vertices, select_edges, select_fac
                         select_edge_loop, select_edge_ring, transform_gizmo,
                         transform_selection, snap_selection)
 
-__version__ = "0.10.0"
+__version__ = "0.11.0"
 
 __all__ = [
     "EvaluationCache", "GeometryNode", "GeometryProject", "Modifier",
@@ -64,6 +66,7 @@ __all__ = [
     "OperationSpec", "SocketRef", "BezierCurve", "BezierSurfacePatch",
     "CatmullRomSpline", "ExportError",
     "GeometryError", "ImplicitField", "Mesh", "Metaball", "MetaballField",
+    "Material", "DEFAULT_POLISHED_METAL", "polish_mesh",
     "ParametricSurface", "Scene", "SceneNode", "SphereField", "VoxelVolume",
     "bevel_edges", "bezier_surface_patch", "boolean_mesh", "bridge_loops",
     "clear_uv_seams", "compose_transform", "compute_corner_normals",
