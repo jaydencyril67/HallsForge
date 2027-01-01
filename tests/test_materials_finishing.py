@@ -18,7 +18,7 @@ def _glb_json(path):
 
 
 def test_default_export_embeds_neutral_clay_pbr_material(tmp_path):
-    target = export_glb(Mesh.cube(), tmp_path / "metal.glb")
+    target = export_glb(Mesh.cube(), tmp_path / "clay.glb")
     material = _glb_json(target)["materials"][0]
     pbr = material["pbrMetallicRoughness"]
 
