@@ -110,6 +110,11 @@ def _to_trimesh(mesh,*,include_normals=True,include_tangents=True,
             np.asarray(DEFAULT_CLAY.base_color, dtype=np.float32),
             (len(vertices), 1),
         )
+        if uv is not None:
+            # Emit UVs as a standard geometry stream so they survive removal
+            # of the temporary preview material used by the intermediate
+            # trimesh exporter.
+            streams["TEXCOORD_0"] = np.asarray(uv, dtype=np.float32)
     visual=trimesh.visual.TextureVisuals(
         uv=uv, material=material.to_trimesh_material()
     )
@@ -212,8 +217,13 @@ def _patch_glb_streams(data,streams_by_mesh,*,strip_materials=False):
                     raise ExportError(
                         f"Stream {semantic} has {len(payload)} values but mesh {mesh_name!r} has {vertex_count} vertices."
                     )
-                if semantic in attributes and not semantic.startswith(("NORMAL","TANGENT")):
-                    raise ExportError(f"Generated stream {semantic} conflicts with an existing glTF attribute.")
+                if semantic in attributes:
+                    if semantic == "TEXCOORD_0":
+                        # trimesh may already emit this stream from TextureVisuals.
+                        # Keep that standard accessor instead of duplicating it.
+                        continue
+                    if not semantic.startswith(("NORMAL","TANGENT")):
+                        raise ExportError(f"Generated stream {semantic} conflicts with an existing glTF attribute.")
                 if semantic in semantic_registry and semantic_registry[semantic]!=(payload.shape[1],component_type):
                     raise ExportError(f"Custom semantic {semantic} has inconsistent formats across meshes.")
                 semantic_registry[semantic]=(payload.shape[1],component_type)
