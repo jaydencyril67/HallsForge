@@ -87,13 +87,13 @@ class TextureMap:
                     image = image.convert("RGBA" if "A" in image.getbands() else "RGB")
                 image = image.copy()
                 image.format = "JPEG" if source.format == "JPEG" and image.mode in {"RGB", "L"} else "PNG"
-            if image.width < 1 or image.height < 1 or image.width > 16384 or image.height > 16384 or image.width * image.height > 67_108_864:
-            raise GeometryError("Texture image dimensions exceed the HallsForge safety limit.")
-        if self.role == "normal" and self.normal_y == "directx":
+            if self.role == "normal" and self.normal_y == "directx":
                 channels = np.asarray(image, dtype=np.uint8).copy()
                 channels[..., 1] = 255 - channels[..., 1]
                 image = Image.fromarray(channels, mode="RGB")
                 image.format = "PNG"
+        except GeometryError:
+            raise
         except Exception as exc:
             raise GeometryError(f"Could not decode texture image {self.path.name!r}: {exc}") from exc
         if image_cache is not None:
