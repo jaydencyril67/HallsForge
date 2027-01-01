@@ -21,7 +21,7 @@ def test_convex_ngon_uses_valid_winding_preserving_fan():
     triangles = mesh.triangulated_faces()
 
     assert triangles.shape == (count - 2, 3)
-    assert mesh.surface_area == np.testing.assert_allclose(
+    np.testing.assert_allclose(
         mesh.surface_area, 0.5 * count * np.sin(2.0 * np.pi / count),
         rtol=1e-10,
     )
