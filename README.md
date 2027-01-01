@@ -280,7 +280,7 @@ The gateway uses GitHub Actions workflow-run history as its durable quota ledger
 
 The workflow checks out the HallsForge engine, builds the existing `server/worker/Dockerfile` worker image and runs the script in a disposable non-root container with networking disabled, a read-only root filesystem, memory/CPU/process limits and a four-minute script execution limit. Scripts must export `output.glb`; generated assets are limited to 50 MB. Generated GLBs are retained as GitHub Actions artifacts for **90 days** (the maximum configurable duration for this public repository), not indefinitely. Download and export assets before their artifacts expire.
 
-To change the default quotas, edit the four `HALLSFORGE_*_LIMIT` values in `render.yaml`. A Render Free service still has cold starts, shared workspace usage limits and no guaranteed always-on availability; it is suitable for testing and hobby use rather than production-critical uptime.
+To change the default quotas, edit the four `HALLSFORGE_*_LIMIT` environment variables in the Render service settings. A Render Free service still has cold starts, shared workspace usage limits and no guaranteed always-on availability; it is suitable for testing and hobby use rather than production-critical uptime.
 
 
 ## License
