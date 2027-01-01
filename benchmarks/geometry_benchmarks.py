@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse, json, resource, tempfile, time, tracemalloc
 from pathlib import Path
 import numpy as np
-from hallsforge import Mesh, bevel_edges, export_glb, mesh_quality_report, remesh_voxel, subdivide_catmull_clark, face_adjacency, __version__
+from hallsforge import (Mesh, bevel_edges, compute_corner_normals, compute_tangents, export_glb, mesh_quality_report, remesh_voxel, subdivide_catmull_clark, face_adjacency, unwrap_uv, __version__)
 
 ENGINE_VERSION = __version__
 
@@ -27,6 +27,16 @@ def run_benchmarks(output: Path):
             mesh = subdivide_catmull_clark(mesh, iterations=1)
         row = {"subdivision_level": level, "input_vertices": mesh.vertex_count,
                "input_faces": mesh.face_count, "operations": {}}
+        uv_mesh, row["operations"]["uv_unwrap"] = measure(
+            lambda current=mesh: unwrap_uv(current)
+        )
+        _, row["operations"]["corner_normals"] = measure(
+            lambda current=uv_mesh: compute_corner_normals(current)
+        )
+        _, row["operations"]["uv_tangent_frames"] = measure(
+            lambda current=uv_mesh: compute_tangents(current)
+        )
+        row["uv_corner_count"] = uv_mesh.corner_count
         _, row["operations"]["subdivision"] = measure(lambda current=mesh: subdivide_catmull_clark(current, iterations=1))
         adjacency = face_adjacency(mesh)
         face_normals = []
