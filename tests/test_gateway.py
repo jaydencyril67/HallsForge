@@ -30,7 +30,7 @@ def test_gateway_health_never_exposes_server_credential(monkeypatch):
     assert response.status_code == 200
     assert response.json() == {
         "status": "ok",
-        "engine_version": "0.10.0",
+        "engine_version": "0.11.0",
         "github_configured": True,
     }
     assert "test-server-token" not in response.text
