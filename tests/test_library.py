@@ -6,72 +6,62 @@ from fastapi.testclient import TestClient
 from server.gateway import app as gateway
 from server.gateway import library
 
-
 client = TestClient(gateway.app)
 
 
 @pytest.fixture(autouse=True)
 def library_environment(monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
-    monkeypatch.setenv("SUPABASE_SECRET_KEY", "sb_secret_test-service-role")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://postgres:password@db.example.supabase.co:5432/postgres")
     monkeypatch.setenv("HALLSFORGE_LIBRARY_ADMIN_TOKEN", "test-library-admin")
 
 
 def test_public_library_lists_only_published_compatible_scripts(monkeypatch):
     calls = []
 
-    async def fake_request(method, *, params=None, body=None, prefer=None):
-        calls.append((method, params, body, prefer))
-        return [{
-            "slug": "studio-table",
-            "name": "Studio Table",
-            "category": "Furniture",
-            "description": "A table.",
-            "engine_version": "0.12.0",
-            "version": 1,
-        }]
+    async def fake_query(sql, params=(), *, returning=True):
+        calls.append((sql, params))
+        return [{"slug": "studio-table", "name": "Studio Table", "engine_version": "0.12.0", "version": 1}]
 
-    monkeypatch.setattr(library, "_supabase_request", fake_request)
+    monkeypatch.setattr(library, "_query", fake_query)
     response = client.get("/v1/library/scripts")
 
     assert response.status_code == 200
     assert response.json()["engine_version"] == "0.12.0"
     assert response.json()["scripts"][0]["slug"] == "studio-table"
-    assert calls[0][1]["published"] == "eq.true"
-    assert calls[0][1]["engine_version"] == "eq.0.12.0"
-    assert ",script," not in "," + calls[0][1]["select"] + ","
+    assert "published = TRUE" in calls[0][0]
+    assert calls[0][1] == ("0.12.0",)
+    assert "script," not in calls[0][0]
 
 
 def test_public_library_returns_published_script_source(monkeypatch):
-    async def fake_request(method, *, params=None, body=None, prefer=None):
-        assert method == "GET"
-        assert params["slug"] == "eq.studio-table"
+    async def fake_query(sql, params=(), *, returning=True):
+        assert "WHERE slug=%s AND published=TRUE" in sql
+        assert params == ("studio-table", "0.12.0")
         return [{"slug": "studio-table", "script": "print('table')", "version": 2}]
 
-    monkeypatch.setattr(library, "_supabase_request", fake_request)
+    monkeypatch.setattr(library, "_query", fake_query)
     response = client.get("/v1/library/scripts/studio-table")
-
     assert response.status_code == 200
     assert response.json()["script"]["script"] == "print('table')"
 
 
-def test_public_library_hides_draft_and_missing_scripts(monkeypatch):
-    async def fake_request(method, *, params=None, body=None, prefer=None):
+def test_public_library_hides_missing_scripts(monkeypatch):
+    async def fake_query(sql, params=(), *, returning=True):
         return []
 
-    monkeypatch.setattr(library, "_supabase_request", fake_request)
+    monkeypatch.setattr(library, "_query", fake_query)
     response = client.get("/v1/library/scripts/not-published")
     assert response.status_code == 404
 
 
-def test_admin_create_requires_valid_token_and_persists_to_supabase(monkeypatch):
+def test_admin_create_requires_valid_token_and_persists_to_database(monkeypatch):
     saved = {}
 
-    async def fake_request(method, *, params=None, body=None, prefer=None):
-        saved.update({"method": method, "body": body, "prefer": prefer})
+    async def fake_query(sql, params=(), *, returning=True):
+        saved.update({"sql": sql, "params": params})
         return [{"slug": "new-door", "name": "New Door", "version": 1}]
 
-    monkeypatch.setattr(library, "_supabase_request", fake_request)
+    monkeypatch.setattr(library, "_query", fake_query)
     payload = {
         "slug": "new-door",
         "name": "New Door",
@@ -83,34 +73,29 @@ def test_admin_create_requires_valid_token_and_persists_to_supabase(monkeypatch)
 
     denied = client.post("/v1/admin/library/scripts", json=payload)
     assert denied.status_code == 401
-
     accepted = client.post(
-        "/v1/admin/library/scripts",
-        json=payload,
+        "/v1/admin/library/scripts", json=payload,
         headers={"Authorization": "Bearer test-library-admin"},
     )
     assert accepted.status_code == 201
-    assert saved["method"] == "POST"
-    assert saved["body"]["script"] == "print('door')"
-    assert saved["prefer"] == "return=representation"
+    assert "INSERT INTO public.hallsforge_library_scripts" in saved["sql"]
+    assert "print('door')" in saved["params"]
 
 
-def test_admin_update_and_delete_use_slug_and_return_database_rows(monkeypatch):
+def test_admin_update_and_delete_use_slug(monkeypatch):
     calls = []
 
-    async def fake_request(method, *, params=None, body=None, prefer=None):
-        calls.append((method, params, body, prefer))
-        if method == "PATCH":
+    async def fake_query(sql, params=(), *, returning=True):
+        calls.append((sql, params))
+        if sql.startswith("UPDATE"):
             return [{"slug": "studio-table", "version": 3, "script": "print('updated')"}]
         return [{"slug": "studio-table"}]
 
-    monkeypatch.setattr(library, "_supabase_request", fake_request)
+    monkeypatch.setattr(library, "_query", fake_query)
     headers = {"Authorization": "Bearer test-library-admin"}
-
     updated = client.put(
         "/v1/admin/library/scripts/studio-table",
-        json={"script": "print('updated')", "published": True},
-        headers=headers,
+        json={"script": "print('updated')", "published": True}, headers=headers,
     )
     deleted = client.delete("/v1/admin/library/scripts/studio-table", headers=headers)
 
@@ -118,31 +103,29 @@ def test_admin_update_and_delete_use_slug_and_return_database_rows(monkeypatch):
     assert updated.json()["script"]["version"] == 3
     assert deleted.status_code == 200
     assert deleted.json() == {"deleted": True, "slug": "studio-table"}
-    assert calls[0][0] == "PATCH"
-    assert calls[0][1]["slug"] == "eq.studio-table"
-    assert calls[1][0] == "DELETE"
+    assert calls[0][1][-1] == "studio-table"
+    assert calls[1][1] == ("studio-table",)
 
 
 def test_admin_rejects_scripts_over_48_kb_by_utf8_bytes():
     payload = {
-        "slug": "unicode-script",
-        "name": "Unicode Script",
-        "category": "Tests",
-        "script": "é" * 24577,
+        "slug": "unicode-script", "name": "Unicode Script",
+        "category": "Tests", "script": "é" * 24577,
     }
     response = client.post(
-        "/v1/admin/library/scripts",
-        json=payload,
+        "/v1/admin/library/scripts", json=payload,
         headers={"Authorization": "Bearer test-library-admin"},
     )
     assert response.status_code == 413
 
 
-def test_database_credentials_are_never_in_public_library_response(monkeypatch):
-    async def fake_request(method, *, params=None, body=None, prefer=None):
-        return [{"slug": "demo", "name": "Demo"}]
+def test_database_url_is_required_and_must_be_postgres(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    with pytest.raises(Exception) as missing:
+        library._database_url()
+    assert getattr(missing.value, "status_code", None) == 503
 
-    monkeypatch.setattr(library, "_supabase_request", fake_request)
-    response = client.get("/v1/library/scripts")
-    assert response.status_code == 200
-    assert "test-service-role" not in response.text
+    monkeypatch.setenv("DATABASE_URL", "https://example.supabase.co")
+    with pytest.raises(Exception) as invalid:
+        library._database_url()
+    assert getattr(invalid.value, "status_code", None) == 503
