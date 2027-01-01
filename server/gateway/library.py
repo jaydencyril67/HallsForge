@@ -122,7 +122,7 @@ def _check_script_size(script: str | None) -> None:
 
 
 async def ensure_default_library_scripts() -> list[dict[str, Any]]:
-    """Insert bundled defaults without overwriting administrator-authored edits."""
+    """Insert defaults and refresh only the original, untouched Forge Door seed."""
     script_path = Path(__file__).with_name("default_scripts") / "forge_door.py"
     script = _normalize_script(script_path.read_text(encoding="utf-8"))
     _check_script_size(script)
@@ -131,7 +131,15 @@ async def ensure_default_library_scripts() -> list[dict[str, Any]]:
         INSERT INTO {TABLE}
             (slug, name, category, description, script, engine_version, published, sort_order)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-        ON CONFLICT (slug) DO NOTHING
+        ON CONFLICT (slug) DO UPDATE
+        SET script = EXCLUDED.script
+        WHERE public.hallsforge_library_scripts.version = 1
+          AND public.hallsforge_library_scripts.name = EXCLUDED.name
+          AND public.hallsforge_library_scripts.category = EXCLUDED.category
+          AND public.hallsforge_library_scripts.description = "A slim, fully framed architectural double door with two independent panelled leaves, layered casing, sculpted geometric detail, UVs and paired hardware."
+          AND public.hallsforge_library_scripts.engine_version = EXCLUDED.engine_version
+          AND public.hallsforge_library_scripts.script LIKE
+              '"""Forge Door — hybrid architectural entry assembly%'
         RETURNING slug
         """,
         (
