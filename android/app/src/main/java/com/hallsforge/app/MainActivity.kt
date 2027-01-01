@@ -339,6 +339,19 @@ private fun HallsForgeApp() {
     }
 
     LaunchedEffect(Unit) {
+        textureLoading = true
+        try {
+            textureItems = withContext(Dispatchers.IO) {
+                HallsForgeTextureStore.list(context)
+            }
+        } catch (exception: Exception) {
+            textureError = exception.message ?: "Could not load the texture library."
+        } finally {
+            textureLoading = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
         assetsLoading = true
         try {
             val initialAssets = withContext(Dispatchers.IO) {
@@ -382,6 +395,9 @@ private fun HallsForgeApp() {
             screen = ForgeScreen.SCRIPT
         } else if (script.toByteArray(Charsets.UTF_8).size > HallsForgeGatewayClient.MAX_SCRIPT_BYTES) {
             errorMessage = "This script exceeds the 48 KB generation input limit."
+            screen = ForgeScreen.SCRIPT
+        } else if (textureMode == "TEXTURED" && textureItems.isEmpty()) {
+            errorMessage = "Upload at least one texture in the Texture Library before generating with textures."
             screen = ForgeScreen.SCRIPT
         } else {
             val submittedScript = script
@@ -516,6 +532,9 @@ private fun HallsForgeApp() {
     val startBatchGeneration: () -> Unit = {
         when {
             gatewayUrl.isBlank() -> showSettings = true
+            textureMode == "TEXTURED" && textureItems.isEmpty() -> {
+                errorMessage = "Upload at least one texture in the Texture Library before generating with textures."
+            }
             batchDrafts.isEmpty() || batchDrafts.size > 5 -> {
                 errorMessage = "A batch must contain between 1 and 5 assets."
             }
@@ -922,17 +941,6 @@ private fun HallsForgeApp() {
                         } else if (showTextures) {
                             HallsForgeTexturesScreen(
                                 textures = textureItems,
-                                textureMode = textureMode,
-                                onTextureModeChange = { selectedMode ->
-                                    if (selectedMode == "TEXTURED" &&
-                                        textureItems.none { it.enabledForUse && it.mapType != "Other" }
-                                    ) {
-                                        textureError = "Enable at least one supported PBR map before selecting Textured mode."
-                                    } else {
-                                        textureError = null
-                                        changeTextureMode(selectedMode)
-                                    }
-                                },
                                 loading = textureLoading,
                                 error = textureError,
                                 notice = textureNotice,
@@ -951,20 +959,6 @@ private fun HallsForgeApp() {
                                             }
                                             refreshTextures()
                                             textureNotice = "Updated " + updatedName + " and its material map assignment."
-                                        } catch (exception: Exception) {
-                                            textureError = exception.message ?: "Could not update this texture."
-                                        }
-                                    }
-                                },
-                                onToggle = { selected, enabled ->
-                                    scope.launch {
-                                        try {
-                                            withContext(Dispatchers.IO) {
-                                                HallsForgeTextureStore.setEnabled(context, selected.id, enabled)
-                                            }
-                                            refreshTextures()
-                                            textureNotice = selected.name +
-                                                if (enabled) " is ready for Step 2." else " is disabled for Step 2."
                                         } catch (exception: Exception) {
                                             textureError = exception.message ?: "Could not update this texture."
                                         }
@@ -1026,6 +1020,9 @@ private fun HallsForgeApp() {
                                         BatchScriptScreen(
                                             drafts = batchDrafts,
                                             engineVersion = engineVersion,
+                                            textureMode = textureMode,
+                                            textureCount = textureItems.size,
+                                            onTextureModeChange = changeTextureMode,
                                             errorMessage = errorMessage,
                                             onDraftChange = { updated ->
                                                 batchDrafts = batchDrafts.map {
@@ -1058,6 +1055,9 @@ private fun HallsForgeApp() {
                                         ScriptScreen(
                                             script = script,
                                             engineVersion = engineVersion,
+                                            textureMode = textureMode,
+                                            textureCount = textureItems.size,
+                                            onTextureModeChange = changeTextureMode,
                                             errorMessage = errorMessage,
                                             onScriptChange = { script = it; errorMessage = null },
                                             onClear = { script = ""; errorMessage = null },
@@ -1521,6 +1521,9 @@ private fun AppHeader(
 private fun ScriptScreen(
     script: String,
     engineVersion: String,
+    textureMode: String,
+    textureCount: Int,
+    onTextureModeChange: (String) -> Unit,
     errorMessage: String?,
     onScriptChange: (String) -> Unit,
     onClear: () -> Unit,
@@ -1603,8 +1606,60 @@ private fun ScriptScreen(
                 )
             }
         }
+        TextureGenerationOption(
+            textureMode = textureMode,
+            textureCount = textureCount,
+            onTextureModeChange = onTextureModeChange,
+        )
         errorMessage?.let { Text(it, color = Failure, fontSize = 10.sp, lineHeight = 14.sp) }
         GlassActionButton(text = "Generate", enabled = script.isNotBlank(), onClick = onGenerate)
+    }
+}
+
+
+@Composable
+private fun TextureGenerationOption(
+    textureMode: String,
+    textureCount: Int,
+    onTextureModeChange: (String) -> Unit,
+) {
+    val enabled = textureMode == "TEXTURED"
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(11.dp))
+            .background(Panel)
+            .border(1.dp, Hairline, RoundedCornerShape(11.dp))
+            .padding(horizontal = 11.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("INCLUDE UPLOADED TEXTURES", color = Bright, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (textureCount == 1) "1 texture stored in your library"
+                else "$textureCount textures stored in your library",
+                color = Muted,
+                fontSize = 8.sp,
+            )
+        }
+        Box(
+            modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                .background(if (enabled) Accent else PanelInner)
+                .border(1.dp, if (enabled) Accent else Hairline, RoundedCornerShape(8.dp))
+                .clickable {
+                    onTextureModeChange(if (enabled) "TEXTURELESS" else "TEXTURED")
+                }
+                .padding(horizontal = 15.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                if (enabled) "ON" else "OFF",
+                color = if (enabled) Ink else Muted,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.35.sp,
+            )
+        }
     }
 }
 
@@ -1613,6 +1668,9 @@ private fun ScriptScreen(
 private fun BatchScriptScreen(
     drafts: List<BatchAssetDraft>,
     engineVersion: String,
+    textureMode: String,
+    textureCount: Int,
+    onTextureModeChange: (String) -> Unit,
     errorMessage: String?,
     onDraftChange: (BatchAssetDraft) -> Unit,
     onAddAsset: () -> Unit,
@@ -1759,6 +1817,11 @@ private fun BatchScriptScreen(
                 Text("Maximum batch size reached · 5 independent assets", color = Muted, fontSize = 9.sp)
             }
         }
+        TextureGenerationOption(
+            textureMode = textureMode,
+            textureCount = textureCount,
+            onTextureModeChange = onTextureModeChange,
+        )
         errorMessage?.let { Text(it, color = Failure, fontSize = 10.sp, lineHeight = 14.sp) }
         GlassActionButton(
             text = "Generate " + drafts.size + " assets",
