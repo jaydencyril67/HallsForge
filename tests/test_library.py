@@ -30,7 +30,7 @@ def test_public_library_lists_only_published_compatible_scripts(monkeypatch):
     assert response.json()["engine_version"] == ENGINE_VERSION
     assert response.json()["scripts"][0]["slug"] == "studio-table"
     assert "published = TRUE" in calls[0][0]
-    assert calls[0][1] == ("0.12.0",)
+    assert calls[0][1] == (ENGINE_VERSION,)
     assert "script," not in calls[0][0]
 
 
