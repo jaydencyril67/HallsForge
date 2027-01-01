@@ -12,6 +12,12 @@ from .editing import (
 )
 from .errors import ExportError, GeometryError
 from .finishing import polish_mesh
+from .surface_detail import surface_relief
+from .studio import ClayStudioProfile, CLAY_STUDIO
+from .asset_generators import (
+    asset_generator_names, build_asset, make_door, make_window,
+    make_staircase, make_table, make_gear,
+)
 from .materials import DEFAULT_CLAY, DEFAULT_POLISHED_METAL, Material
 from .export import export_glb, export_scene_glb, validate_glb
 from .implicit import ImplicitField, Metaball, MetaballField, SphereField
@@ -58,7 +64,7 @@ from .selection import (MeshSelection, select_vertices, select_edges, select_fac
                         select_edge_loop, select_edge_ring, transform_gizmo,
                         transform_selection, snap_selection)
 
-__version__ = "0.11.0"
+__version__ = "0.12.0"
 
 __all__ = [
     "EvaluationCache", "GeometryNode", "GeometryProject", "Modifier",
@@ -90,4 +96,7 @@ __all__ = [
     "MeshSelection", "select_vertices", "select_edges", "select_faces",
     "transform_gizmo", "transform_selection", "snap_selection",
     "select_edge_loop", "select_edge_ring",
+    "surface_relief", "ClayStudioProfile", "CLAY_STUDIO",
+    "asset_generator_names", "build_asset", "make_door", "make_window",
+    "make_staircase", "make_table", "make_gear",
 ]
