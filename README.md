@@ -53,7 +53,21 @@ The 0.16.0 asset library builds component-based scenes. Every component is a rea
 
 Use asset_generator_names() to discover the built-in recipes. The gear generator is a geometry-first spur-gear block-out, not a manufacturing-grade involute gear solver. Builders are starting systems for extending asset-specific construction, not a claim that every product category has a finished one-click generator.
 
-### Quality-preserving optimization\n\n`build_lod_chain` composes the existing quadric-error simplifier into progressively lighter mesh levels. It retains boundary and sharp-feature guards by default, checks manifold topology and winding after each reduction, never edits the source mesh, and omits levels that cannot be reduced safely. `mesh_storage_report` reports exact NumPy array payload bytes by mesh domain; it deliberately does not mislabel CPU array sizes or GLB metadata as measured GPU VRAM.\n\n    from hallsforge import build_lod_chain, mesh_storage_report\n\n    levels = build_lod_chain(\n        finished, ratios=(0.5, 0.25, 0.125),\n        preserve_boundary=True, preserve_sharp=True,\n    )\n    storage = mesh_storage_report(finished)\n\nHallsForge's default GLB remains geometry-only and map-free. Texture resolution, image compression and mipmap generation are therefore not run against nonexistent texture payloads; those belong to a future explicit texture pipeline. Actual GPU allocation must be measured inside the consuming renderer/device, not inferred from GLB metadata or Python memory counters.\n\n### Geometry-based surface realism
+### Quality-preserving optimization
+
+`build_lod_chain` composes the existing quadric-error simplifier into progressively lighter mesh levels. It retains boundary and sharp-feature guards by default, checks manifold topology and winding after each reduction, never edits the source mesh, and omits levels that cannot be reduced safely. `mesh_storage_report` reports exact NumPy array payload bytes by mesh domain; it deliberately does not mislabel CPU array sizes or GLB metadata as measured GPU VRAM.
+
+    from hallsforge import build_lod_chain, mesh_storage_report
+
+    levels = build_lod_chain(
+        finished, ratios=(0.5, 0.25, 0.125),
+        preserve_boundary=True, preserve_sharp=True,
+    )
+    storage = mesh_storage_report(finished)
+
+HallsForge's default GLB remains geometry-only and map-free. Texture resolution, image compression and mipmap generation are therefore not run against nonexistent texture payloads; those belong to a future explicit texture pipeline. Actual GPU allocation must be measured inside the consuming renderer/device, not inferred from GLB metadata or Python memory counters.
+
+### Geometry-based surface realism
 
 surface_relief adds deterministic, multi-octave displacement directly to vertex positions. It supports masks, boundary protection, seeds and optional adaptive refinement. It creates no bump maps, normal maps or texture images.
 
