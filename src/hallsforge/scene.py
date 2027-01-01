@@ -11,7 +11,7 @@ from .transforms import identity_matrix, validate_transform
 
 def _mesh_fingerprint(mesh: Mesh) -> bytes:
     """Hash every geometry and attribute domain without lossy quantisation."""
-    digest = hashlib.blake2b(digest_size=24)
+    digest = hashlib.blake2b(digest_size=32)
 
     def add_array(label, values):
         digest.update(label.encode("utf-8") + b"\\0")
@@ -179,6 +179,11 @@ class Scene:
                 self._mesh_pool[key]=remaining
             else:
                 self._mesh_pool.pop(key,None)
+            # The UV cache points at the mapped datablock too; release its
+            # final reference when the last component detaches.
+            for cache_key, cached_mesh in list(self._uv_mesh_cache.items()):
+                if cached_mesh is previous:
+                    del self._uv_mesh_cache[cache_key]
         return unique
 
     def add(self,node: SceneNode,parent: SceneNode | None=None):
