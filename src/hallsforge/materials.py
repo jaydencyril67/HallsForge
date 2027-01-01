@@ -15,7 +15,7 @@ class Material:
     """
 
     name: str = "HallsForge Neutral Clay"
-    base_color: tuple[float, ...] = (0.78, 0.79, 0.81, 1.0)
+    base_color: tuple[float, ...] = (0.46, 0.47, 0.49, 1.0)
     metallic_factor: float = 0.0
     roughness_factor: float = 0.92
     double_sided: bool = False
