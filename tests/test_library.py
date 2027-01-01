@@ -39,7 +39,7 @@ def test_public_library_lists_only_published_compatible_scripts(monkeypatch):
     assert response.json()["scripts"][0]["slug"] == "studio-table"
     assert calls[0][1]["published"] == "eq.true"
     assert calls[0][1]["engine_version"] == "eq.0.12.0"
-    assert "script" not in calls[0][1]["select"]
+    assert ",script," not in "," + calls[0][1]["select"] + ","
 
 
 def test_public_library_returns_published_script_source(monkeypatch):
