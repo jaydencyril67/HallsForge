@@ -42,7 +42,7 @@ def test_default_export_contains_grey_vertex_colour_without_materials_or_maps(tm
 def test_material_constructor_defaults_to_neutral_nonmetallic_clay():
     material = Material()
     assert material.name == DEFAULT_CLAY.name
-    assert material.base_color == pytest.approx((0.78, 0.79, 0.81, 1.0))
+    assert material.base_color == pytest.approx((0.46, 0.47, 0.49, 1.0))
     assert material.metallic_factor == 0.0
     assert material.roughness_factor == pytest.approx(0.92)
 
