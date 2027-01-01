@@ -27,10 +27,10 @@ Generate two different high-entropy tokens locally and add them as separate Rend
 
 No `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, service-role API key, Supabase Storage, or extra hosting service is needed by this implementation.
 
-Run `supabase/hallsforge_library.sql` in Supabase Dashboard → SQL Editor. It creates the table when needed, enables RLS, grants database access to the Supabase service role, inserts the starter catalogue, and promotes the known built-in script compatibility markers from 0.12.0 and 0.13.0 to 0.14.0 without overwriting their source. The gateway also performs this marker migration on startup. The gateway also ships the **Forge Door** default script and inserts it automatically on startup when its `forge-door` slug is missing; it never overwrites an existing library edit. Re-running the SQL seed does not overwrite existing script edits.
+Run `supabase/hallsforge_library.sql` in Supabase Dashboard → SQL Editor. It creates the table when needed, enables RLS, grants database access to the Supabase service role, inserts the starter catalogue, and promotes the known built-in script compatibility markers from 0.12.0, 0.13.0 and 0.14.0 to 0.15.0 without overwriting their source. The gateway also performs this marker migration on startup. The gateway also ships the **Forge Door** default script and inserts it automatically on startup when its `forge-door` slug is missing; it never overwrites an existing library edit. Re-running the SQL seed does not overwrite existing script edits.
 
 Public Android endpoints:
-- `GET /v1/library/scripts` — published metadata compatible with engine 0.14.0.
+- `GET /v1/library/scripts` — published metadata compatible with engine 0.15.0.
 - `GET /v1/library/scripts/{slug}` — selected published script source.
 
 The Android **Admin Studio** authenticates either administrator through `POST /v1/admin/session` using a Bearer token. The private workspace supports:
