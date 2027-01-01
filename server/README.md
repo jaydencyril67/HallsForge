@@ -30,7 +30,7 @@ No `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, service-role API key, Supabase Storage
 Run the complete `supabase/hallsforge_library.sql` once in Supabase Dashboard → SQL Editor. It creates the table, enables RLS, grants database access to the Supabase service role used by the database connection, and inserts the starter catalogue. The gateway also ships the **Forge Door** default script and inserts it automatically on startup when its `forge-door` slug is missing; it never overwrites an existing library edit. Re-running the SQL seed does not overwrite existing script edits.
 
 Public Android endpoints:
-- `GET /v1/library/scripts` — published metadata compatible with engine 0.12.0.
+- `GET /v1/library/scripts` — published metadata compatible with engine 0.13.0.
 - `GET /v1/library/scripts/{slug}` — selected published script source.
 
 The Android **Admin Studio** authenticates either administrator through `POST /v1/admin/session` using a Bearer token. The private workspace supports:
