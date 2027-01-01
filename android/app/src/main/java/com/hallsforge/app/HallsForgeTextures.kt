@@ -573,9 +573,14 @@ internal fun HallsForgeTexturesScreen(
                     fontSize = 9.sp,
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextureTextAction("Back", onClick = onBack)
-                TextureTextAction(if (loading) "Loading…" else "Refresh", enabled = !loading, onClick = onRefresh)
+            Box(
+                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
+                    .background(TextureInner)
+                    .border(1.dp, TextureLine, RoundedCornerShape(10.dp))
+                    .clickable(onClick = onImport),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("+", color = TextureAccent, fontSize = 25.sp, fontWeight = FontWeight.Medium)
             }
         }
 
@@ -600,8 +605,6 @@ internal fun HallsForgeTexturesScreen(
             fontSize = 8.sp,
             lineHeight = 12.sp,
         )
-        TextureTextAction("＋  IMPORT JPG / PNG / WEBP", block = true, onClick = onImport)
-
         Box(
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                 .background(TextureInner).border(1.dp, TextureLine, RoundedCornerShape(10.dp))
