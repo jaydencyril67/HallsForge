@@ -166,9 +166,20 @@ class Scene:
             raise GeometryError("Node must belong to this scene.")
         if node.mesh is None:
             raise GeometryError("Node has no mesh to make unique.")
-        node.mesh=deepcopy(node.mesh)
+        previous=node.mesh
+        unique=deepcopy(previous)
+        node.mesh=unique
         node.instance_source=None
-        return node.mesh
+        # Release an orphaned pooled datablock after its final node detaches.
+        if not any(current.mesh is previous for current in self.traverse()):
+            key=_mesh_fingerprint(previous)
+            bucket=self._mesh_pool.get(key,[])
+            remaining=[candidate for candidate in bucket if candidate is not previous]
+            if remaining:
+                self._mesh_pool[key]=remaining
+            else:
+                self._mesh_pool.pop(key,None)
+        return unique
 
     def add(self,node: SceneNode,parent: SceneNode | None=None):
         target_parent=self.root if parent is None else parent
