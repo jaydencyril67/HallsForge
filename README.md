@@ -2,7 +2,7 @@
 
 **HallsForge 0.11.0 — Professional procedural 3D geometry and modelling engine.**
 
-HallsForge is a Blender-independent, modular Python engine for constructing, editing, refining, repairing, evaluating, saving and exporting production-ready assets for real-time applications such as Godot. Version 0.11.0 adds topology-aware edge polishing, validated metallic-roughness PBR materials in GLB files, and stronger studio lighting and soft contact shadows in the Android preview while retaining the 0.10.0 modelling foundation.
+HallsForge is a Blender-independent, modular Python engine for constructing, editing, refining, repairing, evaluating, saving and exporting production-ready assets for real-time applications such as Godot. Version 0.11.0 combines topology-aware edge polishing with a neutral, untextured white/grey clay finish for generated GLB assets and a studio-lit Android preview with soft contact shadows. Optional custom PBR materials remain available when a script explicitly requests them.
 
 > **Product direction:** HallsForge is a script-driven 3D asset generator with an Android APK interface. The engine exposes component selection, proportional transforms, snapping, sculpt layers and multiresolution APIs. The Android client currently focuses on generation, preview and export rather than direct touch-based mesh editing.
 
@@ -13,11 +13,11 @@ HallsForge is a Blender-independent, modular Python engine for constructing, edi
 | System | Capabilities |
 | --- | --- |
 | Geometry polishing | Scale-aware, multi-segment bevels on sharp two-face manifold creases; boundary and non-manifold edges are preserved; smooth curved regions remain untouched |
-| PBR materials | Validated glTF metallic-roughness materials with normalized base colour, metallic, roughness and two-sided controls |
-| Default finish | Polished grey-metal material is applied to GLB mesh and scene exports; scripts can override it with a custom Material |
-| Preview lighting | Studio environment reflections, full-strength soft contact shadows and tuned exposure for metallic surfaces |
+| Materials | Validated glTF materials with normalized base colour, metallic, roughness and two-sided controls |
+| Default finish | Neutral light-grey clay is applied to mesh and scene GLB exports: metallic factor 0, roughness 0.92, with no image texture maps |
+| Preview lighting | Neutral studio environment and soft contact shadows reveal shape, bevels and depth without metallic reflections |
 
-Polish geometry and export a finished metallic asset:
+Polish geometry and export a finished neutral-clay asset:
 
     from hallsforge import Mesh, polish_mesh, export_glb
 
@@ -93,7 +93,7 @@ Retopology projection and relaxation preserve the target mesh's connectivity. Th
 | Modifier stacks | Ordered, enabled/disabled, movable and reusable mesh operations |
 | Built-in graph operations | Mesh primitives, lofts, booleans, inset, bevel, subdivision, transforms, adaptive and voxel remeshing |
 | Native projects | Editable `.hfp` JSON projects with graph links, parameters, NumPy arrays, mesh source data and modifier stacks |
-| Production workflow | Reproducible polished-metal asset generation, GLB export validation and editable project round-trip |
+| Production workflow | Reproducible neutral-clay asset generation, GLB export validation and editable project round-trip |
 
 Create and evaluate a procedural graph:
 
@@ -226,7 +226,7 @@ SciPy is used by the LSCM UV solver. Manifold3D is optional and provides Boolean
     python examples/live_work.py --output artifacts/hallsforge-0.11.0-live-work.glb
     python benchmarks/geometry_benchmarks.py --output artifacts/hallsforge-0.11.0-benchmarks.json
 
-The CI workflow runs the Python suite, measures bevel/subdivision/voxel-remesh/GLB-export timing and memory at increasing mesh sizes, builds the polished-metal live-work GLB and editable `.hfp` project, and uploads benchmark results. Ordinary pushes and pull requests also assemble and verify an Android debug APK.
+The CI workflow runs the Python suite, measures bevel/subdivision/voxel-remesh/GLB-export timing and memory at increasing mesh sizes, builds the neutral-clay live-work GLB and editable `.hfp` project, and uploads benchmark results. Ordinary pushes and pull requests also assemble and verify an Android debug APK.
 
 ## Signed Android releases
 
