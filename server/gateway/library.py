@@ -123,7 +123,7 @@ def _check_script_size(script: str | None) -> None:
 
 async def ensure_default_library_scripts() -> list[dict[str, Any]]:
     """Migrate built-in compatible scripts and refresh only the untouched Forge Door seed."""
-    # 0.15.0 preserves compatibility with the public modelling API from 0.12.0, 0.13.0 and 0.14.0.
+    # 0.18.0 retains compatibility with the public modelling API from 0.12.0 through 0.17.0.
     # Promote only known built-in slugs; preserve every stored script body/edit.
     await _query(
         f"UPDATE {TABLE} SET engine_version=%s WHERE engine_version = ANY(%s) AND slug = ANY(%s)",
