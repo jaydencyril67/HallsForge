@@ -406,7 +406,6 @@ def export_scene_glb(scene,path,*,include_normals=True,include_tangents=True,
     try:
         import trimesh
         output=trimesh.Scene(base_frame=scene.root.name)
-        geometry_cache={}
         content_cache={}
         streams_by_mesh={}
         instances=list(scene.mesh_instances())
@@ -420,29 +419,25 @@ def export_scene_glb(scene,path,*,include_normals=True,include_tangents=True,
                 labels.append(current.name)
                 current=current.parent
             node_path="/".join(reversed(labels))
-            identity_key=id(node.mesh)
-            geometry_name=geometry_cache.get(identity_key)
+            # Rebuild the world-dependent colour streams for each placement.
+            # A shared datablock may be rotated or sit in a different contact
+            # context; only the final exact exported records may be instanced.
+            geometry,streams=_to_trimesh(
+                node.mesh,include_normals=include_normals,
+                include_tangents=include_tangents,
+                include_custom_attributes=include_custom_attributes,
+                material=material,
+                world_transform=world,
+                ambient_occlusion=occlusion_by_mesh.get(id(node.mesh)),
+            )
+            content_key=_export_geometry_signature(geometry,streams)
+            geometry_name=content_cache.get(content_key)
             if geometry_name is None:
-                geometry,streams=_to_trimesh(
-                    node.mesh,include_normals=include_normals,
-                    include_tangents=include_tangents,
-                    include_custom_attributes=include_custom_attributes,
-                    material=material,
-                    world_transform=world,
-                    ambient_occlusion=occlusion_by_mesh.get(identity_key),
-                )
-                content_key=_export_geometry_signature(geometry,streams)
-                geometry_name=content_cache.get(content_key)
-                if geometry_name is None:
-                    geometry_name=f"HallsForgeMesh_{len(content_cache)}"
-                    output.add_geometry(geometry,geom_name=geometry_name,
-                                        node_name=node_path,transform=world)
-                    content_cache[content_key]=geometry_name
-                    streams_by_mesh[geometry_name]=streams
-                else:
-                    output.graph.update(frame_to=node_path,matrix=world,
-                                        geometry=geometry_name)
-                geometry_cache[identity_key]=geometry_name
+                geometry_name=f"HallsForgeMesh_{len(content_cache)}"
+                output.add_geometry(geometry,geom_name=geometry_name,
+                                    node_name=node_path,transform=world)
+                content_cache[content_key]=geometry_name
+                streams_by_mesh[geometry_name]=streams
             else:
                 output.graph.update(frame_to=node_path,matrix=world,
                                     geometry=geometry_name)
