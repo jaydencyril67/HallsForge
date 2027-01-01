@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+from importlib.metadata import version as package_version
 import hmac
 import ipaddress
 import os
@@ -32,6 +33,7 @@ MAX_ARTIFACT_ARCHIVE_BYTES = 100 * 1024 * 1024
 MAX_LOG_ARCHIVE_BYTES = 25 * 1024 * 1024
 SPOOL_MEMORY_BYTES = 8 * 1024 * 1024
 API_VERSION = "2026-03-10"
+ENGINE_VERSION = package_version("hallsforge")
 
 
 def _positive_limit(name: str, default: int, maximum: int) -> int:
@@ -50,7 +52,7 @@ PER_CLIENT_DAILY_LIMIT = _positive_limit("HALLSFORGE_PER_CLIENT_DAILY_LIMIT", 20
 GLOBAL_HOURLY_LIMIT = _positive_limit("HALLSFORGE_GLOBAL_HOURLY_LIMIT", 30, 1000)
 GLOBAL_DAILY_LIMIT = _positive_limit("HALLSFORGE_GLOBAL_DAILY_LIMIT", 100, 1000)
 
-app = FastAPI(title="HallsForge Generation Gateway", version="0.12.0")
+app = FastAPI(title="HallsForge Generation Gateway", version=ENGINE_VERSION)
 app.include_router(library_router)
 _submission_lock = asyncio.Lock()
 _RATE_KEY_PATTERN = re.compile(r"\[client:([0-9a-f]{32})\]")
@@ -223,7 +225,7 @@ async def _find_run(job_id: str, rate_key: str) -> int:
 async def health():
     return {
         "status": "ok",
-        "engine_version": "0.12.0",
+        "engine_version": ENGINE_VERSION,
         "github_configured": bool(os.getenv("HALLSFORGE_GITHUB_TOKEN", "").strip()),
     }
 
