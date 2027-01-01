@@ -138,7 +138,7 @@ private fun HallsForgeApp() {
     var gatewayUrl by remember { mutableStateOf(GatewaySettingsStore.read(context)) }
     var connectionOnline by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
-    var script by remember { mutableStateOf(SAMPLE_SCRIPT) }
+    var script by remember { mutableStateOf("") }
     var screen by remember { mutableStateOf(ForgeScreen.SCRIPT) }
     var highestScreen by remember { mutableStateOf(ForgeScreen.SCRIPT.ordinal) }
     var busy by remember { mutableStateOf(false) }
@@ -152,6 +152,33 @@ private fun HallsForgeApp() {
     var exporting by remember { mutableStateOf(false) }
     var exported by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var showLibrary by remember { mutableStateOf(false) }
+    var libraryScripts by remember { mutableStateOf<List<LibraryScriptSummary>>(emptyList()) }
+    var libraryLoading by remember { mutableStateOf(false) }
+    var libraryError by remember { mutableStateOf<String?>(null) }
+
+    val refreshLibrary: () -> Unit = {
+        val endpoint = gatewayUrl
+        if (endpoint.isBlank()) {
+            libraryError = "Set the HallsForge gateway URL in Service Settings first."
+            libraryScripts = emptyList()
+        } else {
+            libraryLoading = true
+            libraryError = null
+            scope.launch {
+                try {
+                    val entries = withContext(Dispatchers.IO) {
+                        HallsForgeLibraryClient.list(endpoint)
+                    }
+                    libraryScripts = entries
+                } catch (exception: Exception) {
+                    libraryError = exception.message ?: "Could not load the asset library."
+                } finally {
+                    libraryLoading = false
+                }
+            }
+        }
+    }
 
     LaunchedEffect(gatewayUrl) {
         connectionOnline = false
@@ -311,7 +338,7 @@ private fun HallsForgeApp() {
                         onSettings = { showSettings = true },
                     )
                     Spacer(Modifier.height(17.dp))
-                    if (screen != ForgeScreen.FAILURE) {
+                    if (screen != ForgeScreen.FAILURE && !showLibrary) {
                         StepRail(
                             active = screen,
                             unlockedThrough = highestScreen,
@@ -321,6 +348,34 @@ private fun HallsForgeApp() {
                         Spacer(Modifier.height(17.dp))
                     }
 
+                    if (showLibrary) {
+                        HallsForgeLibraryScreen(
+                            scripts = libraryScripts,
+                            loading = libraryLoading,
+                            error = libraryError,
+                            onRefresh = refreshLibrary,
+                            onBack = { showLibrary = false },
+                            onSelect = { selected ->
+                                val endpoint = gatewayUrl
+                                libraryLoading = true
+                                libraryError = null
+                                scope.launch {
+                                    try {
+                                        val source = withContext(Dispatchers.IO) {
+                                            HallsForgeLibraryClient.fetchScript(endpoint, selected.slug)
+                                        }
+                                        script = source
+                                        errorMessage = null
+                                        showLibrary = false
+                                    } catch (exception: Exception) {
+                                        libraryError = exception.message ?: "Could not load the selected script."
+                                    } finally {
+                                        libraryLoading = false
+                                    }
+                                }
+                            },
+                        )
+                    } else {
                     AnimatedContent(
                         targetState = screen,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -340,7 +395,7 @@ private fun HallsForgeApp() {
                                 script = script,
                                 errorMessage = errorMessage,
                                 onScriptChange = { script = it; errorMessage = null },
-                                onLoadSample = { script = SAMPLE_SCRIPT; errorMessage = null },
+                                onBrowseLibrary = { showLibrary = true; refreshLibrary() },
                                 onClear = { script = ""; errorMessage = null },
                                 onGenerate = startGeneration,
                             )
@@ -393,6 +448,7 @@ private fun HallsForgeApp() {
                                 },
                             )
                         }
+                    }
                     }
                 }
                 if (showBrandSplash) {
@@ -605,7 +661,7 @@ private fun ScriptScreen(
     script: String,
     errorMessage: String?,
     onScriptChange: (String) -> Unit,
-    onLoadSample: () -> Unit,
+    onBrowseLibrary: () -> Unit,
     onClear: () -> Unit,
     onGenerate: () -> Unit,
 ) {
@@ -645,7 +701,7 @@ private fun ScriptScreen(
                     Text("main.py", color = Bright, fontSize = 12.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
                     Text("Python script", color = Muted, fontSize = 10.sp)
                 }
-                Text("HallsForge 0.9.0", color = Muted, fontSize = 10.sp)
+                Text("HallsForge 0.12.0", color = Muted, fontSize = 10.sp)
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
             Box(
@@ -694,11 +750,11 @@ private fun ScriptScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "Load sample",
+                "Browse library",
                 color = AccentSoft,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.clickable(onClick = onLoadSample).padding(vertical = 6.dp),
+                modifier = Modifier.clickable(onClick = onBrowseLibrary).padding(vertical = 6.dp),
             )
             Text(
                 "Clear script",
@@ -1717,12 +1773,3 @@ private fun saveToDownloads(context: Context, source: File, fileName: String): U
         throw exception
     }
 }
-
-private const val SAMPLE_SCRIPT = """from hallsforge import Mesh, export_glb
-
-# Build a simple test object.
-mesh = Mesh.cube(size=(2.0, 1.0, 1.0))
-
-# Every generation script must write output.glb.
-export_glb(mesh, "output.glb", name="HallsForge Test Asset")
-"""
