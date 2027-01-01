@@ -75,6 +75,42 @@ internal object HallsForgeAssetStore {
         }.sortedByDescending { it.createdAtMillis }.toList()
     }
 
+    /**
+     * Import the single preview file used by releases before the persistent asset catalogue.
+     * Only runs once, and only when no newer catalogue entries already exist.
+     */
+    fun migrateLegacyPreview(context: Context): HallsForgeSavedAsset? {
+        val preferences = context.getSharedPreferences("hallsforge_settings", Context.MODE_PRIVATE)
+        val migrationKey = "hallsforge_legacy_preview_migrated"
+        if (preferences.getBoolean(migrationKey, false)) return null
+
+        val legacyFile = File(context.cacheDir, "preview.glb")
+        if (!legacyFile.isFile || list(context).isNotEmpty()) {
+            preferences.edit().putBoolean(migrationKey, true).apply()
+            return null
+        }
+
+        return try {
+            val migrated = save(
+                context = context,
+                source = legacyFile,
+                name = "Recovered HallsForge Asset",
+                sourceScript = "",
+                jobId = "legacy-preview",
+            )
+            preferences.edit().putBoolean(migrationKey, true).apply()
+            legacyFile.delete()
+            migrated
+        } catch (exception: Exception) {
+            preferences.edit().putBoolean(migrationKey, true).apply()
+            throw IllegalStateException(
+                "The previous preview file could not be imported: " +
+                    (exception.message ?: "unknown storage error"),
+                exception,
+            )
+        }
+    }
+
     fun save(
         context: Context,
         source: File,
