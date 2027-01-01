@@ -337,7 +337,7 @@ def add_leaf_rails(leaf_label, center_x, side):
 
 def add_hardware(leaf_label, center_x, side, toward_outer):
     side_label = "Front" if side == FRONT else "Rear"
-    handle_x = center_x + toward_outer * 0.168
+    handle_x = center_x - toward_outer * 0.168
     handle_z = 1.12
     face_y = side * (HALF_THICKNESS + 0.045)
 
@@ -437,7 +437,7 @@ def add_hinges(leaf_label, center_x, outer_sign):
             add_box(
                 f"{leaf_label} {side_label} hinge {index} frame plate",
                 (0.067, 0.012, 0.145),
-                (jamb_x + outer_sign * 0.020, side * 0.087, z),
+                (jamb_x - outer_sign * 0.020, side * 0.087, z),
                 bevel=0.035,
             )
 
@@ -554,12 +554,6 @@ def add_frame():
 
 
 def add_leaf(leaf_label, center_x, side, outer_sign, seed_offset):
-    add_box(
-        f"{leaf_label} structural core",
-        (LEAF_WIDTH, LEAF_THICKNESS, HEIGHT),
-        (center_x, 0.0, HEIGHT / 2.0),
-        bevel=0.006,
-    )
     add_face_stiles_and_reeds(leaf_label, center_x, side)
     add_leaf_rails(leaf_label, center_x, side)
 
@@ -607,8 +601,21 @@ def add_leaf(leaf_label, center_x, side, outer_sign, seed_offset):
     )
 
 
-# Frame first, then two independent door leaves. The centre gap is deliberate.
+# Frame first, then add each structural leaf core exactly once. The centre gap
+# is deliberate; face details are then built independently on both sides.
 add_frame()
+add_box(
+    "Left door leaf structural core",
+    (LEAF_WIDTH, LEAF_THICKNESS, HEIGHT),
+    (LEAF_CENTRES[0], 0.0, HEIGHT / 2.0),
+    bevel=0.006,
+)
+add_box(
+    "Right door leaf structural core",
+    (LEAF_WIDTH, LEAF_THICKNESS, HEIGHT),
+    (LEAF_CENTRES[1], 0.0, HEIGHT / 2.0),
+    bevel=0.006,
+)
 
 add_leaf("Left door leaf", LEAF_CENTRES[0], FRONT, -1, 0)
 add_leaf("Left door leaf", LEAF_CENTRES[0], BACK, -1, 0)
