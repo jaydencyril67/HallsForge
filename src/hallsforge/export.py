@@ -407,6 +407,7 @@ def export_scene_glb(scene,path,*,include_normals=True,include_tangents=True,
         import trimesh
         output=trimesh.Scene(base_frame=scene.root.name)
         content_cache={}
+        export_context_cache={}
         streams_by_mesh={}
         instances=list(scene.mesh_instances())
         occlusion_by_mesh=(
@@ -419,16 +420,31 @@ def export_scene_glb(scene,path,*,include_normals=True,include_tangents=True,
                 labels.append(current.name)
                 current=current.parent
             node_path="/".join(reversed(labels))
-            # Rebuild the world-dependent colour streams for each placement.
-            # A shared datablock may be rotated or sit in a different contact
-            # context; only the final exact exported records may be instanced.
+            # A shared datablock at the same linear transform has identical
+            # local attributes and preview shading. Translation is stored on
+            # the node; AO is already consolidated per shared datablock.
+            ambient_occlusion=occlusion_by_mesh.get(id(node.mesh))
+            context_key=(
+                id(node.mesh),
+                np.ascontiguousarray(world[:3,:3]).tobytes(),
+                id(ambient_occlusion),
+            )
+            geometry_name=export_context_cache.get(context_key)
+            if geometry_name is not None:
+                output.graph.update(frame_to=node_path,matrix=world,
+                                    geometry=geometry_name)
+                continue
+
+            # Different rotations/scales get fresh world-dependent clay
+            # streams. They are only merged later if the final exported data
+            # is still byte-identical.
             geometry,streams=_to_trimesh(
                 node.mesh,include_normals=include_normals,
                 include_tangents=include_tangents,
                 include_custom_attributes=include_custom_attributes,
                 material=material,
                 world_transform=world,
-                ambient_occlusion=occlusion_by_mesh.get(id(node.mesh)),
+                ambient_occlusion=ambient_occlusion,
             )
             content_key=_export_geometry_signature(geometry,streams)
             geometry_name=content_cache.get(content_key)
@@ -441,6 +457,7 @@ def export_scene_glb(scene,path,*,include_normals=True,include_tangents=True,
             else:
                 output.graph.update(frame_to=node_path,matrix=world,
                                     geometry=geometry_name)
+            export_context_cache[context_key]=geometry_name
         if not output.geometry:
             raise ExportError("Scene contains no mesh instances to export.")
         return _write_glb(output,path,streams_by_mesh,geometry_only=material is None)
