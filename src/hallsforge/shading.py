@@ -49,22 +49,22 @@ def scene_ambient_occlusion(instances):
         if node.mesh is None:
             continue
         vertices, samples = _surface_samples(node.mesh, transform)
-        records.append((node.mesh, vertices, samples))
+        records.append((node, node.mesh, vertices, samples))
 
     if len(records) < 2:
         return {}
 
-    all_samples = np.vstack([record[2] for record in records])
+    all_samples = np.vstack([record[3] for record in records])
     diagonal = float(np.linalg.norm(np.ptp(all_samples, axis=0)))
     radius = max(diagonal * 0.075, 0.035)
     decay = max(radius * 0.48, 1e-5)
     strength = 0.34
     result = {}
 
-    for index, (mesh, world_vertices, _) in enumerate(records):
+    for index, (node, _mesh, world_vertices, _) in enumerate(records):
         other_samples = [
-            record[2] for other_index, record in enumerate(records)
-            if other_index != index and len(record[2])
+            record[3] for other_index, record in enumerate(records)
+            if other_index != index and len(record[3])
         ]
         if not other_samples:
             continue
@@ -72,12 +72,10 @@ def scene_ambient_occlusion(instances):
         distances, _ = tree.query(world_vertices, k=1)
         occlusion = 1.0 - strength * np.exp(-distances / decay)
         occlusion = np.clip(occlusion, 0.66, 1.0)
-        key = id(mesh)
-        if key in result:
-            # Shared mesh instances use the most occluded stable preview tint.
-            result[key] = np.minimum(result[key], occlusion)
-        else:
-            result[key] = occlusion
+        # Contact shading belongs to a placement, not the shared mesh
+        # datablock. Export can still share the final geometry when the
+        # resulting vertex-colour stream is exactly identical.
+        result[id(node)] = occlusion
 
     return result
 
