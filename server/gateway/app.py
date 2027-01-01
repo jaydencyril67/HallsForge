@@ -222,6 +222,16 @@ async def health():
     }
 
 
+@app.get("/ping")
+async def ping():
+    """Lightweight heartbeat endpoint for external uptime monitors."""
+    return {
+        "status": "pong",
+        "service": "HallsForge Generation Gateway",
+        "engine_version": "0.11.0",
+    }
+
+
 @app.post("/v1/jobs")
 async def create_job(payload: JobRequest, request: Request):
     if not payload.script.strip():
