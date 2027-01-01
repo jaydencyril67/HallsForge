@@ -37,6 +37,56 @@ def _triangle_face_sources(mesh):
                      [len(face)-2 for face in mesh.faces])
 
 
+
+def _deduplicate_export_vertices(vertices, faces, uv, streams):
+    """Reuse only vertices whose complete exported attribute records match.
+
+    Position-only welding would destroy UV seams, split normals and authored
+    corner/face data. This compacts exact duplicate export records instead.
+    """
+    positions = np.asarray(vertices)
+    count = len(positions)
+    records = {"POSITION": positions}
+    if uv is not None:
+        records["TEXCOORD_0"] = np.asarray(uv)
+    for semantic, values in streams.items():
+        if semantic == "TEXCOORD_0" and uv is not None:
+            continue
+        records[semantic] = np.asarray(values)
+
+    dtype_fields = []
+    for index, (name, values) in enumerate(records.items()):
+        if values.ndim < 1 or values.shape[0] != count:
+            raise ExportError(
+                f"Cannot compact export stream {name}: expected {count} records."
+            )
+        if values.dtype.kind not in "biuf":
+            raise ExportError(f"Cannot compact export stream {name} with dtype {values.dtype}.")
+        shape = values.shape[1:]
+        dtype_fields.append((f"field_{index}", values.dtype, shape))
+
+    packed = np.empty(count, dtype=np.dtype(dtype_fields))
+    for index, values in enumerate(records.values()):
+        packed[f"field_{index}"] = np.ascontiguousarray(values)
+
+    _, first_indices, inverse = np.unique(
+        packed, return_index=True, return_inverse=True
+    )
+    # np.unique sorts records; retain the original first-use order so exports
+    # stay deterministic and locality-friendly.
+    order = np.argsort(first_indices)
+    first_indices = first_indices[order]
+    remap = np.empty(len(order), dtype=np.int64)
+    remap[order] = np.arange(len(order), dtype=np.int64)
+    compact_faces = remap[inverse].reshape(np.asarray(faces).shape)
+    compact_streams = {
+        name: np.asarray(values)[first_indices]
+        for name, values in streams.items()
+    }
+    compact_uv = None if uv is None else np.asarray(uv)[first_indices]
+    return positions[first_indices], compact_faces, compact_uv, compact_streams
+
+
 def _to_trimesh(mesh,*,include_normals=True,include_tangents=True,
                 include_custom_attributes=True,material=None,
                 world_transform=None,ambient_occlusion=None):
@@ -118,6 +168,9 @@ def _to_trimesh(mesh,*,include_normals=True,include_tangents=True,
             # of the temporary preview material used by the intermediate
             # trimesh exporter.
             streams["TEXCOORD_0"] = np.asarray(uv, dtype=np.float32)
+    vertices, faces, uv, streams = _deduplicate_export_vertices(
+        vertices, faces, uv, streams
+    )
     visual=trimesh.visual.TextureVisuals(
         uv=uv, material=material.to_trimesh_material()
     )
