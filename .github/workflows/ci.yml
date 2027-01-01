@@ -199,7 +199,7 @@ jobs:
         run: |
           gradle -p android --no-daemon --stacktrace assembleDebug \
             -PhallsforgeVersionName=0.18.0 \
-            -PhallsforgeVersionCode=6
+            -PhallsforgeVersionCode=7
       - name: Verify debug APK
         run: |
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
