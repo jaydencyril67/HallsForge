@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse, json, resource, tempfile, time, tracemalloc
 from pathlib import Path
 import numpy as np
-from hallsforge import (Mesh, bevel_edges, compute_corner_normals, compute_tangents, export_glb, mesh_quality_report, remesh_voxel, subdivide_catmull_clark, face_adjacency, transfer_mesh_attributes, unwrap_uv, __version__)
+from hallsforge import (Mesh, bevel_edges, compute_corner_normals, compute_tangents, export_glb, mesh_quality_report, remesh_voxel, subdivide_catmull_clark, face_adjacency, transfer_mesh_attributes, project_to_surface, unwrap_uv, __version__)
 
 ENGINE_VERSION = __version__
 
@@ -49,6 +49,10 @@ def run_benchmarks(output: Path):
             lambda source=transfer_source, target=transfer_target: transfer_mesh_attributes(source, target)
         )
         row["attribute_transfer_target_vertices"] = transfer_target.vertex_count
+        projection_query = Mesh(mesh.vertices + np.array([0.0, 0.0, 0.02]), mesh.faces)
+        _, row["operations"]["retopology_projection"] = measure(
+            lambda query=projection_query, reference=mesh: project_to_surface(query, reference)
+        )
         _, row["operations"]["subdivision"] = measure(lambda current=mesh: subdivide_catmull_clark(current, iterations=1))
         adjacency = face_adjacency(mesh)
         face_normals = []
