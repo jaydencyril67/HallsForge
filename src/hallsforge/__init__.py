@@ -48,7 +48,7 @@ from .transforms import (
 )
 from .uv import (
     clear_uv_seams, mark_uv_seams, pack_uv_islands, suggest_uv_seams,
-    unwrap_uv, uv_islands,
+    unwrap_uv, uv_islands, uv_quality_report, validate_uv,
 )
 from .volume import VoxelVolume
 from .graph import (
@@ -94,7 +94,7 @@ __all__ = [
     "split_edges", "subdivide_catmull_clark", "suggest_uv_seams", "sweep",
     "to_mesh", "topology_report", "torus", "transfer_mesh_attributes",
     "transform_mesh", "translation_matrix", "triangulate_mesh", "unwrap_uv",
-    "uv_islands", "uv_sphere", "validate_glb", "validate_topology",
+    "uv_islands", "uv_quality_report", "uv_sphere", "validate_glb", "validate_topology", "validate_uv",
     "load_project", "register_operation", "save_project", "collapse_edge",
     "mesh_quality_report", "simplify_mesh", "smooth_mesh", "project_to_surface",
     "retopo_relax", "sculpt_brush", "SculptLayerStack", "MultiresolutionMesh",
