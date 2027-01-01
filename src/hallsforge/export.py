@@ -78,7 +78,7 @@ def _deduplicate_export_vertices(vertices, faces, uv, streams):
     first_indices = first_indices[order]
     remap = np.empty(len(order), dtype=np.int64)
     remap[order] = np.arange(len(order), dtype=np.int64)
-    compact_faces = remap[inverse].reshape(np.asarray(faces).shape)
+    compact_faces = remap[inverse][np.asarray(faces, dtype=np.int64)]
     compact_streams = {
         name: np.asarray(values)[first_indices]
         for name, values in streams.items()
