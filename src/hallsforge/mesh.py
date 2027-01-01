@@ -22,6 +22,22 @@ def _triangulate(vertices,face):
     if abs(float(area))<1e-12: raise GeometryError("Cannot triangulate a zero-area polygon.")
     orient,remaining,triangles=(1.0 if area>0 else -1.0),list(range(len(face))),[]
     eps,guard=1e-12,len(face)*len(face)
+
+    # Convex n-gons do not need iterative ear clipping. A winding-preserving
+    # fan is valid for every strictly convex projected polygon and avoids the
+    # repeated candidate/point-in-triangle scans used by the general path.
+    previous=np.roll(p,1,axis=0)
+    following=np.roll(p,-1,axis=0)
+    turns=np.asarray([
+        _cross2(previous[i],p[i],following[i])
+        for i in range(len(face))
+    ],dtype=float)
+    if np.all(orient*turns>eps):
+        return [
+            (face[0],face[index],face[index+1])
+            for index in range(1,len(face)-1)
+        ]
+
     while len(remaining)>3 and guard:
         guard-=1; found=False
         for pos,cur in enumerate(remaining):
@@ -111,10 +127,15 @@ class Mesh:
 
     @property
     def edges(self):
-        unique=set()
-        for face in self.faces:
-            unique.update((min(a,b),max(a,b)) for a,b in zip(face,face[1:]+face[:1]))
-        return np.asarray(sorted(unique),dtype=np.int64).reshape((-1,2))
+        """Return sorted unique undirected edges using vectorized face-loop assembly."""
+        directed=np.concatenate([
+            np.column_stack((
+                np.asarray(face,dtype=np.int64),
+                np.roll(np.asarray(face,dtype=np.int64),-1),
+            ))
+            for face in self.faces
+        ],axis=0)
+        return np.unique(np.sort(directed,axis=1),axis=0)
 
     @property
     def bounds(self): return self.vertices.min(axis=0),self.vertices.max(axis=0)
