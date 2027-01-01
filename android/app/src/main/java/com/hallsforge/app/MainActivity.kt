@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -121,7 +122,7 @@ private enum class ForgeScreen(val label: String, val eyebrow: String, val title
     SCRIPT("CREATE", "01 / CREATE", "Create something precise.", "Paste your HallsForge Python script and send it to the geometry engine."),
     GENERATING("GENERATE", "02 / GENERATE", "Geometry is in motion.", "Your script is running in an isolated HallsForge worker."),
     PREVIEW("PREVIEW", "03 / INSPECT", "Your model is ready.", "Inspect the generated geometry before exporting it."),
-    EXPORT("EXPORT", "04 / DELIVER", "Take your asset with you.", "Your GLB is ready to save on this device."),
+    EXPORT("EXPORT", "04 / DELIVER", "Review your asset details.", "Inspect its geometry, UVs and file footprint before saving."),
     FAILURE("ERROR", "GENERATION ERROR", "Your script needs a fix.", "The HallsForge engine returned an error while running your script.")
 }
 
@@ -152,6 +153,9 @@ private fun HallsForgeApp() {
     var scriptError by remember { mutableStateOf<String?>(null) }
     var jobId by remember { mutableStateOf<String?>(null) }
     var previewFile by remember { mutableStateOf<File?>(null) }
+    var assetName by remember { mutableStateOf("HallsForge Asset") }
+    var assetCreatedAtMillis by remember { mutableStateOf<Long?>(null) }
+    var assetInspection by remember { mutableStateOf<AssetInspection?>(null) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf(false) }
     var exported by remember { mutableStateOf(false) }
@@ -225,6 +229,9 @@ private fun HallsForgeApp() {
             exportMessage = null
             exported = false
             previewFile = null
+            assetName = "HallsForge Asset"
+            assetCreatedAtMillis = null
+            assetInspection = null
             jobId = null
             scope.launch {
                 try {
@@ -268,10 +275,18 @@ private fun HallsForgeApp() {
                                 stage = "Downloading generated GLB"
                                 progress = 97
                                 val file = File(context.cacheDir, "preview.glb")
-                                withContext(Dispatchers.IO) {
+                                val inspection = withContext(Dispatchers.IO) {
                                     HallsForgeGatewayClient.downloadGeneratedAsset(endpoint, runId, id, file)
+                                    runCatching { GlbInspector.inspect(file) }.getOrElse { inspectionError ->
+                                        AssetInspection.unavailable(
+                                            inspectionError.message ?: "The GLB metadata could not be read."
+                                        )
+                                    }
                                 }
                                 previewFile = file
+                                assetName = "HallsForge Asset"
+                                assetCreatedAtMillis = file.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis()
+                                assetInspection = inspection
                                 progress = 100
                                 stage = "Generation complete"
                                 highestScreen = ForgeScreen.PREVIEW.ordinal
@@ -302,10 +317,11 @@ private fun HallsForgeApp() {
             exportMessage = null
             scope.launch {
                 try {
+                    val fileName = assetGlbFileName(assetName)
                     withContext(Dispatchers.IO) {
-                        saveToDownloads(context, file, "hallsforge-" + (jobId ?: "asset").take(8) + ".glb")
+                        saveToDownloads(context, file, fileName)
                     }
-                    exportMessage = "Saved to Downloads / HallsForge"
+                    exportMessage = "Saved " + fileName + " to Downloads / HallsForge"
                     exported = true
                 } catch (exception: Exception) {
                     exportMessage = exception.message ?: "Export failed."
@@ -444,6 +460,14 @@ private fun HallsForgeApp() {
                                     )
                                     ForgeScreen.EXPORT -> ExportScreen(
                                         previewFile = previewFile,
+                                        assetName = assetName,
+                                        onAssetNameChange = { updatedName ->
+                                            assetName = updatedName
+                                            exported = false
+                                            exportMessage = null
+                                        },
+                                        assetCreatedAtMillis = assetCreatedAtMillis,
+                                        inspection = assetInspection,
                                         exportMessage = exportMessage,
                                         exporting = exporting,
                                         exported = exported,
@@ -457,6 +481,9 @@ private fun HallsForgeApp() {
                                             scriptError = null
                                             jobId = null
                                             previewFile = null
+                                            assetName = "HallsForge Asset"
+                                            assetCreatedAtMillis = null
+                                            assetInspection = null
                                             exportMessage = null
                                             exported = false
                                         },
@@ -1106,63 +1133,133 @@ private fun PreviewScreen(
 @Composable
 private fun ExportScreen(
     previewFile: File?,
+    assetName: String,
+    onAssetNameChange: (String) -> Unit,
+    assetCreatedAtMillis: Long?,
+    inspection: AssetInspection?,
     exportMessage: String?,
     exporting: Boolean,
     exported: Boolean,
     onDownload: () -> Unit,
     onNewAsset: () -> Unit,
 ) {
-    val sizeLabel = previewFile?.let {
-        if (it.length() >= 1024L * 1024L) String.format(java.util.Locale.US, "%.1f MB", it.length() / (1024.0 * 1024.0))
-        else String.format(java.util.Locale.US, "%.0f KB", it.length() / 1024.0)
+    val diskSize = previewFile?.takeIf { it.isFile }?.let { formatAssetBytes(it.length()) } ?: "—"
+    val geometryVram = inspection?.let {
+        if (it.inspectionError == null) formatAssetBytes(it.geometryVramBytes) else "Unavailable"
     } ?: "—"
-    var previewError by remember(previewFile) { mutableStateOf(false) }
+
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             Modifier.fillMaxWidth().height(31.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Export asset", color = Bright, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            Text("Asset details", color = Bright, fontSize = 17.sp, fontWeight = FontWeight.Medium)
             StatusChip(
-                when { exporting -> "SAVING"; exported -> "SAVED"; previewError -> "PREVIEW ERROR"; else -> "GLB READY" },
-                when { exporting -> Warning; exported -> Success; previewError -> Failure; else -> Success },
+                when { exporting -> "SAVING"; exported -> "SAVED"; else -> "GLB READY" },
+                when { exporting -> Warning; else -> Success },
             )
         }
-        Box(
-            modifier = Modifier.weight(1f).fillMaxWidth()
-                .clip(RoundedCornerShape(17.dp)).background(Color(0xFF090A0D))
-                .border(1.dp, Color(0xFF292B31), RoundedCornerShape(17.dp)),
-            contentAlignment = Alignment.Center,
+
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            if (previewFile != null) {
-                ModelPreview(
-                    revision = "export-${previewFile.lastModified()}",
-                    previewFile = previewFile,
-                    onPreviewError = { previewError = it.isNotBlank() },
-                    onPreviewReady = {},
-                    onDebug = {},
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Panel)
+                    .border(1.dp, Hairline, RoundedCornerShape(12.dp)).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Eyebrow("ASSET NAME")
+                BasicTextField(
+                    value = assetName,
+                    onValueChange = onAssetNameChange,
+                    modifier = Modifier.fillMaxWidth().height(34.dp),
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = Bright,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = StixFontFamily,
+                    ),
+                    decorationBox = { innerTextField ->
+                        if (assetName.isBlank()) {
+                            Text("Name this asset", color = Muted, fontSize = 14.sp)
+                        }
+                        innerTextField()
+                    },
+                )
+                Text("This name becomes the exported GLB filename.", color = Muted, fontSize = 9.sp)
+            }
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AssetMetricCard("DISK SIZE", diskSize, Modifier.weight(1f))
+                AssetMetricCard("GEOMETRY VRAM EST.", geometryVram, Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AssetMetricCard(
+                    "CREATION DATE",
+                    assetCreatedAtMillis?.let { formatAssetDate(it) } ?: "—",
+                    Modifier.weight(1f),
+                )
+                AssetMetricCard(
+                    "TOTAL MESHES",
+                    inspection?.meshCount?.toString() ?: "—",
+                    Modifier.weight(1f),
+                )
+            }
+
+            AssetDetailsSection(
+                title = "UV MAPPING CHECK",
+                rows = listOf(
+                    "Mesh primitives with UVs" to (inspection?.let {
+                        it.uvPrimitiveCount.toString() + " / " + it.primitiveCount.toString()
+                    } ?: "—"),
+                    "TEXCOORD_0" to (inspection?.uvCoverageStatus ?: "—"),
+                    "UV coordinates" to (inspection?.uvCoordinateStatus ?: "—"),
+                ),
+            )
+
+            AssetDetailsSection(
+                title = "GEOMETRY & ATTRIBUTES",
+                rows = listOf(
+                    "Total meshes" to (inspection?.meshCount?.toString() ?: "—"),
+                    "Mesh primitives" to (inspection?.primitiveCount?.toString() ?: "—"),
+                    "Vertices" to (inspection?.vertexCount?.let { String.format(java.util.Locale.US, "%,d", it) } ?: "—"),
+                    "Triangles" to (inspection?.triangleCount?.let { String.format(java.util.Locale.US, "%,d", it) } ?: "—"),
+                    "Normals" to (inspection?.normalCoverageStatus ?: "—"),
+                    "Tangents" to (inspection?.tangentCoverageStatus ?: "—"),
+                    "Vertex colours" to (inspection?.colorCoverageStatus ?: "—"),
+                    "Nodes" to (inspection?.nodeCount?.toString() ?: "—"),
+                    "Materials" to (inspection?.materialCount?.toString() ?: "—"),
+                ),
+            )
+
+            AssetDetailsSection(
+                title = "EXPORT FILE",
+                rows = listOf(
+                    "Format" to "glTF Binary · GLB 2.0",
+                    "Filename" to assetGlbFileName(assetName),
+                    "Destination" to "Downloads / HallsForge",
+                ),
+            )
+
+            inspection?.inspectionError?.let { message ->
+                Text(
+                    "Some geometry details could not be inspected: " + message,
+                    color = Warning,
+                    fontSize = 9.sp,
+                    lineHeight = 13.sp,
                 )
             }
             Text(
-                "GLB  ·  $sizeLabel",
-                modifier = Modifier.align(Alignment.BottomStart).padding(11.dp)
-                    .clip(RoundedCornerShape(7.dp)).background(Color(0xCC08090C))
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                color = Bright.copy(alpha = 0.8f),
+                "VRAM is an estimate of unique geometry buffers in the GLB. Actual GPU use can vary by device and renderer; this estimate excludes textures, driver alignment and temporary rendering buffers.",
+                color = Muted,
                 fontSize = 9.sp,
-                fontFamily = FontFamily.Monospace,
+                lineHeight = 13.sp,
             )
         }
-        Column(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                .background(Panel).border(1.dp, Hairline, RoundedCornerShape(12.dp))
-                .padding(horizontal = 11.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Text(previewFile?.name ?: "hallsforge-asset.glb", color = Bright, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-            Text("Downloads / HallsForge", color = Muted, fontSize = 9.sp)
-        }
+
         exportMessage?.let {
             Text(it, color = if (exported) Success else Failure, fontSize = 10.sp, lineHeight = 14.sp)
         }
@@ -1170,12 +1267,79 @@ private fun ExportScreen(
             GlassActionButton(
                 text = when { exporting -> "Saving…"; exported -> "Saved"; else -> "Save GLB" },
                 modifier = Modifier.weight(1.2f),
-                enabled = !exporting && !exported && previewFile != null,
+                enabled = !exporting && !exported && previewFile?.isFile == true && assetName.isNotBlank(),
                 onClick = onDownload,
             )
             GhostActionButton("New asset", Modifier.weight(0.8f), onNewAsset)
         }
     }
+}
+
+@Composable
+private fun AssetMetricCard(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(11.dp)).background(Panel)
+            .border(1.dp, Hairline, RoundedCornerShape(11.dp)).padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Eyebrow(label)
+        Text(value, color = Bright, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp)
+    }
+}
+
+@Composable
+private fun AssetDetailsSection(title: String, rows: List<Pair<String, String>>) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp)).background(Panel)
+            .border(1.dp, Hairline, RoundedCornerShape(11.dp)).padding(horizontal = 11.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Eyebrow(title)
+        rows.forEachIndexed { index, pair ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(pair.first, color = Muted, fontSize = 9.sp, modifier = Modifier.weight(1f))
+                Text(
+                    pair.second,
+                    color = Bright,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (index < rows.lastIndex) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline.copy(alpha = 0.72f)))
+            }
+        }
+    }
+}
+
+private fun formatAssetBytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 B"
+    val value = bytes.toDouble()
+    return when {
+        bytes >= (1L shl 30) -> String.format(java.util.Locale.US, "%.2f GB", value / (1L shl 30).toDouble())
+        bytes >= (1L shl 20) -> String.format(java.util.Locale.US, "%.2f MB", value / (1L shl 20).toDouble())
+        bytes >= (1L shl 10) -> String.format(java.util.Locale.US, "%.1f KB", value / (1L shl 10).toDouble())
+        else -> bytes.toString() + " B"
+    }
+}
+
+private fun formatAssetDate(timestamp: Long): String =
+    java.text.SimpleDateFormat("dd MMM yyyy · HH:mm", java.util.Locale.getDefault())
+        .format(java.util.Date(timestamp))
+
+private fun assetGlbFileName(name: String): String {
+    val cleaned = name.trim()
+        .replace(Regex("[^A-Za-z0-9._-]+"), "-")
+        .replace(Regex("-{2,}"), "-")
+        .trim('.', '-', '_')
+        .replace(Regex("(?i)\\.glb$"), "")
+    return (cleaned.ifBlank { "hallsforge-asset" }) + ".glb"
 }
 
 
@@ -1474,6 +1638,249 @@ private fun ModelPreview(
             }
         },
     )
+}
+
+private data class AssetInspection(
+    val meshCount: Int,
+    val primitiveCount: Int,
+    val uvPrimitiveCount: Int,
+    val uvAccessorCount: Int,
+    val validUvAccessorCount: Int,
+    val normalPrimitiveCount: Int,
+    val tangentPrimitiveCount: Int,
+    val colorPrimitiveCount: Int,
+    val nodeCount: Int,
+    val materialCount: Int,
+    val vertexCount: Long,
+    val triangleCount: Long,
+    val geometryVramBytes: Long,
+    val inspectionError: String? = null,
+) {
+    val uvCoverageStatus: String get() = attributeCoverage(uvPrimitiveCount, primitiveCount)
+    val uvCoordinateStatus: String get() = when {
+        uvAccessorCount == 0 -> "Not available"
+        validUvAccessorCount == uvAccessorCount -> "Valid VEC2 data"
+        else -> "Invalid or incomplete VEC2 data"
+    }
+    val normalCoverageStatus: String get() = attributeCoverage(normalPrimitiveCount, primitiveCount)
+    val tangentCoverageStatus: String get() = attributeCoverage(tangentPrimitiveCount, primitiveCount)
+    val colorCoverageStatus: String get() = attributeCoverage(colorPrimitiveCount, primitiveCount)
+
+    companion object {
+        fun unavailable(message: String) = AssetInspection(
+            meshCount = 0,
+            primitiveCount = 0,
+            uvPrimitiveCount = 0,
+            uvAccessorCount = 0,
+            validUvAccessorCount = 0,
+            normalPrimitiveCount = 0,
+            tangentPrimitiveCount = 0,
+            colorPrimitiveCount = 0,
+            nodeCount = 0,
+            materialCount = 0,
+            vertexCount = 0L,
+            triangleCount = 0L,
+            geometryVramBytes = 0L,
+            inspectionError = message,
+        )
+    }
+}
+
+private fun attributeCoverage(present: Int, total: Int): String = when {
+    total <= 0 -> "No mesh primitives"
+    present >= total -> "Present everywhere"
+    present > 0 -> "Present on " + present + " / " + total
+    else -> "Missing"
+}
+
+private object GlbInspector {
+    private const val JSON_CHUNK_TYPE = 0x4E4F534A
+    private const val BIN_CHUNK_TYPE = 0x004E4942
+
+    fun inspect(file: File): AssetInspection {
+        val data = file.readBytes()
+        require(data.size >= 20) { "The GLB is too small to inspect." }
+        require(String(data, 0, 4, Charsets.US_ASCII) == "glTF") { "The GLB header is invalid." }
+
+        val buffer = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+        require(buffer.getInt(4) == 2) { "Only GLB 2.0 files can be inspected." }
+        val declaredLength = buffer.getInt(8).toLong() and 0xffffffffL
+        require(declaredLength == data.size.toLong()) { "The GLB declared length does not match its file size." }
+
+        val jsonLength = buffer.getInt(12).toLong() and 0xffffffffL
+        require(buffer.getInt(16) == JSON_CHUNK_TYPE) { "The GLB JSON chunk is missing." }
+        require(jsonLength >= 2L && jsonLength <= data.size.toLong() - 20L) { "The GLB JSON chunk is truncated." }
+        val jsonText = String(data, 20, jsonLength.toInt(), Charsets.UTF_8)
+            .trimEnd(' ', '\u0000', '\r', '\n', '\t')
+        val root = JSONObject(jsonText)
+
+        var binaryOffset = -1
+        var binaryLength = 0
+        var chunkOffset = 20 + jsonLength.toInt()
+        while (chunkOffset + 8 <= data.size) {
+            val chunkLength = buffer.getInt(chunkOffset).toLong() and 0xffffffffL
+            val chunkType = buffer.getInt(chunkOffset + 4)
+            val payloadOffset = chunkOffset + 8
+            require(chunkLength <= data.size.toLong() - payloadOffset.toLong()) { "A GLB chunk is truncated." }
+            if (chunkType == BIN_CHUNK_TYPE && binaryOffset < 0) {
+                binaryOffset = payloadOffset
+                binaryLength = chunkLength.toInt()
+            }
+            chunkOffset = payloadOffset + chunkLength.toInt()
+        }
+
+        val meshes = root.optJSONArray("meshes") ?: JSONArray()
+        val accessors = root.optJSONArray("accessors") ?: JSONArray()
+        val bufferViews = root.optJSONArray("bufferViews") ?: JSONArray()
+        val geometryAccessorIndices = mutableSetOf<Int>()
+        val uvAccessorIndices = mutableSetOf<Int>()
+        var primitiveCount = 0
+        var uvPrimitiveCount = 0
+        var normalPrimitiveCount = 0
+        var tangentPrimitiveCount = 0
+        var colorPrimitiveCount = 0
+        var vertexCount = 0L
+        var triangleCount = 0L
+
+        for (meshIndex in 0 until meshes.length()) {
+            val mesh = meshes.optJSONObject(meshIndex) ?: continue
+            val primitives = mesh.optJSONArray("primitives") ?: JSONArray()
+            for (primitiveIndex in 0 until primitives.length()) {
+                val primitive = primitives.optJSONObject(primitiveIndex) ?: continue
+                primitiveCount++
+                val attributes = primitive.optJSONObject("attributes") ?: JSONObject()
+
+                val uvIndex = attributes.optInt("TEXCOORD_0", -1)
+                if (uvIndex >= 0) {
+                    uvPrimitiveCount++
+                    uvAccessorIndices.add(uvIndex)
+                }
+                if (attributes.optInt("NORMAL", -1) >= 0) normalPrimitiveCount++
+                if (attributes.optInt("TANGENT", -1) >= 0) tangentPrimitiveCount++
+                if (attributes.optInt("COLOR_0", -1) >= 0) colorPrimitiveCount++
+
+                val keys = attributes.keys()
+                while (keys.hasNext()) {
+                    val accessorIndex = attributes.optInt(keys.next(), -1)
+                    if (accessorIndex >= 0) geometryAccessorIndices.add(accessorIndex)
+                }
+
+                val positionIndex = attributes.optInt("POSITION", -1)
+                val positions = accessors.optJSONObject(positionIndex)
+                val primitiveVertices = positions?.optLong("count", 0L)?.coerceAtLeast(0L) ?: 0L
+                vertexCount += primitiveVertices
+
+                val indexAccessorIndex = primitive.optInt("indices", -1)
+                val indexAccessor = accessors.optJSONObject(indexAccessorIndex)
+                if (indexAccessorIndex >= 0) geometryAccessorIndices.add(indexAccessorIndex)
+                val elementCount = indexAccessor?.optLong("count", primitiveVertices)
+                    ?.coerceAtLeast(0L) ?: primitiveVertices
+                when (primitive.optInt("mode", 4)) {
+                    4 -> triangleCount += elementCount / 3L
+                    5, 6 -> triangleCount += if (elementCount > 2L) elementCount - 2L else 0L
+                }
+            }
+        }
+
+        val validUvCount = uvAccessorIndices.count { accessorIndex ->
+            isValidUvAccessor(accessorIndex, accessors, bufferViews, data, binaryOffset, binaryLength)
+        }
+        val geometryBytes = geometryAccessorIndices.sumOf { accessorIndex ->
+            accessorByteSize(accessorIndex, accessors)
+        }
+
+        return AssetInspection(
+            meshCount = meshes.length(),
+            primitiveCount = primitiveCount,
+            uvPrimitiveCount = uvPrimitiveCount,
+            uvAccessorCount = uvAccessorIndices.size,
+            validUvAccessorCount = validUvCount,
+            normalPrimitiveCount = normalPrimitiveCount,
+            tangentPrimitiveCount = tangentPrimitiveCount,
+            colorPrimitiveCount = colorPrimitiveCount,
+            nodeCount = root.optJSONArray("nodes")?.length() ?: 0,
+            materialCount = root.optJSONArray("materials")?.length() ?: 0,
+            vertexCount = vertexCount,
+            triangleCount = triangleCount,
+            geometryVramBytes = geometryBytes,
+        )
+    }
+
+    private fun accessorByteSize(index: Int, accessors: JSONArray): Long {
+        val accessor = accessors.optJSONObject(index) ?: return 0L
+        val componentCount = when (accessor.optString("type")) {
+            "SCALAR" -> 1L
+            "VEC2" -> 2L
+            "VEC3" -> 3L
+            "VEC4" -> 4L
+            "MAT2" -> 4L
+            "MAT3" -> 9L
+            "MAT4" -> 16L
+            else -> return 0L
+        }
+        val componentBytes = when (accessor.optInt("componentType", 0)) {
+            5120, 5121 -> 1L
+            5122, 5123 -> 2L
+            5125, 5126 -> 4L
+            else -> return 0L
+        }
+        val count = accessor.optLong("count", 0L).coerceAtLeast(0L)
+        val bytesPerElement = componentCount * componentBytes
+        if (count > Long.MAX_VALUE / bytesPerElement) return 0L
+        return count * bytesPerElement
+    }
+
+    private fun isValidUvAccessor(
+        accessorIndex: Int,
+        accessors: JSONArray,
+        bufferViews: JSONArray,
+        data: ByteArray,
+        binaryOffset: Int,
+        binaryLength: Int,
+    ): Boolean {
+        val accessor = accessors.optJSONObject(accessorIndex) ?: return false
+        if (accessor.optString("type") != "VEC2") return false
+
+        val componentType = accessor.optInt("componentType", 0)
+        val componentBytes = when (componentType) {
+            5126 -> 4
+            5121 -> if (accessor.optBoolean("normalized", false)) 1 else return false
+            5123 -> if (accessor.optBoolean("normalized", false)) 2 else return false
+            else -> return false
+        }
+        val count = accessor.optLong("count", 0L)
+        if (count <= 0L || binaryOffset < 0 || binaryLength <= 0) return false
+
+        val viewIndex = accessor.optInt("bufferView", -1)
+        val view = bufferViews.optJSONObject(viewIndex) ?: return false
+        if (view.optInt("buffer", 0) != 0) return false
+
+        val elementBytes = componentBytes * 2L
+        val stride = view.optInt("byteStride", elementBytes.toInt()).toLong()
+        if (stride < elementBytes) return false
+        val viewOffset = view.optLong("byteOffset", 0L)
+        val viewLength = view.optLong("byteLength", -1L)
+        val accessorOffset = accessor.optLong("byteOffset", 0L)
+        if (viewOffset < 0L || viewLength < 0L || accessorOffset < 0L) return false
+
+        val lastEndInView = accessorOffset + (count - 1L) * stride + elementBytes
+        if (lastEndInView > viewLength) return false
+        val absoluteStart = binaryOffset.toLong() + viewOffset + accessorOffset
+        val absoluteEnd = absoluteStart + (count - 1L) * stride + elementBytes
+        if (absoluteStart < 0L || absoluteEnd > data.size.toLong()) return false
+        if (viewOffset + viewLength > binaryLength.toLong()) return false
+
+        if (componentType == 5126) {
+            val viewBuffer = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+            for (vertex in 0 until count) {
+                val uvOffset = (absoluteStart + vertex * stride).toInt()
+                if (!viewBuffer.getFloat(uvOffset).isFinite() ||
+                    !viewBuffer.getFloat(uvOffset + componentBytes).isFinite()
+                ) return false
+            }
+        }
+        return true
+    }
 }
 
 private data class GenerationProgress(
