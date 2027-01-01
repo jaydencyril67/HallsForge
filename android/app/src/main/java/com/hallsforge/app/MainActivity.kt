@@ -244,23 +244,22 @@ private fun HallsForgeApp() {
 
                         if (update.status == "completed") {
                             if (update.conclusion != "success") {
-                                val detectedError = withContext(Dispatchers.IO) {
-                                    runCatching {
+                                val diagnosticResult = try {
+                                    withContext(Dispatchers.IO) {
                                         HallsForgeGatewayClient.getScriptError(endpoint, runId, id)
-                                    }.getOrNull()
+                                    }
+                                } catch (diagnosticException: Exception) {
+                                    "The generation failed, but the worker diagnostic request also failed: " +
+                                        (diagnosticException.message ?: "Unknown diagnostics error.") +
+                                        " (run " + runId + ")"
                                 }
-                                if (detectedError != null) {
-                                    scriptError = detectedError
-                                    errorMessage = null
-                                    stage = "Script error"
-                                    screen = ForgeScreen.FAILURE
-                                    finished = true
-                                } else {
-                                    throw IllegalStateException(
-                                        "Generation failed outside script execution. " +
-                                            "Check the HallsForge gateway diagnostics for run " + runId
-                                    )
-                                }
+                                scriptError = diagnosticResult
+                                    ?: "Generation failed, but the worker did not provide a script error. " +
+                                        "Check the workflow run " + runId + " for the failing step."
+                                errorMessage = null
+                                stage = "Generation error"
+                                screen = ForgeScreen.FAILURE
+                                finished = true
                             } else {
                                 stage = "Downloading generated GLB"
                                 progress = 97
