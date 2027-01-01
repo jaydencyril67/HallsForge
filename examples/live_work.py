@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from hallsforge import (
-    DEFAULT_POLISHED_METAL, GeometryProject, Mesh, ModifierStack, NodeGraph,
+    DEFAULT_CLAY, GeometryProject, Mesh, ModifierStack, NodeGraph,
     Scene, SceneNode, compose_transform, export_scene_glb, load_project,
     polish_mesh, save_project, torus, cylinder, uv_sphere, validate_glb,
 )
@@ -78,9 +78,9 @@ def _make_project():
         modifier_stacks={"body": stack},
         metadata={
             "title": "HallsForge 0.11.0 Coupe Live Work",
-            "description": "Editable procedural coupe assembly with polished trim geometry and grey-metal PBR export.",
+            "description": "Editable procedural coupe assembly with detailed geometry and a neutral clay GLB finish.",
             "units": "metres",
-            "geometry_stage": "polished geometry; default grey-metal PBR material is embedded in the GLB",
+            "geometry_stage": "real mesh geometry with a matte, untextured light-grey clay material embedded in the GLB",
         },
     )
 
@@ -209,9 +209,9 @@ def build_live_work(output_path="artifacts/hallsforge-07-live-work.glb",
         "glb_valid": True,
         "project_round_trip": True,
         "material": {
-            "name": DEFAULT_POLISHED_METAL.name,
-            "metallic_factor": DEFAULT_POLISHED_METAL.metallic_factor,
-            "roughness_factor": DEFAULT_POLISHED_METAL.roughness_factor,
+            "name": DEFAULT_CLAY.name,
+            "metallic_factor": DEFAULT_CLAY.metallic_factor,
+            "roughness_factor": DEFAULT_CLAY.roughness_factor,
         },
     }
     summary_path = exported.with_suffix(".json")
