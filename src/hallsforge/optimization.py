@@ -37,7 +37,7 @@ def build_lod_chain(
     *,
     ratios=(0.5, 0.25, 0.125),
     min_face_count: int = 12,
-    max_collapses: int = 100000,
+    max_collapses: int = 1000,
     preserve_boundary: bool = True,
     preserve_sharp: bool = True,
     sharp_angle_degrees: float = 45.0,
@@ -65,6 +65,8 @@ def build_lod_chain(
 
     chain = [mesh]
     original_triangles = len(mesh.triangulated_faces())
+    if original_triangles <= int(min_face_count):
+        return chain
     previous = mesh
     for ratio in levels:
         target = max(int(min_face_count), int(math.ceil(original_triangles * ratio)))
