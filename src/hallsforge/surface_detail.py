@@ -22,10 +22,29 @@ def _fade(values):
 
 
 def _lattice_value(indices, seed):
-    x, y, z = indices[..., 0], indices[..., 1], indices[..., 2]
-    phase = x * 127.1 + y * 311.7 + z * 74.7 + float(seed) * 19.19
-    hashed = np.sin(phase) * 43758.5453123
-    return (hashed - np.floor(hashed)) * 2.0 - 1.0
+    """Fast deterministic integer hash with stable negative-coordinate support.
+
+    Integer mixing avoids the expensive trigonometric hash and precision loss
+    of large floating-point lattice coordinates in the previous implementation.
+    """
+    coordinates = np.asarray(indices, dtype=np.int64)
+    x = coordinates[..., 0].astype(np.uint64, copy=False)
+    y = coordinates[..., 1].astype(np.uint64, copy=False)
+    z = coordinates[..., 2].astype(np.uint64, copy=False)
+    seed_bits = np.uint64(int(seed) & ((1 << 64) - 1))
+    with np.errstate(over="ignore"):
+        value = (
+            x * np.uint64(0x9E3779B185EBCA87)
+            ^ y * np.uint64(0xC2B2AE3D27D4EB4F)
+            ^ z * np.uint64(0x165667B19E3779F9)
+            ^ seed_bits
+        )
+        value += np.uint64(0x9E3779B97F4A7C15)
+        value = (value ^ (value >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
+        value = (value ^ (value >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
+        value ^= value >> np.uint64(31)
+    unit = (value >> np.uint64(11)).astype(np.float64) * (1.0 / (1 << 53))
+    return unit * 2.0 - 1.0
 
 
 def _value_noise(points, frequency, seed):
