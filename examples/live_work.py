@@ -1,7 +1,7 @@
 """Build a geometry-only coupe assembly to exercise HallsForge end-to-end.
 
 Run from the repository root:
-    python examples/live_work.py --output artifacts/hallsforge-09-live-work.glb
+    python examples/live_work.py --output artifacts/hallsforge-0.10.0-live-work.glb
 """
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ def _make_project():
         graph, output_node="body_finish",
         modifier_stacks={"body": stack},
         metadata={
-            "title": "HallsForge 0.9.0 Coupe Live Work",
+            "title": "HallsForge 0.10.0 Coupe Live Work",
             "description": "Editable procedural geometry-only coupe assembly.",
             "units": "metres",
             "geometry_stage": "finished geometry; no textures or baked materials",
@@ -100,7 +100,7 @@ def build_live_work(output_path="artifacts/hallsforge-07-live-work.glb",
     if reopened_body.vertex_count != body.vertex_count:
         raise RuntimeError("Saved project did not reproduce the body mesh.")
 
-    scene = Scene("HallsForge 0.9 Coupe Assembly")
+    scene = Scene("HallsForge 0.10 Coupe Assembly")
     scene.add(SceneNode("Body Shell", body))
     scene.add(SceneNode("Cabin Shell", cabin))
 

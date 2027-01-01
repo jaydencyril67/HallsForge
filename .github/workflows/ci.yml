@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   test:
-    name: Python 3.12 geometry tests
+    name: Python 3.12 geometry tests and benchmarks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -24,19 +24,55 @@ jobs:
           python -m pip install -e ".[dev,booleans]"
       - name: Run geometry tests
         run: python -m pytest -q tests
-      - name: Build geometry-only live-work asset
+      - name: Run increasing-mesh geometry benchmarks
         run: |
           mkdir -p artifacts
+          python benchmarks/geometry_benchmarks.py --output artifacts/hallsforge-0.10.0-benchmarks.json
+      - name: Build geometry-only live-work asset
+        run: |
           python examples/live_work.py \
-            --output artifacts/hallsforge-09-live-work.glb \
-            --project artifacts/hallsforge-09-live-work.hfp
-      - name: Upload live-work GLB and editable project
+            --output artifacts/hallsforge-0.10.0-live-work.glb \
+            --project artifacts/hallsforge-0.10.0-live-work.hfp
+      - name: Upload geometry benchmark and live-work outputs
         uses: actions/upload-artifact@v4
         with:
-          name: hallsforge-0.9.0-live-work
+          name: hallsforge-0.10.0-ci-artifacts
           path: |
-            artifacts/hallsforge-09-live-work.glb
-            artifacts/hallsforge-09-live-work.hfp
-            artifacts/hallsforge-09-live-work.json
+            artifacts/hallsforge-0.10.0-benchmarks.json
+            artifacts/hallsforge-0.10.0-live-work.glb
+            artifacts/hallsforge-0.10.0-live-work.hfp
+            artifacts/hallsforge-0.10.0-live-work.json
           if-no-files-found: error
           retention-days: 30
+
+  android-build:
+    name: Android debug APK verification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android platform and build tools
+        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+      - name: Assemble debug APK
+        run: |
+          gradle -p android --no-daemon --stacktrace assembleDebug \
+            -PhallsforgeVersionName=0.10.0 \
+            -PhallsforgeVersionCode=1
+      - name: Verify debug APK
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          unzip -t "$APK"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -F "com.hallsforge.app"

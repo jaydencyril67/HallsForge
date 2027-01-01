@@ -95,10 +95,13 @@ def sculpt_brush(
     detail_size: float | None = None,
     max_subdivisions: int = 3,
     max_vertices: int = 200_000,
+    remesh_during_stroke: bool = False,
+    remesh_pitch: float | None = None,
+    remesh_max_voxels: int = 2_000_000,
 ) -> Mesh:
     """Apply a localized sculpt stroke, optionally adding local mesh detail.
 
-    Supported brushes: draw, inflate, grab, smooth, flatten and pinch. A vertex
+    Supported brushes: draw, inflate, grab, smooth, flatten, pinch, blob, clay, layer, crease and scrape. A vertex
     mask uses 0 for fully affected and 1 for fully protected vertices. When
     dynamic_topology is enabled, long triangles near the brush are subdivided
     before deformation so the stroke can create new geometric detail.
@@ -110,7 +113,7 @@ def sculpt_brush(
         raise GeometryError("Sculpt center must be a finite 3D point.")
     if not np.isfinite(radius) or radius <= 0:
         raise GeometryError("Sculpt radius must be positive and finite.")
-    if brush not in ("draw", "inflate", "grab", "smooth", "flatten", "pinch"):
+    if brush not in ("draw", "inflate", "grab", "smooth", "flatten", "pinch", "blob", "clay", "layer", "crease", "scrape"):
         raise GeometryError("Unsupported sculpt brush.")
     if not np.isfinite(strength):
         raise GeometryError("Sculpt strength must be finite.")
@@ -185,8 +188,8 @@ def sculpt_brush(
     if vector is not None and (vector.shape != (3,) or not np.isfinite(vector).all()):
         raise GeometryError("Brush direction must be a finite 3D vector.")
 
-    if brush in ("draw", "inflate"):
-        if brush == "inflate" and vector is None:
+    if brush in ("draw", "inflate", "blob", "clay", "layer"):
+        if brush in ("inflate", "blob", "clay", "layer") and vector is None:
             displacement = normals
         else:
             stroke_direction = (
@@ -199,7 +202,29 @@ def sculpt_brush(
             displacement = np.repeat(
                 (stroke_direction / length)[None, :], mesh.vertex_count, axis=0
             )
-        points += displacement * (float(strength) * weights)[:, None]
+        amount = float(strength) * weights
+        if brush == "blob":
+            amount *= 0.5 + 0.5 * weights
+        elif brush == "clay":
+            amount *= 0.8
+        elif brush == "layer":
+            amount = np.clip(amount, -abs(float(strength)), abs(float(strength)))
+        points += displacement * amount[:, None]
+        if brush == "clay":
+            adjacency = face_adjacency(mesh)
+            neighbors = [set() for _ in range(mesh.vertex_count)]
+            for a, b in adjacency:
+                neighbors[a].add(b)
+                neighbors[b].add(a)
+            damped = points.copy()
+            for vertex, connected in enumerate(neighbors):
+                if weights[vertex] > 0 and connected:
+                    ids = np.fromiter(sorted(connected), dtype=int)
+                    average = points[ids].mean(axis=0)
+                    delta = average - points[vertex]
+                    tangent = delta - np.dot(delta, normals[vertex]) * normals[vertex]
+                    damped[vertex] += 0.12 * tangent
+            points = damped
     elif brush == "grab":
         if vector is None or np.linalg.norm(vector) < 1e-15:
             raise GeometryError("The grab brush requires a non-zero direction offset.")
@@ -212,13 +237,24 @@ def sculpt_brush(
         normal = normal / length
         signed = (points - origin) @ normal
         points -= (float(strength) * weights * signed)[:, None] * normal[None, :]
-    elif brush == "pinch":
+    elif brush in ("pinch", "crease"):
         toward = origin[None, :] - points
         tangent = toward - np.einsum("ij,ij->i", toward, normals)[:, None] * normals
         lengths = np.linalg.norm(tangent, axis=1)
         valid = lengths > 1e-12
         tangent[valid] /= lengths[valid, None]
         points += tangent * (float(strength) * weights)[:, None]
+        if brush == "crease":
+            points -= normals * (abs(float(strength)) * 0.25 * weights)[:, None]
+    elif brush == "scrape":
+        normal = normals.mean(axis=0) if vector is None else vector
+        length = float(np.linalg.norm(normal))
+        if length < 1e-12:
+            raise GeometryError("Scrape brush requires a stable plane normal.")
+        normal = normal / length
+        signed = (points - origin) @ normal
+        correction = np.sign(signed) * np.minimum(np.abs(signed), abs(float(strength))) * weights
+        points -= correction[:, None] * normal[None, :]
     else:
         adjacency = face_adjacency(mesh)
         neighbors = [set() for _ in range(mesh.vertex_count)]
@@ -240,7 +276,129 @@ def sculpt_brush(
     result = Mesh(points, mesh.faces, mesh.uvs, mesh.corner_uvs,
                   mesh.vertex_attributes, mesh.face_attributes, mesh.corner_attributes)
     _validate_orientation(mesh, result)
+    if remesh_during_stroke:
+        pitch = float(radius) / 8.0 if remesh_pitch is None else float(remesh_pitch)
+        if not np.isfinite(pitch) or pitch <= 0:
+            raise GeometryError("remesh_pitch must be positive and finite.")
+        from .remesh import remesh_voxel
+        mask_key = "__hallsforge_sculpt_mask_transfer"
+        attributes = dict(result.vertex_attributes)
+        attributes[mask_key] = mask.copy()
+        tagged = Mesh(result.vertices, result.faces, result.uvs, result.corner_uvs,
+                      attributes, result.face_attributes, result.corner_attributes)
+        remeshed = remesh_voxel(tagged, pitch, max_voxels=remesh_max_voxels,
+                                transfer_attributes=True)
+        clean_attributes = dict(remeshed.vertex_attributes)
+        clean_attributes.pop(mask_key, None)
+        result = Mesh(remeshed.vertices, remeshed.faces, remeshed.uvs,
+                      remeshed.corner_uvs, clean_attributes,
+                      remeshed.face_attributes, remeshed.corner_attributes)
     return result
 
 
-__all__ = ["sculpt_brush"]
+class SculptLayerStack:
+    """Non-destructive additive vertex-displacement layers on fixed topology."""
+    def __init__(self, mesh: Mesh):
+        if not isinstance(mesh, Mesh):
+            raise TypeError("SculptLayerStack expects a HallsForge Mesh.")
+        self.base = Mesh(mesh.vertices, mesh.faces, mesh.uvs, mesh.corner_uvs,
+                         mesh.vertex_attributes, mesh.face_attributes, mesh.corner_attributes)
+        self.layers = []
+
+    def add_layer(self, name: str) -> int:
+        if not isinstance(name, str) or not name.strip():
+            raise GeometryError("Sculpt layer name must be non-empty.")
+        if any(layer["name"] == name for layer in self.layers):
+            raise GeometryError(f"Sculpt layer {name!r} already exists.")
+        self.layers.append({"name": name, "delta": np.zeros_like(self.base.vertices),
+                            "opacity": 1.0, "visible": True})
+        return len(self.layers) - 1
+
+    def _layer(self, name):
+        for layer in self.layers:
+            if layer["name"] == name:
+                return layer
+        raise GeometryError(f"Unknown sculpt layer {name!r}.")
+
+    def set_layer(self, name: str, *, opacity=None, visible=None, displacement=None):
+        layer = self._layer(name)
+        if opacity is not None:
+            if not np.isfinite(opacity) or not 0.0 <= opacity <= 1.0:
+                raise GeometryError("Sculpt layer opacity must be in [0, 1].")
+            layer["opacity"] = float(opacity)
+        if visible is not None:
+            layer["visible"] = bool(visible)
+        if displacement is not None:
+            delta = np.asarray(displacement, dtype=float)
+            if delta.shape != self.base.vertices.shape or not np.isfinite(delta).all():
+                raise GeometryError("Sculpt layer displacement must match the base vertex array.")
+            layer["delta"] = delta.copy()
+
+    def sculpt(self, name: str, **stroke) -> Mesh:
+        self._layer(name)
+        current = self.evaluate(excluding=name)
+        sculpted = sculpt_brush(current, **stroke)
+        if sculpted.vertices.shape != self.base.vertices.shape or sculpted.faces != self.base.faces:
+            raise GeometryError("Sculpt layers require unchanged topology; disable dynamic/voxel remeshing.")
+        self.set_layer(name, displacement=sculpted.vertices - current.vertices)
+        return self.evaluate()
+
+    def evaluate(self, *, excluding=None) -> Mesh:
+        points = self.base.vertices.copy()
+        for layer in self.layers:
+            if layer["visible"] and layer["name"] != excluding:
+                points += layer["delta"] * layer["opacity"]
+        return Mesh(points, self.base.faces, self.base.uvs, self.base.corner_uvs,
+                    self.base.vertex_attributes, self.base.face_attributes,
+                    self.base.corner_attributes)
+
+
+class MultiresolutionMesh:
+    """Bounded Catmull-Clark subdivision levels for multiresolution sculpting."""
+    def __init__(self, mesh: Mesh, *, max_levels: int = 5):
+        if not isinstance(mesh, Mesh):
+            raise TypeError("MultiresolutionMesh expects a HallsForge Mesh.")
+        if int(max_levels) != max_levels or not 1 <= max_levels <= 8:
+            raise GeometryError("max_levels must be an integer from 1 to 8.")
+        self.max_levels = int(max_levels)
+        self.levels = [Mesh(mesh.vertices, mesh.faces, mesh.uvs, mesh.corner_uvs,
+                            mesh.vertex_attributes, mesh.face_attributes, mesh.corner_attributes)]
+
+    @property
+    def level_count(self):
+        return len(self.levels)
+
+    def mesh(self, level: int = -1) -> Mesh:
+        index = level if level >= 0 else len(self.levels) + level
+        if index < 0 or index >= len(self.levels):
+            raise GeometryError("Multiresolution level is out of range.")
+        value = self.levels[index]
+        return Mesh(value.vertices, value.faces, value.uvs, value.corner_uvs,
+                    value.vertex_attributes, value.face_attributes, value.corner_attributes)
+
+    def subdivide(self, levels: int = 1):
+        if int(levels) != levels or levels < 1:
+            raise GeometryError("levels must be a positive integer.")
+        if len(self.levels) + int(levels) > self.max_levels:
+            raise GeometryError("Multiresolution level budget exceeded.")
+        from .modifiers import subdivide_catmull_clark
+        for _ in range(int(levels)):
+            self.levels.append(subdivide_catmull_clark(self.levels[-1], iterations=1))
+        return self.mesh()
+
+    def sculpt(self, *, level: int = -1, **stroke) -> Mesh:
+        index = level if level >= 0 else len(self.levels) + level
+        if index < 0 or index >= len(self.levels):
+            raise GeometryError("Multiresolution level is out of range.")
+        higher_count = len(self.levels) - index - 1
+        updated = sculpt_brush(self.mesh(index), **stroke)
+        self.levels = self.levels[:index] + [updated]
+        from .modifiers import subdivide_catmull_clark
+        for _ in range(higher_count):
+            if len(self.levels) >= self.max_levels:
+                break
+            self.levels.append(subdivide_catmull_clark(self.levels[-1], iterations=1))
+        return self.mesh()
+
+
+__all__ = ["sculpt_brush", "SculptLayerStack", "MultiresolutionMesh"]

@@ -51,9 +51,11 @@ from .modifier_stack import Modifier, ModifierStack
 from .project import GeometryProject, load_project, save_project
 from .quality import collapse_edge, mesh_quality_report, simplify_mesh, smooth_mesh
 from .retopology import project_to_surface, retopo_relax
-from .sculpt import sculpt_brush
+from .sculpt import sculpt_brush, SculptLayerStack, MultiresolutionMesh
+from .selection import (MeshSelection, select_vertices, select_edges, select_faces,
+                        transform_gizmo, transform_selection, snap_selection)
 
-__version__ = "0.9.0"
+__version__ = "0.10.0"
 
 __all__ = [
     "EvaluationCache", "GeometryNode", "GeometryProject", "Modifier",
@@ -80,5 +82,7 @@ __all__ = [
     "uv_islands", "uv_sphere", "validate_glb", "validate_topology",
     "load_project", "register_operation", "save_project", "collapse_edge",
     "mesh_quality_report", "simplify_mesh", "smooth_mesh", "project_to_surface",
-    "retopo_relax", "sculpt_brush",
+    "retopo_relax", "sculpt_brush", "SculptLayerStack", "MultiresolutionMesh",
+    "MeshSelection", "select_vertices", "select_edges", "select_faces",
+    "transform_gizmo", "transform_selection", "snap_selection",
 ]
