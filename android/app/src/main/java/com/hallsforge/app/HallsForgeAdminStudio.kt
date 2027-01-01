@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +38,9 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal data class AdminScript(
     val slug: String,
@@ -170,17 +174,20 @@ internal fun HallsForgeAdminStudio(
     var published by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     fun load() {
         loading = true
         message = null
-        try {
-            entries = HallsForgeAdminClient.list(gatewayUrl, token)
-            message = "Library synchronised."
-        } catch (error: Exception) {
-            message = error.message ?: "Could not load scripts."
-        } finally {
-            loading = false
+        scope.launch {
+            try {
+                entries = withContext(Dispatchers.IO) { HallsForgeAdminClient.list(gatewayUrl, token) }
+                message = "Library synchronised."
+            } catch (error: Exception) {
+                message = error.message ?: "Could not load scripts."
+            } finally {
+                loading = false
+            }
         }
     }
 
@@ -198,10 +205,9 @@ internal fun HallsForgeAdminStudio(
     fun saveDraft(makePublic: Boolean) {
         loading = true
         message = null
-        try {
-            HallsForgeAdminClient.save(
-                gatewayUrl, token,
-                AdminScript(
+        scope.launch {
+            try {
+                val entry = AdminScript(
                     slug = slug.trim(),
                     name = name.trim(),
                     category = category.trim(),
@@ -210,18 +216,23 @@ internal fun HallsForgeAdminStudio(
                     engineVersion = engineVersion,
                     version = 1,
                     published = makePublic,
-                ),
-                isNew = selectedSlug == null,
-                publish = makePublic,
-            )
-            entries = HallsForgeAdminClient.list(gatewayUrl, token)
-            selectedSlug = slug.trim()
-            published = makePublic
-            message = if (makePublic) "Script published to the live library." else "Draft saved privately."
-        } catch (error: Exception) {
-            message = error.message ?: "Could not save the script."
-        } finally {
-            loading = false
+                )
+                withContext(Dispatchers.IO) {
+                    HallsForgeAdminClient.save(
+                        gatewayUrl, token, entry,
+                        isNew = selectedSlug == null,
+                        publish = makePublic,
+                    )
+                    HallsForgeAdminClient.list(gatewayUrl, token)
+                }.also { entries = it }
+                selectedSlug = slug.trim()
+                published = makePublic
+                message = if (makePublic) "Script published to the live library." else "Draft saved privately."
+            } catch (error: Exception) {
+                message = error.message ?: "Could not save the script."
+            } finally {
+                loading = false
+            }
         }
     }
 
@@ -251,15 +262,20 @@ internal fun HallsForgeAdminStudio(
                 AdminField(token, onTokenChange, "Administrator token", singleLine = true)
                 AdminAction("Sign in", enabled = token.isNotBlank() && !loading) {
                     loading = true
-                    try {
-                        val identity = HallsForgeAdminClient.authenticate(gatewayUrl, token)
-                        onAdministratorChange(identity)
-                        entries = HallsForgeAdminClient.list(gatewayUrl, token)
-                        message = "Welcome, $identity."
-                    } catch (error: Exception) {
-                        message = error.message ?: "Sign-in failed."
-                    } finally {
-                        loading = false
+                    scope.launch {
+                        try {
+                            val result = withContext(Dispatchers.IO) {
+                                val identity = HallsForgeAdminClient.authenticate(gatewayUrl, token)
+                                identity to HallsForgeAdminClient.list(gatewayUrl, token)
+                            }
+                            onAdministratorChange(result.first)
+                            entries = result.second
+                            message = "Welcome, ${result.first}."
+                        } catch (error: Exception) {
+                            message = error.message ?: "Sign-in failed."
+                        } finally {
+                            loading = false
+                        }
                     }
                 }
                 message?.let { Text(it, color = Color(0xFFFFC6C6), fontSize = 11.sp) }
@@ -328,15 +344,20 @@ internal fun HallsForgeAdminStudio(
                 if (selectedSlug != null) {
                     AdminAction("Delete", enabled = !loading) {
                         loading = true
-                        try {
-                            HallsForgeAdminClient.delete(gatewayUrl, token, slug)
-                            entries = HallsForgeAdminClient.list(gatewayUrl, token)
-                            clearEditor()
-                            message = "Script deleted."
-                        } catch (error: Exception) {
-                            message = error.message ?: "Delete failed."
-                        } finally {
-                            loading = false
+                        scope.launch {
+                            try {
+                                val refreshed = withContext(Dispatchers.IO) {
+                                    HallsForgeAdminClient.delete(gatewayUrl, token, slug)
+                                    HallsForgeAdminClient.list(gatewayUrl, token)
+                                }
+                                entries = refreshed
+                                clearEditor()
+                                message = "Script deleted."
+                            } catch (error: Exception) {
+                                message = error.message ?: "Delete failed."
+                            } finally {
+                                loading = false
+                            }
                         }
                     }
                 }
