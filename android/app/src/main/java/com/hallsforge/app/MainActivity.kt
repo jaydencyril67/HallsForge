@@ -1142,7 +1142,6 @@ private fun GhostActionButton(
 
 
 @Composable
-private fun ShimmerSweep(@Composable
 private fun ShimmerSweep() {
     val offset = rememberFramePhase(1050L)
     Box(
@@ -1203,7 +1202,6 @@ private fun GatewaySettingsDialog(
 
 
 @Composable
-private fun ModelPreview(@Composable
 private fun ModelPreview(
     revision: String,
     previewFile: File,
