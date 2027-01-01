@@ -4,6 +4,7 @@ import numpy as np
 from .errors import GeometryError
 from .mesh import Mesh
 from .topology import face_adjacency
+from .transfer import transfer_mesh_attributes
 
 
 def _face_normal(points):
@@ -646,6 +647,29 @@ def bevel_edges(mesh: Mesh,width,edges=None,tolerance=1e-8,segments=1,
     if len(points)<4 or not faces:
         raise GeometryError("Bevel produced an invalid mesh.")
     return _restore_bevel_data(mesh,np.asarray(points),faces)
+
+
+
+def _restore_bevel_data(source, vertices, faces):
+    """Restore all mesh attribute domains after clipping a bevelled solid."""
+    target = Mesh(np.asarray(vertices, dtype=float), faces)
+    return transfer_mesh_attributes(source, target)
+
+
+def _blend_attribute(values, a, b, t=0.5):
+    """Interpolate one attribute between two source elements."""
+    data = np.asarray(values)
+    if data.dtype.kind in "biuUS":
+        return data[a] if t < 0.5 else data[b]
+    return data[a] * (1.0 - t) + data[b] * t
+
+
+def _mean_attribute(values, indices):
+    """Average an attribute over source elements, preserving categorical data."""
+    data = np.asarray(values)
+    if data.dtype.kind in "biuUS":
+        return data[indices[0]]
+    return np.mean(data[np.asarray(indices, dtype=int)], axis=0)
 
 
 def _normalize_crease_edges(mesh: Mesh, crease_edges):
