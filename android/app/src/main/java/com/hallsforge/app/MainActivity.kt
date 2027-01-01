@@ -396,6 +396,7 @@ private fun HallsForgeApp() {
                         when (active) {
                             ForgeScreen.SCRIPT -> ScriptScreen(
                                 script = script,
+                                engineVersion = engineVersion,
                                 errorMessage = errorMessage,
                                 onScriptChange = { script = it; errorMessage = null },
                                 onBrowseLibrary = { showLibrary = true; refreshLibrary() },
@@ -662,6 +663,7 @@ private fun StepRail(
 @Composable
 private fun ScriptScreen(
     script: String,
+    engineVersion: String,
     errorMessage: String?,
     onScriptChange: (String) -> Unit,
     onBrowseLibrary: () -> Unit,
