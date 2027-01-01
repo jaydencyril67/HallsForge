@@ -127,22 +127,22 @@ internal object HallsForgeTextureStore {
     }
 
     /**
-     * Create a short-lived ZIP bundle of enabled maps for one or more isolated
-     * generation jobs. The original library files are never rewritten.
+     * Create a short-lived ZIP bundle of all stored textures for one or more
+     * isolated generation jobs. The original library files are never rewritten.
      */
     fun createBundle(context: Context): File {
         val enabled = list(context)
         require(enabled.isNotEmpty()) {
             "No textures have been uploaded yet. Import at least one texture in the Texture Library."
         }
-        require(enabled.size <= 128) { "A generation can use at most 128 texture maps." }
+        require(enabled.size <= 128) { "A generation can include at most 128 uploaded texture files." }
         val totalBytes = enabled.sumOf { it.sizeBytes }
         require(totalBytes <= 40L * 1024L * 1024L) {
-            "Enabled textures exceed the 40 MB generation bundle limit. Disable unused maps."
+            "Stored textures exceed the 40 MB generation bundle limit. Remove unused images from the library before generating."
         }
         val totalPixels = enabled.sumOf { it.widthPx.toLong() * it.heightPx.toLong() }
         require(totalPixels <= 64_000_000L) {
-            "Enabled textures exceed the 64-million decoded-pixel generation budget. Disable unused maps."
+            "Stored textures exceed the 64-million decoded-pixel generation budget. Remove unused images from the library before generating."
         }
 
         val manifest = JSONObject()
