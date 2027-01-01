@@ -46,7 +46,10 @@ class LibraryScriptUpdate(BaseModel):
 
 def _database_config() -> tuple[str, str]:
     base_url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
-    service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    service_key = (
+        os.getenv("SUPABASE_SECRET_KEY", "").strip()
+        or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    )
     if not base_url or not service_key:
         raise HTTPException(
             503,
@@ -67,10 +70,13 @@ async def _supabase_request(
     base_url, service_key = _database_config()
     headers = {
         "apikey": service_key,
-        "Authorization": "Bearer " + service_key,
         "Accept": "application/json",
         "Content-Type": "application/json",
     }
+    # New sb_secret_* keys authenticate through apikey. Legacy service_role
+    # JWTs also use the Authorization bearer header.
+    if not service_key.startswith("sb_secret_"):
+        headers["Authorization"] = "Bearer " + service_key
     if prefer:
         headers["Prefer"] = prefer
 
