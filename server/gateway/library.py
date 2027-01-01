@@ -4,6 +4,7 @@ from __future__ import annotations
 import hmac
 import os
 import re
+import textwrap
 from typing import Any
 
 import psycopg
@@ -105,6 +106,11 @@ async def admin_session(authorization: str | None = Header(default=None)):
     return {"authenticated": True, "administrator": name, "engine_version": ENGINE_VERSION}
 
 
+def _normalize_script(script: str) -> str:
+    """Remove accidental common leading indentation from stored/editor scripts."""
+    return textwrap.dedent(script).lstrip("\r\n")
+
+
 def _check_script_size(script: str | None) -> None:
     if script is None:
         return
@@ -138,6 +144,7 @@ async def get_library_script(slug: str):
     if not rows:
         raise HTTPException(404, "Library script was not found or is not compatible with this engine.")
     _check_script_size(str(rows[0].get("script", "")))
+    rows[0]["script"] = _normalize_script(str(rows[0].get("script", "")))
     return {"script": rows[0]}
 
 
@@ -156,6 +163,7 @@ async def admin_create_library_script(payload: LibraryScriptCreate, authorizatio
     _check_script_size(payload.script)
     fields = ("slug","name","category","description","script","engine_version","published","sort_order")
     values = payload.model_dump()
+    values["script"] = _normalize_script(values["script"])
     rows = await _query(
         f"INSERT INTO {TABLE} ({','.join(fields)}) VALUES ({','.join(['%s'] * len(fields))}) RETURNING *",
         tuple(values[field] for field in fields),
@@ -173,6 +181,8 @@ async def admin_update_library_script(slug: str, payload: LibraryScriptUpdate, a
     if not changes or any(value is None for value in changes.values()):
         raise HTTPException(422, "Provide non-null fields to update.")
     _check_script_size(changes.get("script"))
+    if "script" in changes:
+        changes["script"] = _normalize_script(changes["script"])
     assignments = ", ".join(f"{key}=%s" for key in changes)
     rows = await _query(
         f"UPDATE {TABLE} SET {assignments} WHERE slug=%s RETURNING *",
