@@ -28,8 +28,17 @@ def forge_door_asset(tmp_path_factory):
 def test_forge_door_default_script_generates_valid_geometry_only_glb(forge_door_asset):
     namespace, output = forge_door_asset
     assert output.is_file()
-    assert 20 < output.stat().st_size < 50 * 1024 * 1024
+    # The detailed door must stay practical for mobile storage and GPU memory.
+    assert 20 < output.stat().st_size < 24 * 1024 * 1024
     validate_glb(output)
+
+    # Count unique mesh datablocks rather than instances, since shared meshes
+    # are uploaded once and referenced by multiple scene nodes.
+    unique_meshes = {
+        id(node.mesh): node.mesh
+        for node, _world_transform in namespace["scene"].mesh_instances()
+    }
+    assert sum(mesh.vertex_count for mesh in unique_meshes.values()) < 120_000
 
     instances = list(namespace["scene"].mesh_instances())
     assert len(instances) >= 100
