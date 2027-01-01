@@ -137,6 +137,7 @@ private fun HallsForgeApp() {
     val context = LocalContext.current
     var gatewayUrl by remember { mutableStateOf(GatewaySettingsStore.read(context)) }
     var connectionOnline by remember { mutableStateOf(false) }
+    var engineVersion by remember { mutableStateOf("Checking…") }
     var showSettings by remember { mutableStateOf(false) }
     var script by remember { mutableStateOf("") }
     var screen by remember { mutableStateOf(ForgeScreen.SCRIPT) }
@@ -185,9 +186,11 @@ private fun HallsForgeApp() {
         if (gatewayUrl.isNotBlank()) {
             while (true) {
                 val endpoint = gatewayUrl
-                connectionOnline = withContext(Dispatchers.IO) {
-                    runCatching { HallsForgeGatewayClient.checkConnection(endpoint); true }.getOrDefault(false)
+                val engine = withContext(Dispatchers.IO) {
+                    runCatching { HallsForgeGatewayClient.checkConnection(endpoint) }.getOrNull()
                 }
+                connectionOnline = engine != null
+                engineVersion = engine ?: "Unavailable"
                 delay(30_000)
             }
         }
@@ -701,7 +704,7 @@ private fun ScriptScreen(
                     Text("main.py", color = Bright, fontSize = 12.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
                     Text("Python script", color = Muted, fontSize = 10.sp)
                 }
-                Text("HallsForge 0.12.0", color = Muted, fontSize = 10.sp)
+                Text("HallsForge $engineVersion", color = Muted, fontSize = 10.sp)
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
             Box(
@@ -1587,11 +1590,13 @@ private object HallsForgeGatewayClient {
     const val MAX_SCRIPT_BYTES = 48 * 1024
     private const val MAX_ASSET_BYTES = 50L * 1024L * 1024L
 
-    fun checkConnection(baseUrl: String) {
+    fun checkConnection(baseUrl: String): String {
         val health = apiRequest(baseUrl, "GET", "/health").json()
         if (health.optString("status") != "ok" || !health.optBoolean("github_configured")) {
             throw IllegalStateException("HallsForge gateway is online but not configured.")
         }
+        return health.optString("engine_version").takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("The gateway did not report its engine version.")
     }
 
     fun dispatchGeneration(baseUrl: String, jobId: String, script: String): Long {
