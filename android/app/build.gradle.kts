@@ -4,9 +4,9 @@ plugins {
 }
 
 val hallsForgeVersionCode = providers.gradleProperty("hallsforgeVersionCode")
-    .orNull?.toIntOrNull() ?: 4
+    .orNull?.toIntOrNull() ?: 5
 val hallsForgeVersionName = providers.gradleProperty("hallsforgeVersionName")
-    .orNull ?: "0.15.0"
+    .orNull ?: "0.16.0"
 
 val releaseKeystorePath = System.getenv("ANDROID_RELEASE_KEYSTORE_PATH").orEmpty()
 val releaseKeystorePassword = System.getenv("ANDROID_RELEASE_KEYSTORE_PASSWORD").orEmpty()
