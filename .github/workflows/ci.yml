@@ -28,7 +28,7 @@ jobs:
         run: |
           mkdir -p artifacts
           python benchmarks/geometry_benchmarks.py --output artifacts/hallsforge-0.11.0-benchmarks.json
-      - name: Build polished-metal live-work asset
+      - name: Build neutral-clay live-work asset
         run: |
           python examples/live_work.py \
             --output artifacts/hallsforge-0.11.0-live-work.glb \
