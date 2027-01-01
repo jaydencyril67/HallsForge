@@ -306,18 +306,12 @@ The signed publishing workflow is the APK release workflow and is manual-dispatc
 
 ## Live Supabase Asset Library
 
-The Android app includes a dedicated Asset Library that reads published generation scripts dynamically through the HallsForge gateway. Library records and script source are stored in one Supabase PostgreSQL table; the APK contains no Supabase credentials. Publishing, editing, unpublishing or deleting a compatible script does not require an Android release.
+The Android app reads published generation scripts dynamically through the HallsForge gateway. The gateway connects directly to Supabase PostgreSQL using one server-side Render variable, `DATABASE_URL`; no Supabase API key is placed in the APK.
 
-Run [`supabase/hallsforge_library.sql`](supabase/hallsforge_library.sql) once in the Supabase SQL Editor. Configure the Render gateway with:
+Run [`supabase/hallsforge_library.sql`](supabase/hallsforge_library.sql) once in Supabase SQL Editor. In Render, set `DATABASE_URL` to the PostgreSQL connection string from Supabase → Connect → Connection string. Keep it private. If Render cannot reach the direct database host, use the Supabase pooler connection string. Optionally set `HALLSFORGE_LIBRARY_ADMIN_TOKEN` for protected management endpoints.
 
-- `SUPABASE_URL` — your Supabase project URL.
-- `SUPABASE_SECRET_KEY` — the server-only key beginning `sb_secret_` from Supabase Settings → API Keys. Never put it in the Android app or commit it to Git. Legacy service-role keys are also supported.
+The Android app fetches published catalogue metadata from `GET /v1/library/scripts` and the selected source from `GET /v1/library/scripts/{slug}`. Only published scripts matching engine version `0.12.0` appear. Manage rows through Supabase Table Editor; script edits do not require an APK update.
 
-The app fetches catalogue metadata from `GET /v1/library/scripts` and fetches the selected source from `GET /v1/library/scripts/{slug}`. Only published scripts matching the running engine version (currently `0.12.0`) are shown.
-
-For protected script administration, optionally configure `HALLSFORGE_LIBRARY_ADMIN_TOKEN` on Render. The gateway then exposes authenticated create, update, delete and management-list endpoints under `/v1/admin/library/scripts`. The Supabase Table Editor can also be used directly to upload, edit, publish, unpublish or delete rows.
-
-The gateway proxies all Supabase access. The worker continues to execute selected scripts in the existing isolated, network-disabled generation container.
 
 ## Android generator app and HallsForge gateway
 
