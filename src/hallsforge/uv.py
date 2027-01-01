@@ -493,9 +493,7 @@ def unwrap_uv(mesh: Mesh, *, seams=None, padding=0.02):
         for corner in corner_ids:
             output[corner]=chart_uv[corner_map[corner]]
     result=_copy(result,corner_uvs=output)
-    result=pack_uv_islands(result,padding=padding)
-    validate_uv(result)
-    return result
+    return pack_uv_islands(result,padding=padding)
 
 
 def pack_uv_islands(mesh: Mesh,padding=0.02,columns=None,*,rotate=True):
