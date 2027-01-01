@@ -179,6 +179,35 @@ def _to_trimesh(mesh,*,include_normals=True,include_tangents=True,
     return geometry,streams
 
 
+
+def _export_geometry_signature(geometry, streams):
+    """Hash every exported mesh stream before allowing cross-node reuse.
+
+    This runs after world-dependent clay shading, so meshes with different
+    contact shading, UV seams, normals, tangents or custom data never collapse
+    into one exported geometry. Arrays are compared by exact byte content.
+    """
+    import hashlib
+
+    digest = hashlib.blake2b(digest_size=24)
+
+    def add_array(label, values):
+        digest.update(label.encode("utf-8") + b"\\0")
+        if values is None:
+            digest.update(b"NONE")
+            return
+        array = np.ascontiguousarray(np.asarray(values))
+        digest.update(array.dtype.str.encode("ascii"))
+        digest.update(repr(array.shape).encode("ascii"))
+        digest.update(array.tobytes(order="C"))
+
+    add_array("POSITION", geometry.vertices)
+    add_array("INDICES", geometry.faces)
+    add_array("TEXCOORD_0", getattr(geometry.visual, "uv", None))
+    for semantic, values in sorted(streams.items()):
+        add_array(semantic, values)
+    return digest.digest()
+
 def _semantic_name(name):
     value=re.sub(r"[^A-Za-z0-9]+","_",name.strip()).strip("_").upper()
     if not value:
@@ -378,6 +407,7 @@ def export_scene_glb(scene,path,*,include_normals=True,include_tangents=True,
         import trimesh
         output=trimesh.Scene(base_frame=scene.root.name)
         geometry_cache={}
+        content_cache={}
         streams_by_mesh={}
         instances=list(scene.mesh_instances())
         occlusion_by_mesh=(
@@ -390,22 +420,29 @@ def export_scene_glb(scene,path,*,include_normals=True,include_tangents=True,
                 labels.append(current.name)
                 current=current.parent
             node_path="/".join(reversed(labels))
-            key=id(node.mesh)
-            geometry_name=geometry_cache.get(key)
+            identity_key=id(node.mesh)
+            geometry_name=geometry_cache.get(identity_key)
             if geometry_name is None:
-                geometry_name=f"HallsForgeMesh_{len(geometry_cache)}"
                 geometry,streams=_to_trimesh(
                     node.mesh,include_normals=include_normals,
                     include_tangents=include_tangents,
                     include_custom_attributes=include_custom_attributes,
                     material=material,
                     world_transform=world,
-                    ambient_occlusion=occlusion_by_mesh.get(id(node.mesh)),
+                    ambient_occlusion=occlusion_by_mesh.get(identity_key),
                 )
-                output.add_geometry(geometry,geom_name=geometry_name,
-                                    node_name=node_path,transform=world)
-                geometry_cache[key]=geometry_name
-                streams_by_mesh[geometry_name]=streams
+                content_key=_export_geometry_signature(geometry,streams)
+                geometry_name=content_cache.get(content_key)
+                if geometry_name is None:
+                    geometry_name=f"HallsForgeMesh_{len(content_cache)}"
+                    output.add_geometry(geometry,geom_name=geometry_name,
+                                        node_name=node_path,transform=world)
+                    content_cache[content_key]=geometry_name
+                    streams_by_mesh[geometry_name]=streams
+                else:
+                    output.graph.update(frame_to=node_path,matrix=world,
+                                        geometry=geometry_name)
+                geometry_cache[identity_key]=geometry_name
             else:
                 output.graph.update(frame_to=node_path,matrix=world,
                                     geometry=geometry_name)
