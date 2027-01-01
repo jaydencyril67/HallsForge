@@ -177,5 +177,6 @@ def snap_selection(mesh: Mesh, selection: MeshSelection, *, mode="grid",
                 mesh.vertex_attributes, mesh.face_attributes, mesh.corner_attributes)
 
 
-__all__ = ["MeshSelection", "select_vertices", "select_edges", "select_faces",\n           "select_edge_loop", "select_edge_ring",
+__all__ = ["MeshSelection", "select_vertices", "select_edges", "select_faces",
+           "select_edge_loop", "select_edge_ring",
            "transform_gizmo", "transform_selection", "snap_selection"]
