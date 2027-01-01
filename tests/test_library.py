@@ -182,8 +182,10 @@ def test_default_forge_door_is_seeded_once_without_overwriting_edits(monkeypatch
     result = asyncio.run(library.ensure_default_library_scripts())
 
     assert result == [{"slug": "forge-door"}]
-    assert "ON CONFLICT (slug) DO NOTHING" in saved["sql"]
-    assert "DO UPDATE" not in saved["sql"]
+    assert "ON CONFLICT (slug) DO UPDATE" in saved["sql"]
+    assert "public.hallsforge_library_scripts.version = 1" in saved["sql"]
+    assert "public.hallsforge_library_scripts.script LIKE" in saved["sql"]
+    assert 'script LIKE\n              \'"""Forge Door — hybrid architectural entry assembly%' in saved["sql"]
     assert saved["params"][0:3] == ("forge-door", "Forge Door", "Architecture")
     assert saved["params"][5] == ENGINE_VERSION
     assert saved["params"][6:8] == (True, 5)
