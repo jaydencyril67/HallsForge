@@ -1,6 +1,11 @@
 from __future__ import annotations
 
-import os
+import io
+import struct
+import tempfile
+import zipfile
+from datetime import datetime, timezone
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -11,9 +16,10 @@ client = TestClient(gateway.app)
 
 
 class FakeResponse:
-    def __init__(self, status_code, payload):
+    def __init__(self, status_code, payload, headers=None):
         self.status_code = status_code
         self._payload = payload
+        self.headers = headers or {}
 
     def json(self):
         return self._payload
@@ -22,10 +28,22 @@ class FakeResponse:
 @pytest.fixture(autouse=True)
 def gateway_environment(monkeypatch):
     monkeypatch.setenv("HALLSFORGE_GITHUB_TOKEN", "test-server-token")
-    gateway._submit_history.clear()
+    monkeypatch.setenv("HALLSFORGE_REPOSITORY", "jaydencyril67/HallsForge")
 
 
-def test_gateway_health_never_exposes_server_credential(monkeypatch):
+def _client_key(ip_address="203.0.113.8"):
+    return gateway._rate_key_for_ip(ip_address)
+
+
+def _run(job_id, rate_key, run_id=12345, created_at=None):
+    return {
+        "id": run_id,
+        "display_title": f"HallsForge generation | {job_id} | [client:{rate_key}]",
+        "created_at": created_at or datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def test_gateway_health_never_exposes_server_credential():
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json() == {
@@ -36,32 +54,105 @@ def test_gateway_health_never_exposes_server_credential(monkeypatch):
     assert "test-server-token" not in response.text
 
 
+def test_status_endpoint_is_registered_only_once():
+    routes = [
+        route for route in gateway.app.routes
+        if getattr(route, "path", "") == "/v1/jobs/{run_id}"
+        and "GET" in getattr(route, "methods", set())
+    ]
+    assert len(routes) == 1
+
+
+def test_rate_key_is_keyed_and_does_not_expose_the_client_ip():
+    ip_address = "203.0.113.8"
+    rate_key = _client_key(ip_address)
+    assert len(rate_key) == 32
+    assert rate_key != ip_address
+    assert gateway._rate_key_from_run(_run("a" * 32, rate_key)) == rate_key
+
+
 def test_job_submission_dispatches_and_returns_matching_run(monkeypatch):
     job_id = "a" * 32
+    rate_key = _client_key()
+    calls = []
+    run_list_calls = 0
+
+    async def fake_github(method, path, **kwargs):
+        nonlocal run_list_calls
+        calls.append((method, path, kwargs))
+        if method == "POST":
+            assert path.endswith("/actions/workflows/generate-asset.yml/dispatches")
+            assert kwargs["json"]["inputs"]["rate_key"] == rate_key
+            return FakeResponse(204, {})
+        assert path.endswith("/actions/workflows/generate-asset.yml/runs")
+        run_list_calls += 1
+        if run_list_calls == 1:
+            return FakeResponse(200, {"workflow_runs": []})
+        return FakeResponse(200, {"workflow_runs": [_run(job_id, rate_key)]})
+
+    monkeypatch.setattr(gateway, "_github", fake_github)
+    response = client.post(
+        "/v1/jobs",
+        json={"job_id": job_id, "script": "print('hello')"},
+        headers={"CF-Connecting-IP": "203.0.113.8"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {"job_id": job_id, "run_id": 12345, "status": "queued"}
+    assert calls[0][0] == "GET"
+    assert any(method == "POST" for method, _, _ in calls)
+
+
+def test_rate_limit_survives_gateway_restart_using_github_run_history(monkeypatch):
+    rate_key = _client_key()
+    recent_runs = [
+        _run(f"{index:032x}", rate_key, run_id=20000 + index)
+        for index in range(gateway.PER_CLIENT_HOURLY_LIMIT)
+    ]
     calls = []
 
     async def fake_github(method, path, **kwargs):
         calls.append((method, path))
-        if method == "POST":
-            return FakeResponse(204, {})
+        assert method == "GET"
         assert path.endswith("/actions/workflows/generate-asset.yml/runs")
-        return FakeResponse(200, {
-            "workflow_runs": [{
-                "id": 12345,
-                "display_title": "HallsForge generation | " + job_id,
-            }]
-        })
+        return FakeResponse(200, {"workflow_runs": recent_runs})
 
     monkeypatch.setattr(gateway, "_github", fake_github)
-    response = client.post("/v1/jobs", json={"job_id": job_id, "script": "print('hello')"})
-    assert response.status_code == 200
-    assert response.json() == {"job_id": job_id, "run_id": 12345, "status": "queued"}
-    assert calls[0][0] == "POST"
+    response = client.post(
+        "/v1/jobs",
+        json={"job_id": "b" * 32, "script": "print('blocked')"},
+        headers={"CF-Connecting-IP": "203.0.113.8"},
+    )
+    assert response.status_code == 429
+    assert int(response.headers["retry-after"]) > 0
+    assert len(calls) == 1  # no workflow dispatch was made
+
+
+def test_global_daily_limit_protects_the_gateway_from_distributed_abuse(monkeypatch):
+    now = datetime.now(timezone.utc).isoformat()
+    recent_runs = [
+        _run(f"{index:032x}", f"{index:032x}", run_id=30000 + index, created_at=now)
+        for index in range(gateway.GLOBAL_DAILY_LIMIT)
+    ]
+
+    async def fake_github(method, path, **kwargs):
+        return FakeResponse(200, {"workflow_runs": recent_runs})
+
+    monkeypatch.setattr(gateway, "_github", fake_github)
+    response = client.post(
+        "/v1/jobs",
+        json={"job_id": "c" * 32, "script": "print('blocked')"},
+        headers={"CF-Connecting-IP": "203.0.113.9"},
+    )
+    assert response.status_code == 429
+    assert "daily generation capacity" in response.json()["detail"]
 
 
 def test_utf8_byte_limit_is_enforced_after_json_parsing():
-    job_id = "b" * 32
-    response = client.post("/v1/jobs", json={"job_id": job_id, "script": "é" * 25000})
+    response = client.post(
+        "/v1/jobs",
+        json={"job_id": "d" * 32, "script": "é" * 25000},
+        headers={"CF-Connecting-IP": "203.0.113.10"},
+    )
     assert response.status_code == 413
     assert "48 KB" in response.json()["detail"]
 
@@ -73,8 +164,8 @@ def test_job_reads_reject_invalid_capability_id(route):
 
 
 def test_job_status_is_not_disclosed_for_another_job_id(monkeypatch):
-    requested = "c" * 32
-    other = "d" * 32
+    requested = "e" * 32
+    other = "f" * 32
 
     async def fake_github(method, path, **kwargs):
         assert path == "/actions/runs/12345"
@@ -91,10 +182,11 @@ def test_job_status_is_not_disclosed_for_another_job_id(monkeypatch):
     assert response.status_code == 404
 
 
-def test_matching_job_can_read_its_status(monkeypatch):
-    job_id = "e" * 32
+def test_matching_completed_job_returns_progress_fields(monkeypatch):
+    job_id = "1" * 32
 
     async def fake_github(method, path, **kwargs):
+        assert method == "GET"
         assert path == "/actions/runs/12345"
         return FakeResponse(200, {
             "id": 12345,
@@ -106,4 +198,57 @@ def test_matching_job_can_read_its_status(monkeypatch):
     monkeypatch.setattr(gateway, "_github", fake_github)
     response = client.get("/v1/jobs/12345", params={"job_id": job_id})
     assert response.status_code == 200
-    assert response.json()["conclusion"] == "success"
+    assert response.json() == {
+        "status": "completed",
+        "conclusion": "success",
+        "progress": 100,
+        "stage": "Generation success",
+    }
+
+
+def test_asset_download_streams_glb_from_bounded_spool(monkeypatch):
+    job_id = "2" * 32
+    glb_size = 10 * 1024 * 1024
+    glb = struct.pack("<4sII", b"glTF", 2, glb_size) + (b"x" * (glb_size - 12))
+    archive_buffer = io.BytesIO()
+    with zipfile.ZipFile(archive_buffer, "w", compression=zipfile.ZIP_STORED) as zipped:
+        zipped.writestr("output.glb", glb)
+    archive_bytes = archive_buffer.getvalue()
+
+    async def fake_github(method, path, **kwargs):
+        if path == "/actions/runs/12345":
+            return FakeResponse(200, {
+                "id": 12345,
+                "display_title": "HallsForge generation | " + job_id,
+                "status": "completed",
+                "conclusion": "success",
+            })
+        if path == "/actions/runs/12345/artifacts":
+            return FakeResponse(200, {"artifacts": [{
+                "id": 67890,
+                "name": "hallsforge-" + job_id,
+                "expired": False,
+            }]})
+        raise AssertionError(f"Unexpected GitHub call: {method} {path}")
+
+    async def fake_download(path, max_bytes):
+        assert path == "/actions/artifacts/67890/zip"
+        assert max_bytes == gateway.MAX_ARTIFACT_ARCHIVE_BYTES
+        spool = tempfile.SpooledTemporaryFile(
+            max_size=gateway.SPOOL_MEMORY_BYTES,
+            mode="w+b",
+        )
+        spool.write(archive_bytes)
+        spool.seek(0)
+        return spool
+
+    monkeypatch.setattr(gateway, "_github", fake_github)
+    monkeypatch.setattr(gateway, "_download_redirect_to_spool", fake_download)
+    response = client.get(
+        "/v1/jobs/12345/asset",
+        params={"job_id": job_id},
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "model/gltf-binary"
+    assert int(response.headers["content-length"]) == glb_size
+    assert response.content == glb
