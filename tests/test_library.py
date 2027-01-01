@@ -195,17 +195,29 @@ def test_default_forge_door_migrates_builtins_and_refreshes_only_untouched_stock
     assert "ON CONFLICT (slug) DO UPDATE" in saved["sql"]
     assert "public.hallsforge_library_scripts.version = 1" in saved["sql"]
     assert "description = EXCLUDED.description" in saved["sql"]
+    assert "public.hallsforge_library_scripts.description IN (%s, %s)" in saved["sql"]
     assert "public.hallsforge_library_scripts.script LIKE %s" in saved["sql"]
+    assert "OR public.hallsforge_library_scripts.script LIKE %s" in saved["sql"]
     assert "engine_version IN (EXCLUDED.engine_version, '0.12.0', '0.13.0')" in saved["sql"]
     assert saved["params"][0:3] == ("forge-door", "Forge Door", "Architecture")
     assert saved["params"][5] == ENGINE_VERSION
     assert saved["params"][6:8] == (True, 5)
-    assert saved["params"][8] == "A hybrid architectural entry door with double-sided panel geometry, curved mouldings, machined hardware, UVs and physical surface detail."
-    assert saved["params"][9] == '"""Forge Door — hybrid architectural entry assembly%'
+    assert saved["params"][8:10] == (
+        "A hybrid architectural entry door with double-sided panel geometry, curved mouldings, machined hardware, UVs and physical surface detail.",
+        "A slim, fully framed architectural double door with two independent panelled leaves, layered casing, sculpted geometric detail, UVs and paired hardware.",
+    )
+    assert saved["params"][10:12] == (
+        "\"\"\"Forge Door — hybrid architectural entry assembly%",
+        "\"\"\"Forge Door — slim dual-leaf architectural entrance for HallsForge 0.14.0%",
+    )
     script = saved["params"][4]
     assert script.startswith('"""Forge Door')
     assert "surface_relief(" in script
     assert "surface_grooves(" in script
+    assert "SculptLayerStack(detail)" in script
+    assert "continuous hinge pin" in script
+    assert "compression seal" in script
+    assert "sprung latch bolt" in script
     assert 'export_scene_glb(scene, "output.glb")' in script
 
 
