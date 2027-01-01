@@ -12,6 +12,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
@@ -64,6 +65,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -986,7 +988,6 @@ private fun PreviewScreen(
 
         Box(
             modifier = Modifier.fillMaxWidth().weight(1f)
-                .clip(RoundedCornerShape(17.dp))
                 .background(Color(0xFF171A21))
                 .border(1.dp, Hairline, RoundedCornerShape(17.dp)),
             contentAlignment = Alignment.Center,
@@ -1382,7 +1383,7 @@ private fun ModelPreview(
     onDebug: (String) -> Unit,
 ) {
     AndroidView(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().clipToBounds(),
         factory = { ctx ->
             val loader = WebViewAssetLoader.Builder()
                 .addPathHandler("/models/", object : WebViewAssetLoader.PathHandler {
@@ -1415,7 +1416,13 @@ private fun ModelPreview(
                 .build()
 
             WebView(ctx).apply {
-                setBackgroundColor(android.graphics.Color.rgb(23, 26, 33))
+                // A fixed native layout size plus a clipped AndroidView prevents
+                // WebView's compositor surface from painting outside its Compose bounds.
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.allowFileAccess = false
