@@ -455,9 +455,12 @@ def _lscm_chart(mesh,faces,corner_to_index,chart_positions,offsets,padding):
     uv=boundary_uv
     low,high=uv.min(axis=0),uv.max(axis=0)
     extent=high-low
-    if np.any(extent<1e-12):
+    scale=float(np.max(extent))
+    if scale<1e-12:
         raise GeometryError("LSCM produced a collapsed UV chart.")
-    return (uv-low)/extent
+    # Keep one uniform chart scale. Per-axis normalization would silently
+    # stretch every non-square chart before the packer even sees it.
+    return (uv-low)/scale
 
 
 def _chart_groups(mesh):
@@ -490,15 +493,17 @@ def unwrap_uv(mesh: Mesh, *, seams=None, padding=0.02):
         for corner in corner_ids:
             output[corner]=chart_uv[corner_map[corner]]
     result=_copy(result,corner_uvs=output)
-    return pack_uv_islands(result,padding=padding)
+    result=pack_uv_islands(result,padding=padding)
+    validate_uv(result)
+    return result
 
 
 def pack_uv_islands(mesh: Mesh,padding=0.02,columns=None,*,rotate=True):
-    """Pack UV islands with a rotation-aware shelf heuristic or explicit grid.
+    """Pack UV islands with rotation-aware MaxRects or an explicit grid.
 
-    With columns=None, islands are sorted by footprint and packed into shelves.
-    Supplying columns retains deterministic grid placement for callers that
-    explicitly need a fixed grid layout.
+    The automatic packer searches for a high-occupancy layout, preserves each
+    island's aspect ratio, and reserves padding on every side of every island.
+    Supplying columns retains deterministic grid placement.
     """
     if mesh.corner_uvs is None:
         raise GeometryError("UV packing requires per-corner UV coordinates.")
@@ -550,49 +555,89 @@ def pack_uv_islands(mesh: Mesh,padding=0.02,columns=None,*,rotate=True):
         return _copy(mesh,corner_uvs=packed)
 
     ordered=sorted(records,key=lambda item:(
-        -float(np.max(item["extent"])),
         -float(np.prod(item["extent"])),
-        item["index"]
+        -float(np.max(item["extent"])),
+        -float(np.min(item["extent"])),
+        item["index"],
     ))
 
+    # MaxRects best-short-side-fit. Each island is packed inside its own
+    # expanded rectangle, so padding becomes a real UV gutter.
+    def prune_free_rectangles(rectangles):
+        kept=[]
+        for i,rect in enumerate(rectangles):
+            x,y,w,h=rect
+            if w<=1e-12 or h<=1e-12:
+                continue
+            contained=False
+            for j,other in enumerate(rectangles):
+                if i==j:
+                    continue
+                ox,oy,ow,oh=other
+                inside=(x>=ox-1e-12 and y>=oy-1e-12 and
+                        x+w<=ox+ow+1e-12 and y+h<=oy+oh+1e-12)
+                if inside and ((ow*oh>w*h+1e-12) or j<i):
+                    contained=True
+                    break
+            if not contained:
+                kept.append(rect)
+        return kept
+
     def attempt(scale):
+        free=[(0.0,0.0,1.0,1.0)]
         placements=[]
-        x=y=padding
-        row_height=0.0
+        gutter=float(padding)
         for record in ordered:
-            w,h=record["extent"]*scale
-            orientations=[(float(w),float(h),False)]
-            if rotate and abs(w-h)>1e-12:
-                orientations.append((float(h),float(w),True))
-            candidates=[]
-            for rw,rh,turned in orientations:
-                if rw<=usable+1e-12 and rh<=usable+1e-12 and x+rw<=1-padding+1e-12:
-                    candidates.append((max(row_height,rh),1-padding-(x+rw),rw,rh,turned))
-            if not candidates:
-                y+=row_height
-                x=padding
-                row_height=0.0
-                for rw,rh,turned in orientations:
-                    if rw<=usable+1e-12 and rh<=usable+1e-12 and y+rh<=1-padding+1e-12:
-                        candidates.append((rh,1-padding-rw,rw,rh,turned))
-            if not candidates:
+            width,height=map(float,record["extent"]*scale)
+            orientations=[(width+2*gutter,height+2*gutter,False)]
+            if rotate and abs(width-height)>1e-12:
+                orientations.append((height+2*gutter,width+2*gutter,True))
+            choices=[]
+            for fx,fy,fw,fh in free:
+                for packed_w,packed_h,turned in orientations:
+                    if packed_w<=fw+1e-12 and packed_h<=fh+1e-12:
+                        leftover_w=fw-packed_w
+                        leftover_h=fh-packed_h
+                        short_side=min(leftover_w,leftover_h)
+                        long_side=max(leftover_w,leftover_h)
+                        choices.append((
+                            short_side,long_side,fy,fx,
+                            1 if turned else 0,
+                            packed_w,packed_h,turned,
+                        ))
+            if not choices:
                 return None
-            _,_,rw,rh,turned=min(candidates,key=lambda item:(item[0],item[1],item[4]))
-            if x+rw>1-padding+1e-12:
-                y+=row_height
-                x=padding
-                row_height=0.0
-            if y+rh>1-padding+1e-12:
-                return None
-            placements.append((record,x,y,turned))
-            x+=rw
-            row_height=max(row_height,rh)
+            choice=min(choices)
+            _,_,py,px,_,packed_w,packed_h,turned=choice
+            placements.append((record,px+gutter,py+gutter,turned))
+
+            split=[]
+            for fx,fy,fw,fh in free:
+                if (px>=fx+fw-1e-12 or px+packed_w<=fx+1e-12 or
+                    py>=fy+fh-1e-12 or py+packed_h<=fy+1e-12):
+                    split.append((fx,fy,fw,fh))
+                    continue
+                if px>fx+1e-12:
+                    split.append((fx,fy,px-fx,fh))
+                if px+packed_w<fx+fw-1e-12:
+                    split.append((px+packed_w,fy,
+                                  fx+fw-(px+packed_w),fh))
+                if py>fy+1e-12:
+                    split.append((fx,fy,fw,py-fy))
+                if py+packed_h<fy+fh-1e-12:
+                    split.append((fx,py+packed_h,fw,
+                                  fy+fh-(py+packed_h)))
+            free=prune_free_rectangles(split)
         return placements
 
-    high=min(usable/max(float(np.max(record["extent"])),1e-12)
-             for record in records)
+    high=min(
+        (1.0-2.0*padding)/max(float(np.max(record["extent"])),1e-12)
+        for record in records
+    )
     low=0.0
-    best=None
+    best=attempt(low)
+    if best is None:
+        raise GeometryError("UV padding is too large for the number of islands.")
     for _ in range(48):
         middle=(low+high)*0.5
         candidate=attempt(middle)
@@ -601,11 +646,256 @@ def pack_uv_islands(mesh: Mesh,padding=0.02,columns=None,*,rotate=True):
         else:
             low=middle
             best=candidate
-    if best is None:
-        raise GeometryError("Could not pack the UV islands into the unit square.")
     for record,x,y,turned in best:
         values=record["values"]-record["low"]
         if turned:
-            values=np.column_stack((values[:,1],record["extent"][0]-values[:,0]))
+            values=np.column_stack((values[:,1],
+                                    record["extent"][0]-values[:,0]))
         packed[record["corner_ids"]]=np.array([x,y])+values*low
     return _copy(mesh,corner_uvs=packed)
+
+
+def _signed_area_2d(points):
+    points=np.asarray(points,dtype=float)
+    if len(points)<3:
+        return 0.0
+    return 0.5*float(np.sum(
+        points[:,0]*np.roll(points[:,1],-1)-
+        points[:,1]*np.roll(points[:,0],-1)
+    ))
+
+
+def _clip_polygon_to_triangle(subject,clip,tolerance):
+    """Return the subject polygon clipped to a convex 2D triangle."""
+    polygon=[np.asarray(point,dtype=float) for point in subject]
+    clip=np.asarray(clip,dtype=float)
+    orientation=1.0 if _signed_area_2d(clip)>=0 else -1.0
+    for edge_index in range(3):
+        a=clip[edge_index]
+        b=clip[(edge_index+1)%3]
+        edge=b-a
+        if not polygon:
+            break
+        output=[]
+        previous=polygon[-1]
+        previous_side=orientation*float(
+            edge[0]*(previous[1]-a[1])-edge[1]*(previous[0]-a[0])
+        )
+        for current in polygon:
+            current_side=orientation*float(
+                edge[0]*(current[1]-a[1])-edge[1]*(current[0]-a[0])
+            )
+            previous_inside=previous_side>=-tolerance
+            current_inside=current_side>=-tolerance
+            if current_inside:
+                if not previous_inside:
+                    denominator=previous_side-current_side
+                    if abs(denominator)>1e-20:
+                        t=previous_side/denominator
+                        output.append(previous+t*(current-previous))
+                output.append(current)
+            elif previous_inside:
+                denominator=previous_side-current_side
+                if abs(denominator)>1e-20:
+                    t=previous_side/denominator
+                    output.append(previous+t*(current-previous))
+            previous=current
+            previous_side=current_side
+        polygon=output
+    return np.asarray(polygon,dtype=float).reshape((-1,2))
+
+
+def _triangle_intersection_area(first,second,tolerance):
+    if (abs(_signed_area_2d(first))<=tolerance or
+        abs(_signed_area_2d(second))<=tolerance):
+        return 0.0
+    intersection=_clip_polygon_to_triangle(first,second,tolerance)
+    return abs(_signed_area_2d(intersection))
+
+
+def uv_quality_report(mesh: Mesh, *, check_overlaps=False,
+                      overlap_tolerance=1e-10,
+                      max_overlap_tests=250000,
+                      max_overlap_pairs=10000):
+    """Measure UV coverage, triangle distortion and optional island overlap.
+
+    Overlap detection sweeps UV-space triangle bounds, then uses exact convex
+    triangle clipping. It is opt-in because dense meshes can contain many
+    triangles and intentionally stacked UVs are valid.
+    """
+    if mesh.corner_uvs is None and mesh.uvs is None:
+        raise GeometryError("UV quality analysis requires UV coordinates.")
+    if not np.isfinite(overlap_tolerance) or overlap_tolerance<0:
+        raise GeometryError("UV overlap tolerance must be finite and non-negative.")
+    if (int(max_overlap_tests)!=max_overlap_tests or max_overlap_tests<1 or
+        int(max_overlap_pairs)!=max_overlap_pairs or max_overlap_pairs<1):
+        raise GeometryError("UV overlap limits must be positive integers.")
+
+    triangles=mesh.triangulated_faces()
+    corner_ids=mesh.triangulated_corner_indices()
+    uv=(mesh.corner_uvs[corner_ids] if mesh.corner_uvs is not None
+        else mesh.uvs[triangles])
+    points=mesh.vertices[triangles]
+    triangle_count=len(triangles)
+    uv_min=uv.reshape((-1,2)).min(axis=0)
+    uv_max=uv.reshape((-1,2)).max(axis=0)
+    stretch_values=[]
+    surface_area=0.0
+    uv_area=0.0
+    degenerate_uv=0
+    degenerate_surface=0
+    flipped=0
+
+    for xyz,coords in zip(points,uv):
+        e1=xyz[1]-xyz[0]
+        e2=xyz[2]-xyz[0]
+        length=float(np.linalg.norm(e1))
+        cross=float(np.linalg.norm(np.cross(e1,e2)))
+        signed_uv=float(np.cross(coords[1]-coords[0],
+                                 coords[2]-coords[0]))
+        area_uv=0.5*abs(signed_uv)
+        uv_area+=area_uv
+        if signed_uv< -overlap_tolerance:
+            flipped+=1
+        if area_uv<=overlap_tolerance:
+            degenerate_uv+=1
+        if length<=1e-12 or cross<=1e-12:
+            degenerate_surface+=1
+            continue
+        area_3d=0.5*cross
+        surface_area+=area_3d
+        normal=np.cross(e1,e2)/cross
+        axis_x=e1/length
+        axis_y=np.cross(normal,axis_x)
+        x2=float(np.dot(e2,axis_x))
+        y2=float(np.dot(e2,axis_y))
+        if y2<=1e-12:
+            degenerate_surface+=1
+            continue
+        physical_basis=np.asarray([[length,x2],[0.0,y2]],dtype=float)
+        uv_basis=np.column_stack((coords[1]-coords[0],
+                                  coords[2]-coords[0]))
+        jacobian=uv_basis @ np.linalg.inv(physical_basis)
+        singular=np.linalg.svd(jacobian,compute_uv=False)
+        smallest=float(singular[-1])
+        largest=float(singular[0])
+        if smallest>1e-12 and np.isfinite(singular).all():
+            stretch_values.append(largest/smallest)
+
+    overlap_pairs=[]
+    overlap_tests=0
+    overlap_truncated=False
+    if check_overlaps:
+        bounds_min=uv.min(axis=1)
+        bounds_max=uv.max(axis=1)
+        order=np.argsort(bounds_min[:,0],kind="stable")
+        active=[]
+        stop=False
+        for current in order:
+            min_x=bounds_min[current,0]
+            active=[other for other in active
+                    if bounds_max[other,0]>=min_x-overlap_tolerance]
+            for other in active:
+                if (bounds_max[other,1]<bounds_min[current,1]-overlap_tolerance or
+                    bounds_max[current,1]<bounds_min[other,1]-overlap_tolerance):
+                    continue
+                overlap_tests+=1
+                if overlap_tests>max_overlap_tests:
+                    overlap_truncated=True
+                    stop=True
+                    break
+                area=_triangle_intersection_area(
+                    uv[other],uv[current],overlap_tolerance
+                )
+                if area>overlap_tolerance:
+                    overlap_pairs.append((int(other),int(current)))
+                    if len(overlap_pairs)>=max_overlap_pairs:
+                        overlap_truncated=True
+                        stop=True
+                        break
+            if stop:
+                break
+            active.append(int(current))
+
+    stretch=np.asarray(stretch_values,dtype=float)
+    return {
+        "triangle_count":int(triangle_count),
+        "island_count":int(len(uv_islands(mesh))),
+        "uv_bounds":(float(uv_min[0]),float(uv_min[1]),
+                     float(uv_max[0]),float(uv_max[1])),
+        "inside_unit_square":bool(
+            np.all(uv_min>=-1e-8) and np.all(uv_max<=1.0+1e-8)
+        ),
+        "uv_area":float(uv_area),
+        "surface_area":float(surface_area),
+        "uv_to_surface_area_ratio":(
+            float(uv_area/surface_area) if surface_area>1e-12 else None
+        ),
+        "degenerate_uv_triangles":int(degenerate_uv),
+        "degenerate_surface_triangles":int(degenerate_surface),
+        "flipped_triangles":int(flipped),
+        "stretch_ratio_min":(
+            float(stretch.min()) if len(stretch) else None
+        ),
+        "stretch_ratio_median":(
+            float(np.median(stretch)) if len(stretch) else None
+        ),
+        "stretch_ratio_p95":(
+            float(np.percentile(stretch,95)) if len(stretch) else None
+        ),
+        "stretch_ratio_max":(
+            float(stretch.max()) if len(stretch) else None
+        ),
+        "overlap_check_performed":bool(check_overlaps),
+        "overlap_pair_count":int(len(overlap_pairs)),
+        "overlap_pairs":tuple(overlap_pairs),
+        "overlap_tests":int(overlap_tests),
+        "overlap_check_truncated":bool(overlap_truncated),
+    }
+
+
+def validate_uv(mesh: Mesh, *, check_overlaps=False,
+                require_unit_square=False, allow_overlaps=False,
+                max_degenerate_ratio=0.0, max_stretch_ratio=None,
+                overlap_tolerance=1e-10):
+    """Validate a UV layout and return its quality report.
+
+    Stacked/mirrored islands remain supported by default. Callers can opt into
+    overlap rejection and unit-square bounds when preparing a texture atlas.
+    """
+    if (not np.isfinite(max_degenerate_ratio) or
+        not 0.0<=max_degenerate_ratio<=1.0):
+        raise GeometryError("Maximum degenerate UV ratio must be in [0, 1].")
+    if max_stretch_ratio is not None and (
+        not np.isfinite(max_stretch_ratio) or max_stretch_ratio<1.0
+    ):
+        raise GeometryError("Maximum UV stretch ratio must be finite and >= 1.")
+    report=uv_quality_report(
+        mesh,check_overlaps=check_overlaps,
+        overlap_tolerance=overlap_tolerance,
+    )
+    count=max(report["triangle_count"],1)
+    degenerate_ratio=report["degenerate_uv_triangles"]/count
+    if degenerate_ratio>max_degenerate_ratio+1e-12:
+        raise GeometryError(
+            f"UV layout contains {report['degenerate_uv_triangles']} "
+            "degenerate UV triangle(s)."
+        )
+    if require_unit_square and not report["inside_unit_square"]:
+        raise GeometryError("UV coordinates extend outside the unit square.")
+    if check_overlaps and not allow_overlaps:
+        if report["overlap_check_truncated"]:
+            raise GeometryError("UV overlap validation reached its safety limit.")
+        if report["overlap_pair_count"]:
+            raise GeometryError(
+                f"UV layout contains {report['overlap_pair_count']} "
+                "overlapping triangle pair(s)."
+            )
+    measured=report["stretch_ratio_p95"]
+    if (max_stretch_ratio is not None and measured is not None and
+        measured>max_stretch_ratio):
+        raise GeometryError(
+            f"UV stretch p95 {measured:.4g} exceeds "
+            f"the allowed ratio {max_stretch_ratio:.4g}."
+        )
+    return report
