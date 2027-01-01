@@ -22,12 +22,18 @@ def test_default_export_contains_grey_vertex_colour_without_materials_or_maps(tm
     document = _glb_json(target)
     primitive = document["meshes"][0]["primitives"][0]
     colour = document["accessors"][primitive["attributes"]["COLOR_0"]]
+    buffer_view = document["bufferViews"][colour["bufferView"]]
+    glb_bytes = target.read_bytes()
+    binary_start = 20 + struct.unpack_from("<I", glb_bytes, 12)[0] + 8
+    byte_offset = binary_start + buffer_view.get("byteOffset", 0) + colour.get("byteOffset", 0)
+    grey = np.frombuffer(glb_bytes, dtype="<f4", count=4, offset=byte_offset)
 
     assert "materials" not in document
     assert "textures" not in document
     assert "images" not in document
     assert "material" not in primitive
     assert colour["type"] == "VEC4"
+    np.testing.assert_allclose(grey, DEFAULT_CLAY.base_color, atol=1e-6)
     assert colour["componentType"] == 5126
     assert colour["count"] == document["accessors"][primitive["attributes"]["POSITION"]]["count"]
     assert DEFAULT_POLISHED_METAL is DEFAULT_CLAY
