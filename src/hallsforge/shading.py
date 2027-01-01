@@ -5,7 +5,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from .errors import GeometryError
-from .normals import compute_corner_normals, compute_face_normals
+from .normals import compute_corner_normals, compute_face_normals, compute_vertex_normals
 
 
 _STUDIO_KEY_LIGHT = np.asarray((-0.45, -0.55, 0.72), dtype=float)
@@ -148,8 +148,9 @@ def compute_clay_colors(
     *,
     world_transform=None,
     ambient_occlusion=None,
+    per_corner=True,
 ):
-    """Build per-corner grey values with lighting, crease and contact depth.
+    """Build per-corner or per-vertex grey values with geometric depth.
 
     The result is standard glTF COLOR_0 data. It contains no image texture,
     normal map, metallic/roughness map or exported PBR material.
@@ -160,7 +161,13 @@ def compute_clay_colors(
     if base.shape != (4,) or not np.isfinite(base).all():
         raise GeometryError("Clay base colour must be a finite RGBA value.")
 
-    corner_normals = compute_corner_normals(mesh)[corner_ids].reshape((-1, 3))
+    if per_corner:
+        sample_normals = compute_corner_normals(mesh)[corner_ids].reshape((-1, 3))
+        sample_indices = triangles.reshape(-1)
+    else:
+        sample_normals = compute_vertex_normals(mesh)
+        sample_indices = np.arange(mesh.vertex_count, dtype=np.int64)
+
     transform = np.eye(4, dtype=float) if world_transform is None else np.asarray(
         world_transform, dtype=float
     )
@@ -171,7 +178,7 @@ def compute_clay_colors(
     except np.linalg.LinAlgError as exc:
         raise GeometryError("Clay shading cannot use a singular transform.") from exc
 
-    world_normals = corner_normals @ normal_matrix
+    world_normals = sample_normals @ normal_matrix
     normal_lengths = np.linalg.norm(world_normals, axis=1)
     if np.any(normal_lengths < 1e-12):
         raise GeometryError("Clay shading encountered a zero-length transformed normal.")
@@ -180,23 +187,21 @@ def compute_clay_colors(
     directional = np.clip(world_normals @ _STUDIO_KEY_LIGHT, 0.0, 1.0)
     upward_fill = np.clip(world_normals[:, 2], 0.0, 1.0)
     ridge, cavity = _crease_masks(mesh)
-    vertex_ids = triangles.reshape(-1)
-
     # Broad ambient fill keeps the dark side readable; the key light separates
     # front/top planes, while geometric creases add restrained ridge/cavity depth.
     shade = (
         0.46
         + 0.62 * directional
         + 0.04 * upward_fill
-        + 0.07 * ridge[vertex_ids]
-        - 0.18 * cavity[vertex_ids]
+        + 0.07 * ridge[sample_indices]
+        - 0.18 * cavity[sample_indices]
     )
 
     if ambient_occlusion is not None:
         ao = np.asarray(ambient_occlusion, dtype=float)
         if ao.shape != (mesh.vertex_count,) or not np.isfinite(ao).all():
             raise GeometryError("Ambient occlusion must contain one finite value per mesh vertex.")
-        shade *= ao[vertex_ids]
+        shade *= ao[sample_indices]
 
     shade = np.clip(shade, 0.20, 1.15)
     rgb = base[None, :3] * shade[:, None]

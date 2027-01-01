@@ -53,8 +53,8 @@ def _to_trimesh(mesh,*,include_normals=True,include_tangents=True,
     corner_ids=mesh.triangulated_corner_indices()
     face_ids=_triangle_face_sources(mesh)
     has_uv=mesh.corner_uvs is not None or mesh.uvs is not None
-    expanded=(geometry_only or mesh.corner_uvs is not None or
-              bool(mesh.face_attributes) or bool(mesh.corner_attributes) or
+    expanded=(mesh.corner_uvs is not None or bool(mesh.face_attributes) or
+              bool(mesh.corner_attributes) or
               (include_tangents and has_uv))
     if expanded:
         vertices=mesh.vertices[triangles].reshape((-1,3))
@@ -111,6 +111,7 @@ def _to_trimesh(mesh,*,include_normals=True,include_tangents=True,
             mesh, triangles, corner_ids, DEFAULT_CLAY.base_color,
             world_transform=world_transform,
             ambient_occlusion=ambient_occlusion,
+            per_corner=expanded,
         )
         if uv is not None:
             # Emit UVs as a standard geometry stream so they survive removal
