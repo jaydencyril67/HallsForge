@@ -129,7 +129,7 @@ async def ensure_default_library_scripts() -> list[dict[str, Any]]:
         f"UPDATE {TABLE} SET engine_version=%s WHERE engine_version = ANY(%s) AND slug = ANY(%s)",
         (
             ENGINE_VERSION,
-            ["0.12.0", "0.13.0", "0.14.0", "0.15.0", "0.16.0"],
+            ["0.12.0", "0.13.0", "0.14.0", "0.15.0", "0.16.0", "0.17.0"],
             ["ornate-panel-door", "framed-window", "modern-staircase",
              "studio-table", "spur-gear", "forge-door"],
         ),
@@ -149,7 +149,7 @@ async def ensure_default_library_scripts() -> list[dict[str, Any]]:
           AND public.hallsforge_library_scripts.name = EXCLUDED.name
           AND public.hallsforge_library_scripts.category = EXCLUDED.category
           AND public.hallsforge_library_scripts.description IN (%s, %s, %s)
-          AND public.hallsforge_library_scripts.engine_version IN (EXCLUDED.engine_version, '0.12.0', '0.13.0', '0.14.0', '0.15.0', '0.16.0')
+          AND public.hallsforge_library_scripts.engine_version IN (EXCLUDED.engine_version, '0.12.0', '0.13.0', '0.14.0', '0.15.0', '0.16.0', '0.17.0')
           AND (public.hallsforge_library_scripts.script LIKE %s
                OR public.hallsforge_library_scripts.script LIKE %s
                OR public.hallsforge_library_scripts.script LIKE %s)
