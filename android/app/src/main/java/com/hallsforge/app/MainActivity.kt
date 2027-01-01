@@ -1147,10 +1147,12 @@ private fun ExportScreen(
     onNewAsset: () -> Unit,
 ) {
     val diskSize = previewFile?.takeIf { it.isFile }?.let { formatAssetBytes(it.length()) } ?: "—"
-    val geometryVram = inspectionData?.let {
-        if (it.inspectionError == null) formatAssetBytes(it.geometryVramBytes) else "Unavailable"
-    } ?: "—"
     val inspectionData = inspection?.takeIf { it.inspectionError == null }
+    val geometryVram = when {
+        inspection != null && inspectionData == null -> "Unavailable"
+        inspectionData != null -> formatAssetBytes(inspectionData.geometryVramBytes)
+        else -> "—"
+    }
 
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
