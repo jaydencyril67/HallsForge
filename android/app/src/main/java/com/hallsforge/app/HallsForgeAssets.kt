@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -229,6 +228,7 @@ internal fun HallsForgeAssetsScreen(
     error: String?,
     notice: String?,
     onRefresh: () -> Unit,
+    onBack: () -> Unit,
     onCreate: () -> Unit,
     onOpen: (HallsForgeSavedAsset) -> Unit,
     onDownload: (HallsForgeSavedAsset) -> Unit,
@@ -258,7 +258,9 @@ internal fun HallsForgeAssetsScreen(
                     fontSize = 9.sp,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Back", color = AssetsMuted, fontSize = 10.sp,
+                    modifier = Modifier.clickable(onClick = onBack).padding(4.dp))
                 Text(
                     if (loading) "Loading…" else "Refresh",
                     color = if (loading) AssetsMuted else AssetsAccent,
