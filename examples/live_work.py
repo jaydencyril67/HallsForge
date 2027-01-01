@@ -100,7 +100,7 @@ def build_live_work(output_path="artifacts/hallsforge-0.13.0-live-work.glb",
     if reopened_body.vertex_count != body.vertex_count:
         raise RuntimeError("Saved project did not reproduce the body mesh.")
 
-    scene = Scene("HallsForge 0.12 Coupe Assembly")
+    scene = Scene("HallsForge 0.13 Coupe Assembly")
     scene.add(SceneNode("Body Shell", body))
     scene.add(SceneNode("Cabin Shell", cabin))
 
@@ -165,7 +165,7 @@ def build_live_work(output_path="artifacts/hallsforge-0.13.0-live-work.glb",
 
     # Simple independent bumpers and side sills retain editable part structure.
     bumper_mesh = polish_mesh(
-        Mesh.cube((0.10, 1.48, 0.12)), bevel_ratio=0.01, segments=3
+        Mesh.cube((0.10, 1.48, 0.13)), bevel_ratio=0.01, segments=3
     )
     bumper = SceneNode(
         "Front Bumper", bumper_mesh,
