@@ -27,21 +27,21 @@ jobs:
       - name: Run increasing-mesh geometry benchmarks
         run: |
           mkdir -p artifacts
-          python benchmarks/geometry_benchmarks.py --output artifacts/hallsforge-0.13.0-benchmarks.json
+          python benchmarks/geometry_benchmarks.py --output artifacts/hallsforge-0.14.0-benchmarks.json
       - name: Build neutral-clay live-work asset
         run: |
           python examples/live_work.py \
-            --output artifacts/hallsforge-0.13.0-live-work.glb \
-            --project artifacts/hallsforge-0.13.0-live-work.hfp
+            --output artifacts/hallsforge-0.14.0-live-work.glb \
+            --project artifacts/hallsforge-0.14.0-live-work.hfp
       - name: Upload geometry benchmark and live-work outputs
         uses: actions/upload-artifact@v4
         with:
-          name: hallsforge-0.13.0-ci-artifacts
+          name: hallsforge-0.14.0-ci-artifacts
           path: |
-            artifacts/hallsforge-0.13.0-benchmarks.json
-            artifacts/hallsforge-0.13.0-live-work.glb
-            artifacts/hallsforge-0.13.0-live-work.hfp
-            artifacts/hallsforge-0.13.0-live-work.json
+            artifacts/hallsforge-0.14.0-benchmarks.json
+            artifacts/hallsforge-0.14.0-live-work.glb
+            artifacts/hallsforge-0.14.0-live-work.hfp
+            artifacts/hallsforge-0.14.0-live-work.json
           if-no-files-found: error
           retention-days: 30
 
@@ -68,8 +68,8 @@ jobs:
       - name: Assemble debug APK
         run: |
           gradle -p android --no-daemon --stacktrace assembleDebug \
-            -PhallsforgeVersionName=0.13.0 \
-            -PhallsforgeVersionCode=2
+            -PhallsforgeVersionName=0.14.0 \
+            -PhallsforgeVersionCode=3
       - name: Verify debug APK
         run: |
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
