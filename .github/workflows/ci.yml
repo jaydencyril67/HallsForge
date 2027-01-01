@@ -30,7 +30,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev,booleans,gateway]"
       - name: Run geometry tests
-        run: python -m pytest -q -ra --tb=short --durations=20 -n 2 --dist load tests
+        run: python -m pytest -q -ra --tb=short --durations=20 -n 4 --dist loadscope tests
       - name: Run increasing-mesh geometry benchmarks
         run: |
           mkdir -p artifacts
