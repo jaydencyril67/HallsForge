@@ -32,7 +32,18 @@ def _triangulate(vertices,face):
         _cross2(previous[i],p[i],following[i])
         for i in range(len(face))
     ],dtype=float)
-    if np.all(orient*turns>eps):
+    strictly_convex = bool(np.all(orient * turns > eps))
+    if strictly_convex:
+        # Also verify the global half-plane condition. Consistent local turns
+        # alone can misclassify a self-intersecting star polygon as convex.
+        for index in range(len(face)):
+            edge = p[(index + 1) % len(face)] - p[index]
+            relative = p - p[index]
+            sides = edge[0] * relative[:, 1] - edge[1] * relative[:, 0]
+            if np.any(orient * sides < -eps):
+                strictly_convex = False
+                break
+    if strictly_convex:
         return [
             (face[0],face[index],face[index+1])
             for index in range(1,len(face)-1)
