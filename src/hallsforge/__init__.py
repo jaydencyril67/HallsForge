@@ -57,7 +57,8 @@ from .graph import (
 )
 from .modifier_stack import Modifier, ModifierStack
 from .project import GeometryProject, load_project, save_project
-from .quality import collapse_edge, mesh_quality_report, simplify_mesh, smooth_mesh\nfrom .optimization import build_lod_chain, mesh_storage_report
+from .quality import collapse_edge, mesh_quality_report, simplify_mesh, smooth_mesh
+from .optimization import build_lod_chain, mesh_storage_report
 from .retopology import project_to_surface, retopo_relax
 from .sculpt import sculpt_brush, SculptLayerStack, MultiresolutionMesh
 from .selection import (MeshSelection, select_vertices, select_edges, select_faces,
@@ -96,7 +97,8 @@ __all__ = [
     "transform_mesh", "translation_matrix", "triangulate_mesh", "unwrap_uv",
     "uv_islands", "uv_quality_report", "uv_sphere", "validate_glb", "validate_topology", "validate_uv",
     "load_project", "register_operation", "save_project", "collapse_edge",
-    "mesh_quality_report", "simplify_mesh", "smooth_mesh", "build_lod_chain",\n    "mesh_storage_report", "project_to_surface",
+    "mesh_quality_report", "simplify_mesh", "smooth_mesh", "build_lod_chain",
+    "mesh_storage_report", "project_to_surface",
     "retopo_relax", "sculpt_brush", "SculptLayerStack", "MultiresolutionMesh",
     "MeshSelection", "select_vertices", "select_edges", "select_faces",
     "transform_gizmo", "transform_selection", "snap_selection",
