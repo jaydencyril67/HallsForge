@@ -294,13 +294,11 @@ The automated checks run the Python suite, measure bevel/subdivision/voxel-remes
 
 ## Dynamic script library
 
-The Android app includes a private **Creator Studio** for two administrator identities. Administrators can create drafts, edit or delete scripts, publish approved scripts to the live catalogue, and test scripts through the isolated generation workflow before inspecting the resulting GLB in the built-in 3D viewer. Published generation scripts are retrieved dynamically through the HallsForge gateway, so catalogue updates do not require an APK update. The library stores script metadata and source separately from the Android client; administrative credentials and database connection details remain server-side and are not documented or embedded in the APK.
+The Android app includes a private **Creator Studio** for two administrator identities. Administrators can create drafts, edit or delete scripts, publish approved scripts to the live catalogue, and test scripts through the isolated generation workflow before inspecting the resulting GLB in the built-in 3D viewer. Published generation scripts are retrieved dynamically, so catalogue updates do not require an APK update. The library stores script metadata and source separately from the Android client; administrative credentials and database connection details remain server-side and are not documented or embedded in the APK.
 
-## Android generator app and HallsForge gateway
+## Android generator app
 
-The `android/` project is the native HallsForge generator interface: paste a Python script, tap Generate, watch GitHub Actions step progress and the live shimmer, inspect the returned GLB in the interactive 3D preview, then export it to Downloads. The preview uses Google's `<model-viewer>` 4.4.0 renderer inside the native Android app's WebView; it is not a separate web application.
-
-The APK calls the HallsForge gateway. The gateway holds the private GitHub Actions credential server-side, dispatches [`.github/workflows/generate-asset.yml`](.github/workflows/generate-asset.yml), polls generation and streams the GLB back. The APK never receives or stores a GitHub token.
+The `android/` project is the native HallsForge generator interface: paste a Python script, tap Generate, follow generation progress, inspect the returned GLB in the interactive 3D preview, then export it to Downloads. The preview uses Google's `<model-viewer>` 4.4.0 renderer inside the native Android app's WebView; it is not a separate web application.
 
 ## License
 
