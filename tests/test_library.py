@@ -130,3 +130,30 @@ def test_database_url_is_required_and_must_be_postgres(monkeypatch):
     with pytest.raises(Exception) as invalid:
         library._database_url()
     assert getattr(invalid.value, "status_code", None) == 503
+
+
+
+def test_two_admin_identities_can_authenticate_independently(monkeypatch):
+    monkeypatch.setenv("HALLSFORGE_ADMIN_1_TOKEN", "first-private-token")
+    monkeypatch.setenv("HALLSFORGE_ADMIN_1_NAME", "Owner")
+    monkeypatch.setenv("HALLSFORGE_ADMIN_2_TOKEN", "second-private-token")
+    monkeypatch.setenv("HALLSFORGE_ADMIN_2_NAME", "Co-publisher")
+
+    first = client.post(
+        "/v1/admin/session",
+        headers={"Authorization": "Bearer first-private-token"},
+    )
+    second = client.post(
+        "/v1/admin/session",
+        headers={"Authorization": "Bearer second-private-token"},
+    )
+    denied = client.post(
+        "/v1/admin/session",
+        headers={"Authorization": "Bearer wrong-token"},
+    )
+
+    assert first.status_code == 200
+    assert first.json()["administrator"] == "Owner"
+    assert second.status_code == 200
+    assert second.json()["administrator"] == "Co-publisher"
+    assert denied.status_code == 401
