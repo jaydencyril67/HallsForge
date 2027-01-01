@@ -49,7 +49,7 @@ def run_benchmarks(output: Path):
             last_error = None
             for _, edge in choices[:24]:
                 try:
-                    return bevel_edges(current, width, edges=[edge], segments=2, method="clip")
+                    return bevel_edges(current, width, edges=[edge], segments=2, method="auto")
                 except Exception as exc:
                     last_error = exc
             raise RuntimeError("No stable two-face crease was available for the bevel benchmark.") from last_error
