@@ -130,7 +130,7 @@ Supported built-in operations are listed in `hallsforge.OPERATIONS.names()`. Pyt
 | Vertex editing | Move, exact position-set and nearest-target snapping |
 | Edge editing | Edge splitting, quad-strip loop cuts and boundary-loop bridging |
 | Face editing | Planar n-gon inset, recessed depth and face extrusion |
-| Bevels | Profiled convex-solid clipping bevel with shared-vertex junctions; local multi-segment bevel on isolated interior edges of open/concave planar-faced surfaces |
+| Bevels | Profiled convex-solid clipping bevel; local multi-segment bevels on connected edges of non-planar open/concave surfaces; one-sided open-boundary bevels |
 | Subdivision | Attribute-aware Catmull-Clark subdivision with weighted feature creases |
 | UVs | Per-corner seams, LSCM connected charts, sharp-edge seam suggestions and rotated grid/shelf packing |
 | Attribute transfer | Nearest-source-triangle barycentric transfer across changed topology |
@@ -147,9 +147,9 @@ Supported built-in operations are listed in `hallsforge.OPERATIONS.names()`. Pyt
 The bevel system selects a kernel based on the source mesh:
 
 - **Closed convex solids:** clipping-plane beveling for selected edges and per-edge widths.
-- **Open or concave surfaces:** local beveling for isolated selected *interior manifold edges*, with planar adjacent polygon faces, per-edge widths and up to 32 profile segments.
+- **Open or concave surfaces:** local beveling uses edge-local tangent frames, supports connected edge junctions on non-planar polygon faces, and supports one-sided boundary bevels with a configurable normal depth.
 
-The local kernel adds a bevel strip and endpoint caps, and transfers vertex, face and corner values, including UVs. It rejects selected boundary edges, non-manifold edges, overlapping selected-edge vertices, non-planar adjacent faces, nearly coplanar folds and widths that exceed local clearance. The closed-convex clipping kernel handles multiple selected edges that meet at a shared vertex and builds their corner junctions together. Connected junctions on open or concave local-bevel surfaces remain a limitation and are rejected explicitly.
+The local kernel transfers vertex, face and corner values, including UVs. Boundary bevel depth defaults to the bevel width; set boundary_depth=0 for a flat inset band. Edges with more than two incident faces are rejected because their branching face fans do not define a unique bevel pairing. Mixed boundary/interior junctions at the same source vertex and ambiguous local tangent frames are also rejected instead of generating non-manifold geometry.
 
 ## UVs and attributes
 

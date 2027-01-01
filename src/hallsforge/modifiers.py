@@ -103,27 +103,60 @@ def _loop_corner_offsets(mesh):
     return np.cumsum([0]+[len(face) for face in mesh.faces[:-1]]).tolist()
 
 
-def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
-    """Bevel planar adjacent faces, including connected edge junctions.
+def _edge_face_frame(mesh,face_index,edge):
+    """Return an oriented local tangent normal and edge direction for one face.
 
-    Each selected edge gets its own profiled strip. Original face corners are
-    trimmed independently for every incident selected edge. At each source
-    vertex, endpoint profiles are joined into one oriented corner patch by
-    following their shared-face relationships; open profile chains close at
-    the original vertex, while closed chains form a central junction patch.
+    Non-planar polygons have no single face normal. The selected boundary edge
+    does have a local frame: average the two consistently wound triangle normals
+    formed by that edge and its neighboring polygon corners.
+    """
+    face=mesh.faces[face_index]
+    a,b=edge
+    for index,(u,v) in enumerate(zip(face,face[1:]+face[:1])):
+        if {u,v}!={a,b}:
+            continue
+        direction=1 if (u,v)==(a,b) else -1
+        previous=mesh.vertices[face[index-1]]
+        first=mesh.vertices[u]
+        second=mesh.vertices[v]
+        following=mesh.vertices[face[(index+2)%len(face)]]
+        candidates=[]
+        first_normal=np.cross(second-first,following-first)
+        second_normal=np.cross(first-previous,second-previous)
+        for normal in (first_normal,second_normal):
+            length=float(np.linalg.norm(normal))
+            if length>1e-12:
+                candidates.append(normal/length)
+        if not candidates:
+            raise GeometryError(
+                f"Face {face_index} has no stable local normal along edge {edge}."
+            )
+        if len(candidates)==2:
+            if float(np.dot(candidates[0],candidates[1]))<=1e-5:
+                raise GeometryError(
+                    f"Face {face_index} has an ambiguous local tangent frame along edge {edge}."
+                )
+            normal=candidates[0]+candidates[1]
+            normal/=np.linalg.norm(normal)
+        else:
+            normal=candidates[0]
+        return normal,direction
+    raise GeometryError(f"Edge {edge} is not present in face {face_index}.")
+
+
+def _local_bevel(mesh,widths,chosen,segments,profile,tolerance,
+                 boundary_depth=None):
+    """Bevel connected edge selections on open or concave polygon surfaces.
+
+    Interior edges use the two local tangent frames adjoining the edge.
+    Boundary edges use a one-sided rounded inset, with default depth equal to
+    bevel width. Non-planar n-gons are supported because bevel direction is
+    computed from the selected edge, not from a global face normal.
     """
     adjacency=face_adjacency(mesh)
     selected=[]
     edge_records={}
     offsets=_loop_corner_offsets(mesh)
-    face_normals=[]
-    for fi,face in enumerate(mesh.faces):
-        points=mesh.vertices[np.asarray(face)]
-        normal=_face_normal(points)
-        scale=max(float(np.ptp(points,axis=0).max()),1.0)
-        if np.max(np.abs((points-points[0])@normal))>tolerance*10*scale:
-            raise GeometryError(f"Local bevel requires planar face polygons; face {fi} is non-planar.")
-        face_normals.append(normal)
 
     for raw in chosen:
         if len(raw)!=2:
@@ -133,31 +166,69 @@ def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
             raise GeometryError(f"Bevel edge {edge} was selected more than once.")
         if edge not in adjacency:
             raise GeometryError(f"Edge {edge} is not part of this mesh.")
-        if len(adjacency[edge])!=2:
-            raise GeometryError(f"Local bevel requires an interior manifold edge; {edge} has {len(adjacency[edge])} incident faces.")
+        incident=adjacency[edge]
+        if len(incident)>2:
+            raise GeometryError(
+                f"Local bevel cannot safely resolve edge {edge}: "
+                f"{len(incident)} incident faces form a branching non-manifold fan."
+            )
+        if len(incident)==0:
+            raise GeometryError(f"Edge {edge} has no incident faces.")
         a,b=edge
         value=widths[edge]
         if not np.isfinite(value) or value<=0:
             raise GeometryError(f"Bevel width for edge {edge} must be positive and finite.")
-        face_a,face_b=adjacency[edge]
-        def oriented_edge(face):
-            for x,y in zip(face,face[1:]+face[:1]):
-                if (x,y)==(a,b):
-                    return 1
-                if (x,y)==(b,a):
-                    return -1
-            return 0
-        direction_a=oriented_edge(mesh.faces[face_a])
-        direction_b=oriented_edge(mesh.faces[face_b])
-        if direction_a==0 or direction_b==0 or direction_a==direction_b:
-            raise GeometryError(f"Bevel edge {edge} has inconsistent adjacent-face winding.")
         axis=mesh.vertices[b]-mesh.vertices[a]
         length=float(np.linalg.norm(axis))
         if length<1e-12:
             raise GeometryError(f"Bevel edge {edge} has zero length.")
         axis/=length
-        inward_a=np.cross(face_normals[face_a],axis*direction_a)
-        inward_b=np.cross(face_normals[face_b],axis*direction_b)
+
+        if len(incident)==1:
+            fa=incident[0]
+            normal,direction=_edge_face_frame(mesh,fa,edge)
+            inward=np.cross(normal,axis*direction)
+            inward_length=float(np.linalg.norm(inward))
+            if inward_length<1e-12:
+                raise GeometryError(f"Boundary bevel edge {edge} has no stable inward direction.")
+            inward/=inward_length
+            depth=value if boundary_depth is None else float(boundary_depth)
+            if not np.isfinite(depth) or depth<0:
+                raise GeometryError("boundary_depth must be finite and non-negative.")
+            shortest=min(
+                float(np.linalg.norm(mesh.vertices[v]-mesh.vertices[other]))
+                for v in edge
+                for other in mesh.faces[fa]
+                if other!=v and tuple(sorted((v,other)))!=edge
+            )
+            if value>=0.5*shortest:
+                raise GeometryError(
+                    f"Boundary bevel width for edge {edge} is too large for its adjacent face edges."
+                )
+            layers_a=[]
+            layers_b=[]
+            for layer in range(segments+1):
+                t=0.0 if layer==0 else 1.0 if layer==segments else _profile_parameter(layer/segments,profile)
+                angle=0.5*np.pi*t
+                offset=value*(1.0-np.cos(angle))*inward+depth*np.sin(angle)*normal
+                layers_a.append(mesh.vertices[a]+offset)
+                layers_b.append(mesh.vertices[b]+offset)
+            record={
+                "edge":edge,"a":a,"b":b,"fa":fa,"fb":None,
+                "dir":direction,"boundary":True,
+                "layers_a":layers_a,"layers_b":layers_b,
+            }
+            selected.append(record)
+            edge_records[edge]=record
+            continue
+
+        fa,fb=incident
+        normal_a,direction_a=_edge_face_frame(mesh,fa,edge)
+        normal_b,direction_b=_edge_face_frame(mesh,fb,edge)
+        if direction_a==direction_b:
+            raise GeometryError(f"Bevel edge {edge} has inconsistent adjacent-face winding.")
+        inward_a=np.cross(normal_a,axis*direction_a)
+        inward_b=np.cross(normal_b,axis*direction_b)
         inward_a/=np.linalg.norm(inward_a)
         inward_b/=np.linalg.norm(inward_b)
         cosine=float(np.clip(np.dot(inward_a,inward_b),-1.0,1.0))
@@ -182,11 +253,9 @@ def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
                 layers.append(mesh.vertices[endpoint]+offset)
             endpoint_layers.append(layers)
 
-        # A face may have selected edges meeting at one corner. Their trims
-        # must leave a positive-width face section rather than crossing.
         shortest=min(
-            np.linalg.norm(mesh.vertices[v]-mesh.vertices[other])
-            for fi in (face_a,face_b)
+            float(np.linalg.norm(mesh.vertices[v]-mesh.vertices[other]))
+            for fi in (fa,fb)
             for v in edge
             for other in mesh.faces[fi]
             if other!=v and tuple(sorted((v,other)))!=edge
@@ -194,12 +263,25 @@ def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
         if value>=0.5*shortest:
             raise GeometryError(f"Bevel width for edge {edge} is too large for its adjacent face edges.")
         record={
-            "edge":edge,"a":a,"b":b,"fa":face_a,"fb":face_b,
-            "dir":direction_a,"layers_a":endpoint_layers[0],
-            "layers_b":endpoint_layers[1],
+            "edge":edge,"a":a,"b":b,"fa":fa,"fb":fb,
+            "dir":direction_a,"boundary":False,
+            "layers_a":endpoint_layers[0],"layers_b":endpoint_layers[1],
         }
         selected.append(record)
         edge_records[edge]=record
+
+    # Mixed open/closed profile chains need a separate junction construction.
+    selected_by_vertex={}
+    for record in selected:
+        for vertex in record["edge"]:
+            selected_by_vertex.setdefault(vertex,[]).append(record)
+    for vertex,records in selected_by_vertex.items():
+        if any(record["boundary"] for record in records) and any(
+            not record["boundary"] for record in records
+        ):
+            raise GeometryError(
+                f"Mixed boundary/interior bevel junction at vertex {vertex} is ambiguous."
+            )
 
     vertices=list(mesh.vertices.copy())
     vertex_sources=[]
@@ -222,17 +304,28 @@ def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
             (record["b"],record["layers_b"],"ids_b")
         ):
             ids=[]
-            for layer,point in enumerate(layers):
+            first_layer=1 if record["boundary"] else 0
+            if record["boundary"]:
+                ids.append(endpoint)
+            for layer in range(first_layer,len(layers)):
                 vertex_id=len(vertices)
                 ids.append(vertex_id)
-                vertices.append(point)
+                vertices.append(layers[layer])
                 vertex_sources.append(endpoint)
-                corner_spec_by_id[vertex_id]=(
-                    source_corner(record["fa"],endpoint),
-                    source_corner(record["fb"],endpoint),
-                    layer/segments,
-                )
+                if not record["boundary"]:
+                    corner_spec_by_id[vertex_id]=(
+                        source_corner(record["fa"],endpoint),
+                        source_corner(record["fb"],endpoint),
+                        layer/segments,
+                    )
             record[key]=ids
+
+        if record["boundary"]:
+            record["face_endpoint_ids"]={
+                (record["fa"],record["a"]):record["ids_a"][-1],
+                (record["fa"],record["b"]):record["ids_b"][-1],
+            }
+            continue
 
         record["face_endpoint_ids"]={
             (record["fa"],record["a"]):record["ids_a"][0],
@@ -241,7 +334,6 @@ def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
             (record["fb"],record["b"]):record["ids_b"][-1],
         }
 
-        # Arc direction is the reverse of the shared bevel-strip edge.
         if record["dir"]==1:
             endpoint_arcs.setdefault(record["a"],[]).append({
                 "ids":list(reversed(record["ids_a"])),
@@ -269,8 +361,6 @@ def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
     face_sources=[]
     corner_sources=[]
 
-    # Rebuild every source face with an incoming and outgoing trim at each
-    # selected corner. Two selected edges can therefore share one face corner.
     for fi,face in enumerate(mesh.faces):
         rebuilt=[]
         rebuilt_sources=[]
@@ -301,6 +391,10 @@ def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
             cleaned_sources.pop()
         if len(set(cleaned))<3:
             raise GeometryError(f"Connected bevel trims collapse source face {fi}.")
+        for local,vertex_id in enumerate(cleaned):
+            next_id=cleaned[(local+1)%len(cleaned)]
+            if np.linalg.norm(vertices[vertex_id]-vertices[next_id])<=tolerance:
+                raise GeometryError(f"Connected bevel trims collapse an edge of source face {fi}.")
         faces.append(tuple(cleaned))
         face_sources.append(fi)
         corner_sources.extend(cleaned_sources)
@@ -311,6 +405,24 @@ def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
     for record in selected:
         a,b,fa,fb=record["a"],record["b"],record["fa"],record["fb"]
         ca_fa,cb_fa=source_corner(fa,a),source_corner(fa,b)
+        if record["boundary"]:
+            for layer in range(segments):
+                a0,a1=record["ids_a"][layer:layer+2]
+                b0,b1=record["ids_b"][layer:layer+2]
+                if record["dir"]==1:
+                    quad=(a0,b0,b1,a1)
+                    source_ids=(ca_fa,cb_fa,cb_fa,ca_fa)
+                else:
+                    quad=(b0,a0,a1,b1)
+                    source_ids=(cb_fa,ca_fa,ca_fa,cb_fa)
+                faces.append(quad)
+                face_sources.append(None)
+                generated_face_sources.append((fa,fa,(layer+0.5)/segments))
+                generated_corner_specs.extend(
+                    (source_id,source_id,0.0) for source_id in source_ids
+                )
+            continue
+
         ca_fb,cb_fb=source_corner(fb,a),source_corner(fb,b)
         for layer in range(segments):
             t0=layer/segments
@@ -335,8 +447,6 @@ def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
                 pair=(ca_fa,ca_fb) if vertex==a else (cb_fa,cb_fb)
                 generated_corner_specs.append((pair[0],pair[1],layer_t))
 
-    # Connected profile arcs form directed paths through shared source faces.
-    # Open paths close against the original vertex; cycles become one junction.
     for vertex,arcs in endpoint_arcs.items():
         start_lookup={}
         for index,arc in enumerate(arcs):
@@ -389,7 +499,9 @@ def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
             faces.append(tuple(patch))
             face_sources.append(None)
             first_record=arcs[chain[0]]["record"]
-            generated_face_sources.append((first_record["fa"],first_record["fb"],0.5))
+            generated_face_sources.append((
+                first_record["fa"],first_record["fb"],0.5
+            ))
             for vertex_id in patch:
                 if vertex_id==vertex:
                     endpoint=arcs[chain[0]]["endpoint"]
@@ -430,14 +542,17 @@ def _local_bevel(mesh,widths,chosen,segments,profile,tolerance):
 
 
 def bevel_edges(mesh: Mesh,width,edges=None,tolerance=1e-8,segments=1,
-                profile=0.5,method="auto"):
+                profile=0.5,method="auto",boundary_depth=None):
     """Bevel selected edges using a convex clip kernel or a local concave/open kernel.
 
-    The auto kernel retains the clipping construction for closed convex solids.
-    Other surfaces use the local kernel, which supports connected selections of
-    interior manifold edges on planar open/concave faces. Boundary edges and
-    ambiguous vertex fans are rejected rather than generating non-manifold
-    geometry.
+    The auto kernel retains clipping for closed convex solids. The local kernel
+    uses edge-local tangent frames, supports connected interior selections on
+    non-planar polygons, and supports one-sided open-boundary bevels.
+    Edges with more than two incident faces and ambiguous mixed boundary/interior
+    junctions are rejected rather than generating non-manifold geometry.
+
+    boundary_depth controls the normal displacement of boundary bevels. It
+    defaults to the bevel width; zero produces a flat inset band.
     """
     if int(segments)!=segments or segments<1 or segments>32:
         raise GeometryError("Bevel segments must be an integer from 1 to 32.")
@@ -447,6 +562,10 @@ def bevel_edges(mesh: Mesh,width,edges=None,tolerance=1e-8,segments=1,
         raise GeometryError("Bevel tolerance must be positive and finite.")
     if method not in ("auto","clip","local"):
         raise GeometryError("Bevel method must be 'auto', 'clip', or 'local'.")
+    if boundary_depth is not None and (
+        not np.isfinite(boundary_depth) or boundary_depth < 0
+    ):
+        raise GeometryError("boundary_depth must be finite and non-negative.")
     adjacency=face_adjacency(mesh)
     if isinstance(width,dict):
         widths={tuple(sorted(map(int,key))):float(value) for key,value in width.items()}
@@ -476,7 +595,10 @@ def bevel_edges(mesh: Mesh,width,edges=None,tolerance=1e-8,segments=1,
     if method=="clip" and not (closed_manifold and convex):
         raise GeometryError("The clip bevel method requires a closed, outward-wound convex mesh.")
     if method=="local" or (method=="auto" and not (closed_manifold and convex)):
-        return _local_bevel(mesh,widths,chosen,int(segments),float(profile),float(tolerance))
+        return _local_bevel(
+            mesh,widths,chosen,int(segments),float(profile),float(tolerance),
+            boundary_depth=boundary_depth,
+        )
 
     normals=[_face_normal(mesh.vertices[np.asarray(face)]) for face in mesh.faces]
     planes=[]

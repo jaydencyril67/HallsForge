@@ -238,3 +238,47 @@ def test_local_bevel_closes_three_edge_junction_into_one_corner_patch():
     assert report["non_manifold_edge_count"] == 0
     assert report["orientation_conflict_count"] == 0
     assert result.face_count > source.face_count
+
+
+
+def test_local_bevel_uses_edge_local_frames_on_non_planar_adjacent_faces():
+    vertices = np.asarray([
+        [0.0, 0.0, 0.0], [1.0, 0.0, 0.0],
+        [1.0, 1.0, 0.25], [0.0, 1.0, 0.0],
+        [0.0, 0.0, -1.0], [0.0, 1.0, -0.8],
+    ])
+    source = Mesh(vertices, [(0, 1, 2, 3), (1, 0, 4, 5)])
+    result = bevel_edges(
+        source, 0.08, edges=[(0, 1)], segments=3, method="local"
+    )
+    report = topology_report(result)
+    assert report["is_manifold"]
+    assert report["is_consistently_oriented"]
+    assert report["non_manifold_edge_count"] == 0
+    assert report["orientation_conflict_count"] == 0
+    assert result.vertex_count > source.vertex_count
+
+
+def test_local_bevel_supports_one_sided_open_boundary_edge():
+    source = plane(width=2, depth=2)
+    boundary_edge = topology_report(source)["boundary_edges"][0]
+    result = bevel_edges(
+        source, 0.1, edges=[boundary_edge], segments=3,
+        method="local", boundary_depth=0.06,
+    )
+    report = topology_report(result)
+    assert report["is_manifold"]
+    assert report["is_consistently_oriented"]
+    assert report["boundary_edge_count"] > 0
+    assert result.vertex_count > source.vertex_count
+    assert result.face_count == source.face_count + 3
+
+
+def test_local_bevel_rejects_branching_non_manifold_edge_fan():
+    vertices = np.asarray([
+        [0.0, 0.0, 0.0], [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0],
+    ])
+    source = Mesh(vertices, [(0, 1, 2), (1, 0, 3), (0, 1, 4)])
+    with pytest.raises(GeometryError, match="branching non-manifold fan"):
+        bevel_edges(source, 0.05, edges=[(0, 1)], method="local")
