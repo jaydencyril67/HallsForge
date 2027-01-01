@@ -1688,6 +1688,25 @@ private object HallsForgeGatewayClient {
     }
 }
 
+private fun saveToDownloads(context: Context, source: File, fileName: String): Uri {
+    val values = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+        put(MediaStore.MediaColumns.MIME_TYPE, "model/gltf-binary")
+        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/HallsForge")
+    }
+    val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        ?: throw IllegalStateException("Android could not create the download file.")
+    try {
+        context.contentResolver.openOutputStream(uri)?.use { output ->
+            source.inputStream().use { input -> input.copyTo(output) }
+        } ?: throw IllegalStateException("Android could not open the download destination.")
+        return uri
+    } catch (exception: Exception) {
+        context.contentResolver.delete(uri, null, null)
+        throw exception
+    }
+}
+
 private const val SAMPLE_SCRIPT = """from hallsforge import Mesh, export_glb
 
 # Build a simple test object.
