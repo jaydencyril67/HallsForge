@@ -112,3 +112,40 @@ def test_export_keeps_different_world_shading_as_separate_geometry(tmp_path):
 
     assert len(loaded.geometry) == 2
     assert len(loaded.graph.nodes_geometry) == 2
+
+
+
+def test_scene_mesh_pool_never_merges_different_uv_seams():
+    base = Mesh.cube()
+    left = Mesh(
+        base.vertices, base.faces,
+        corner_uvs=np.zeros((base.corner_count, 2), dtype=np.float64),
+    )
+    right = Mesh(
+        base.vertices, base.faces,
+        corner_uvs=np.ones((base.corner_count, 2), dtype=np.float64),
+    )
+    scene = Scene("UV-safe sharing", share_identical_meshes=True)
+    first, second = SceneNode("UV left", left), SceneNode("UV right", right)
+    scene.add(first)
+    scene.add(second)
+    assert first.mesh is not second.mesh
+
+
+def test_export_does_not_share_components_with_different_uv_seams(tmp_path):
+    base = Mesh.cube()
+    left = Mesh(
+        base.vertices, base.faces,
+        corner_uvs=np.zeros((base.corner_count, 2), dtype=np.float64),
+    )
+    right = Mesh(
+        base.vertices, base.faces,
+        corner_uvs=np.ones((base.corner_count, 2), dtype=np.float64),
+    )
+    scene = Scene("UV-preserving export")
+    scene.add(SceneNode("UV left", left, translation_matrix((-5, 0, 0))))
+    scene.add(SceneNode("UV right", right, translation_matrix((5, 0, 0))))
+
+    path = export_scene_glb(scene, tmp_path / "uv_safe.glb")
+    loaded = trimesh.load(path, force="scene")
+    assert len(loaded.geometry) == 2
