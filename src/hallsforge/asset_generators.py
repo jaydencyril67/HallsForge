@@ -14,7 +14,7 @@ import numpy as np
 from .errors import GeometryError
 from .finishing import polish_mesh
 from .mesh import Mesh
-from .scene import Scene, SceneNode, _mesh_fingerprint
+from .scene import Scene, SceneNode, _mesh_fingerprint, _same_mesh_data
 from .transforms import compose_transform
 from .uv import unwrap_uv
 
@@ -46,10 +46,14 @@ def _add_mesh(scene, name, mesh, position=(0, 0, 0), rotation=(0, 0, 0)):
         # the completed result so repeated components skip the expensive
         # unwrap while retaining exactly the same UV coordinates.
         cache_key = _mesh_fingerprint(mesh)
-        mapped = scene._uv_mesh_cache.get(cache_key)
+        mapped = None
+        for source_mesh, cached_mesh in scene._uv_mesh_cache.get(cache_key, ()):
+            if _same_mesh_data(source_mesh, mesh):
+                mapped = cached_mesh
+                break
         if mapped is None:
             mapped = unwrap_uv(mesh, padding=0.025)
-            scene._uv_mesh_cache[cache_key] = mapped
+            scene._uv_mesh_cache.setdefault(cache_key, []).append((mesh, mapped))
     else:
         mapped = unwrap_uv(mesh, padding=0.025)
     node = SceneNode(
