@@ -175,9 +175,10 @@ def test_curved_geometry_gets_continuous_directional_clay_values(tmp_path):
     data = target.read_bytes()
     binary_start = 20 + struct.unpack_from("<I", data, 12)[0] + 8
     offset = binary_start + buffer_view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
-    values = np.frombuffer(
-        data, dtype="<f4", count=accessor["count"] * 4, offset=offset
+    packed_values = np.frombuffer(
+        data, dtype=np.uint8, count=accessor["count"] * 4, offset=offset
     ).reshape((-1, 4))
+    values = packed_values.astype(np.float32) / 255.0
 
     assert len(np.unique(np.round(values[:, :3], 4), axis=0)) > 20
     assert float(np.ptp(values[:, :3].mean(axis=1))) > 0.08

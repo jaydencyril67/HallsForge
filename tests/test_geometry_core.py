@@ -55,7 +55,7 @@ def test_glb_exports_custom_vertex_face_corner_streams_and_tangents(tmp_path):
         face_attributes={"material_id":np.arange(source.face_count,dtype=np.uint16)},
         corner_attributes={"color":np.tile([0.2,0.4,0.8],(source.corner_count,1))})
     source=unwrap_uv(source)
-    path=export_glb(source,tmp_path/"custom_streams.glb")
+    path=export_glb(source,tmp_path/"custom_streams.glb",include_tangents=True)
     root=_glb_json(path)
     attrs=root["meshes"][0]["primitives"][0]["attributes"]
     assert "_HF_VERTEX_WEIGHT" in attrs
