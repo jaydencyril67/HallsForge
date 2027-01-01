@@ -10,9 +10,10 @@ import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
+from importlib.metadata import version as package_version
 
 router = APIRouter()
-ENGINE_VERSION = "0.12.0"
+ENGINE_VERSION = package_version("hallsforge")
 TABLE = "public.hallsforge_library_scripts"
 MAX_SCRIPT_BYTES = 48 * 1024
 SLUG_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
