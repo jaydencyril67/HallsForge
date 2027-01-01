@@ -34,10 +34,14 @@ def test_specialised_asset_generators_return_uv_mapped_editable_scenes(kind, tmp
     document = _glb_json(target)
     assert "images" not in document
     assert "textures" not in document
-    assert document["materials"][0]["name"] == "HallsForge Neutral Clay"
+    assert "materials" not in document
+    assert "textures" not in document
+    assert "images" not in document
     for mesh_record in document["meshes"]:
         for primitive in mesh_record["primitives"]:
             assert "TEXCOORD_0" in primitive["attributes"]
+            assert "COLOR_0" in primitive["attributes"]
+            assert "material" not in primitive
 
 
 def test_asset_generator_rejects_unknown_names():
