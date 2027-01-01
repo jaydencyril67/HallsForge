@@ -220,7 +220,10 @@ def test_default_forge_door_migrates_builtins_and_refreshes_only_untouched_stock
     assert "continuous hinge pin" in script
     assert "compression seal" in script
     assert "sprung latch bolt" in script
-    assert 'export_scene_glb(scene, "output.glb")' in script
+    assert "export_scene_glb(" in script
+    assert "include_normals=True" in script
+    assert "include_tangents=False" in script
+    assert "include_custom_attributes=False" in script
 
 
 def test_gateway_startup_attempts_default_library_seed(monkeypatch):
