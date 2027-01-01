@@ -166,3 +166,42 @@ def test_script_normalization_preserves_nested_python_indentation():
     source = "                if True:" + chr(10) + "                    print('nested')" + chr(10)
     expected = "if True:" + chr(10) + "    print('nested')" + chr(10)
     assert library._normalize_script(source) == expected
+
+
+
+def test_default_forge_door_is_seeded_once_without_overwriting_edits(monkeypatch):
+    import asyncio
+
+    saved = {}
+
+    async def fake_query(sql, params=(), *, returning=True):
+        saved.update({"sql": sql, "params": params})
+        return [{"slug": "forge-door"}]
+
+    monkeypatch.setattr(library, "_query", fake_query)
+    result = asyncio.run(library.ensure_default_library_scripts())
+
+    assert result == [{"slug": "forge-door"}]
+    assert "ON CONFLICT (slug) DO NOTHING" in saved["sql"]
+    assert "DO UPDATE" not in saved["sql"]
+    assert saved["params"][0:3] == ("forge-door", "Forge Door", "Architecture")
+    assert saved["params"][5] == ENGINE_VERSION
+    assert saved["params"][6:8] == (True, 5)
+    script = saved["params"][4]
+    assert script.startswith('"""Forge Door')
+    assert "surface_relief(" in script
+    assert "surface_grooves(" in script
+    assert "export_scene_glb(scene, \"output.glb\")" in script
+
+
+def test_gateway_startup_attempts_default_library_seed(monkeypatch):
+    seeded = []
+
+    async def fake_seed():
+        seeded.append(True)
+        return [{"slug": "forge-door"}]
+
+    monkeypatch.setattr(gateway, "ensure_default_library_scripts", fake_seed)
+    with TestClient(gateway.app):
+        pass
+    assert seeded == [True]
