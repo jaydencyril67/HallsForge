@@ -142,54 +142,130 @@ def compute_corner_normals(mesh: Mesh, *, sharp_edges=None, split_angle_degrees=
 def compute_tangents(mesh: Mesh, normals=None):
     """Return per-corner tangent vectors as (x, y, z, handedness).
 
-    UV seams are kept split by accumulating on geometric-vertex/UV pairs.
+    UV seams remain split by geometric-vertex/UV pairs. Triangle derivatives
+    and seam-group accumulation are vectorized to avoid Python work per corner.
+    Degenerate UV triangles use a stable perpendicular fallback frame.
     """
     if mesh.corner_uvs is None and mesh.uvs is None:
         raise GeometryError("Tangent generation requires vertex or corner UV coordinates.")
-    corner_normals=(compute_corner_normals(mesh,split_angle_degrees=180.0)
-                    if normals is None else np.asarray(normals,dtype=float))
-    if corner_normals.shape==(mesh.vertex_count,3):
-        corner_normals=corner_normals[np.asarray([v for f in mesh.faces for v in f])]
-    if corner_normals.shape!=(mesh.corner_count,3) or not np.isfinite(corner_normals).all():
-        raise GeometryError(f"Normals must have shape ({mesh.corner_count}, 3) or ({mesh.vertex_count}, 3).")
-    corner_uv=(mesh.corner_uvs if mesh.corner_uvs is not None else
-               np.vstack([mesh.uvs[np.asarray(face)] for face in mesh.faces]))
-    triangles=mesh.triangulated_faces()
-    loop_triangles=mesh.triangulated_corner_indices()
-    tangent_sum={}
-    bitangent_sum={}
-    corner_vertices=np.asarray([v for face in mesh.faces for v in face],dtype=int)
-    for triangle,loops in zip(triangles,loop_triangles):
-        p0,p1,p2=mesh.vertices[triangle]
-        uv0,uv1,uv2=corner_uv[loops]
-        edge1,edge2=p1-p0,p2-p0
-        delta1,delta2=uv1-uv0,uv2-uv0
-        determinant=float(delta1[0]*delta2[1]-delta1[1]*delta2[0])
-        if abs(determinant)<1e-12:
-            continue
-        reciprocal=1.0/determinant
-        tangent=(edge1*delta2[1]-edge2*delta1[1])*reciprocal
-        bitangent=(edge2*delta1[0]-edge1*delta2[0])*reciprocal
-        for loop in loops:
-            vertex=int(corner_vertices[loop])
-            uv=corner_uv[loop]
-            key=(vertex,round(float(uv[0]),9),round(float(uv[1]),9))
-            tangent_sum[key]=tangent_sum.get(key,np.zeros(3))+tangent
-            bitangent_sum[key]=bitangent_sum.get(key,np.zeros(3))+bitangent
-    output=np.zeros((mesh.corner_count,4),dtype=float)
-    for loop,(vertex,uv,normal) in enumerate(zip(corner_vertices,corner_uv,corner_normals)):
-        key=(int(vertex),round(float(uv[0]),9),round(float(uv[1]),9))
-        tangent=tangent_sum.get(key)
-        bitangent=bitangent_sum.get(key)
-        if tangent is None or np.linalg.norm(tangent)<1e-12:
-            reference=np.eye(3)[int(np.argmin(np.abs(normal)))]
-            tangent=np.cross(reference,normal)
-        tangent=tangent-normal*np.dot(normal,tangent)
-        length=np.linalg.norm(tangent)
-        if length<1e-12:
-            raise GeometryError("Could not construct a stable tangent frame.")
-        tangent/=length
-        handedness=1.0 if bitangent is None or np.dot(np.cross(normal,tangent),bitangent)>=0 else -1.0
-        output[loop,:3]=tangent
-        output[loop,3]=handedness
-    return output
+    corner_normals = (
+        compute_corner_normals(mesh, split_angle_degrees=180.0)
+        if normals is None else np.asarray(normals, dtype=float)
+    )
+    if corner_normals.shape == (mesh.vertex_count, 3):
+        corner_normals = corner_normals[
+            np.fromiter(
+                (vertex for face in mesh.faces for vertex in face),
+                dtype=np.int64,
+                count=mesh.corner_count,
+            )
+        ]
+    if (
+        corner_normals.shape != (mesh.corner_count, 3)
+        or not np.isfinite(corner_normals).all()
+    ):
+        raise GeometryError(
+            f"Normals must have shape ({mesh.corner_count}, 3) "
+            f"or ({mesh.vertex_count}, 3)."
+        )
+
+    corner_uv = (
+        mesh.corner_uvs
+        if mesh.corner_uvs is not None
+        else np.vstack([mesh.uvs[np.asarray(face)] for face in mesh.faces])
+    )
+    corner_vertices = np.fromiter(
+        (vertex for face in mesh.faces for vertex in face),
+        dtype=np.int64,
+        count=mesh.corner_count,
+    )
+    triangles = mesh.triangulated_faces()
+    loop_triangles = mesh.triangulated_corner_indices()
+
+    # Compute the tangent frame for every UV triangle in one NumPy pass.
+    triangle_positions = mesh.vertices[triangles]
+    triangle_uvs = corner_uv[loop_triangles]
+    edge1 = triangle_positions[:, 1] - triangle_positions[:, 0]
+    edge2 = triangle_positions[:, 2] - triangle_positions[:, 0]
+    delta1 = triangle_uvs[:, 1] - triangle_uvs[:, 0]
+    delta2 = triangle_uvs[:, 2] - triangle_uvs[:, 0]
+    determinants = (
+        delta1[:, 0] * delta2[:, 1] - delta1[:, 1] * delta2[:, 0]
+    )
+    valid = np.abs(determinants) >= 1e-12
+
+    triangle_tangents = np.zeros((len(triangles), 3), dtype=float)
+    triangle_bitangents = np.zeros((len(triangles), 3), dtype=float)
+    if np.any(valid):
+        reciprocal = 1.0 / determinants[valid]
+        triangle_tangents[valid] = (
+            edge1[valid] * delta2[valid, 1, None]
+            - edge2[valid] * delta1[valid, 1, None]
+        ) * reciprocal[:, None]
+        triangle_bitangents[valid] = (
+            edge2[valid] * delta1[valid, 0, None]
+            - edge1[valid] * delta2[valid, 0, None]
+        ) * reciprocal[:, None]
+
+    # A corner belongs to a group only when both its geometric vertex and
+    # rounded UV coordinate match. This preserves tangent discontinuities at
+    # seams without duplicating shared positions in the source mesh.
+    group_keys = np.column_stack((
+        corner_vertices,
+        np.round(corner_uv, 9),
+    ))
+    _, group_ids = np.unique(group_keys, axis=0, return_inverse=True)
+    group_count = int(group_ids.max()) + 1
+
+    valid_loop_ids = loop_triangles[valid].reshape(-1)
+    valid_group_ids = group_ids[valid_loop_ids]
+    tangent_contributions = np.repeat(triangle_tangents[valid], 3, axis=0)
+    bitangent_contributions = np.repeat(triangle_bitangents[valid], 3, axis=0)
+
+    tangent_sums = np.column_stack([
+        np.bincount(
+            valid_group_ids,
+            weights=tangent_contributions[:, axis],
+            minlength=group_count,
+        )
+        for axis in range(3)
+    ])
+    bitangent_sums = np.column_stack([
+        np.bincount(
+            valid_group_ids,
+            weights=bitangent_contributions[:, axis],
+            minlength=group_count,
+        )
+        for axis in range(3)
+    ])
+
+    output_tangents = tangent_sums[group_ids].copy()
+    output_bitangents = bitangent_sums[group_ids]
+    output_tangents -= corner_normals * np.einsum(
+        "ij,ij->i", corner_normals, output_tangents
+    )[:, None]
+
+    lengths = np.linalg.norm(output_tangents, axis=1)
+    unstable = lengths < 1e-12
+    if np.any(unstable):
+        # Choose the least-parallel basis axis to construct a stable tangent.
+        reference = np.eye(3)[
+            np.argmin(np.abs(corner_normals[unstable]), axis=1)
+        ]
+        fallback = np.cross(reference, corner_normals[unstable])
+        fallback -= corner_normals[unstable] * np.einsum(
+            "ij,ij->i", corner_normals[unstable], fallback
+        )[:, None]
+        output_tangents[unstable] = fallback
+        lengths[unstable] = np.linalg.norm(fallback, axis=1)
+
+    if np.any(lengths < 1e-12) or not np.isfinite(lengths).all():
+        raise GeometryError("Could not construct a stable tangent frame.")
+    output_tangents /= lengths[:, None]
+
+    orientation = np.einsum(
+        "ij,ij->i", np.cross(corner_normals, output_tangents),
+        output_bitangents,
+    )
+    handedness = np.where(orientation >= 0.0, 1.0, -1.0)
+    return np.column_stack((output_tangents, handedness))
