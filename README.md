@@ -16,6 +16,9 @@ HallsForge is a Blender-independent, modular Python engine for constructing, edi
 | Sculpting | Local draw, inflate, grab, smooth, flatten and pinch brushes with radial falloff, vertex masks and optional boundary protection |
 | Retopology projection | Project a hand-authored target mesh onto a reference surface using closest-triangle projection and a maximum-distance guard |
 | Retopology relaxation | Tangential vertex-spacing relaxation with reprojection, boundary locking and face-flip rejection |
+| Automatic quad remeshing | Surface-nets voxel remeshing that generates a new all-quad surface from a closed solid |
+| Dynamic-topology sculpting | Optional local triangle refinement around a brush before deformation, with bounded detail and vertex budgets |
+| Mesh simplification | Area-weighted quadric-error collapse with topology, winding, boundary, feature and normal guards |
 | Procedural integration | `modifier.sculpt`, `geometry.retopo_project` and `geometry.retopo_relax` are available in node graphs |
 
 Feature-aware subdivision:
@@ -94,6 +97,28 @@ Save an editable procedural graph:
     project = GeometryProject(graph, output_node=output)
     save_project(project, "my_asset.hfp")
 
+Automatic quad remeshing:
+
+    from hallsforge import Mesh, remesh_quads
+
+    quad_mesh = remesh_quads(Mesh.cube(), pitch=0.12)
+
+The quad remesher builds a surface-net dual mesh from a filled voxel field. It requires a closed, consistently oriented solid; use a smaller pitch for more detail. Ambiguous or non-manifold voxel configurations are rejected rather than exported as broken geometry.
+
+Dynamic-topology sculpting:
+
+    from hallsforge import sculpt_brush, uv_sphere
+
+    detailed = sculpt_brush(
+        uv_sphere(), center=(0.0, 0.0, 0.5), radius=0.7,
+        brush="draw", strength=0.05, dynamic_topology=True,
+        detail_size=0.08, max_subdivisions=3,
+    )
+
+Dynamic topology is opt-in. It refines long triangles near the active brush region before applying the stroke, transfers existing mesh domains and interpolates an external vertex mask. Detail and vertex budgets are explicit to prevent runaway mesh growth.
+
+Mesh simplification uses the quadric-error metric by default, evaluates an optimal candidate position for each edge and retains the previous shortest-edge strategy through `method="shortest"`. Topology and face-normal guards still decide whether each proposed collapse is legal.
+
 Supported built-in operations are listed in `hallsforge.OPERATIONS.names()`. Python extensions can register additional namespaced operations with `register_operation`.
 
 ### Geometry foundation
@@ -105,7 +130,7 @@ Supported built-in operations are listed in `hallsforge.OPERATIONS.names()`. Pyt
 | Vertex editing | Move, exact position-set and nearest-target snapping |
 | Edge editing | Edge splitting, quad-strip loop cuts and boundary-loop bridging |
 | Face editing | Planar n-gon inset, recessed depth and face extrusion |
-| Bevels | Profiled convex-solid clipping bevel; local multi-segment bevel on isolated interior edges of open/concave planar-faced surfaces |
+| Bevels | Profiled convex-solid clipping bevel with shared-vertex junctions; local multi-segment bevel on isolated interior edges of open/concave planar-faced surfaces |
 | Subdivision | Attribute-aware Catmull-Clark subdivision with weighted feature creases |
 | UVs | Per-corner seams, LSCM connected charts, sharp-edge seam suggestions and rotated grid/shelf packing |
 | Attribute transfer | Nearest-source-triangle barycentric transfer across changed topology |
@@ -124,7 +149,7 @@ The bevel system selects a kernel based on the source mesh:
 - **Closed convex solids:** clipping-plane beveling for selected edges and per-edge widths.
 - **Open or concave surfaces:** local beveling for isolated selected *interior manifold edges*, with planar adjacent polygon faces, per-edge widths and up to 32 profile segments.
 
-The local kernel adds a bevel strip and endpoint caps, and transfers vertex, face and corner values, including UVs. It rejects selected boundary edges, non-manifold edges, overlapping selected-edge vertices, non-planar adjacent faces, nearly coplanar folds and widths that exceed local clearance. Arbitrary multi-edge junctions are not supported by the current bevel solver.
+The local kernel adds a bevel strip and endpoint caps, and transfers vertex, face and corner values, including UVs. It rejects selected boundary edges, non-manifold edges, overlapping selected-edge vertices, non-planar adjacent faces, nearly coplanar folds and widths that exceed local clearance. The closed-convex clipping kernel handles multiple selected edges that meet at a shared vertex and builds their corner junctions together. Connected junctions on open or concave local-bevel surfaces remain a limitation and are rejected explicitly.
 
 ## UVs and attributes
 
@@ -134,13 +159,13 @@ The local kernel adds a bevel strip and endpoint caps, and transfers vertex, fac
 
 ## Remeshing and topology repair
 
-`remesh_adaptive` performs conforming refinement by splitting long shared edges. It does not collapse short edges or optimize target valence, so it cannot reduce polygon count. `remesh_voxel` reconstructs a surface from a voxel field and can transfer source attributes.
+`remesh_adaptive` performs conforming refinement by splitting long shared edges. It does not collapse short edges or optimize target valence, so it cannot reduce polygon count. `remesh_voxel` reconstructs a triangle surface from a voxel field. `remesh_quads` uses a surface-nets dual construction to generate a new all-quad topology from a closed solid and can transfer source attributes.
 
 `repair_mesh` combines conservative duplicate/degenerate cleanup, orientation repair and simple boundary-loop filling. It rejects non-manifold or contradictory topology rather than guessing. Complex intersecting shells and branched boundary repairs are not supported.
 
 ## Scope and limitations
 
-HallsForge 0.9.0 is a growing geometry engine, not a claim of complete Blender parity. It does not include a desktop modelling UI, full Blender Geometry Nodes parity, a dynamic-topology sculpting suite, automatic quad remeshing, a general-purpose arbitrary-junction bevel solver, full quadric-error simplification or a complete material/shader editor. The live-work asset is geometry-only; material authoring and texture workflows are outside the current engine scope.
+HallsForge 0.9.0 is a growing geometry engine, not a claim of complete Blender parity. It does not include a desktop modelling UI, full Blender Geometry Nodes parity, full Blender dynamic-topology sculpting parity, a general-purpose arbitrary-junction bevel solver for open/concave surfaces, or a complete material/shader editor. Automatic quad remeshing, local dynamic-topology sculpt refinement and quadric-error simplification are available as bounded geometry operations. The live-work asset is geometry-only; material authoring and texture workflows are outside the current engine scope.
 
 GLB is the exchange target for Godot. The editable `.hfp` project preserves the procedural graph and its parameters so modelling work can be reopened and evaluated again.
 

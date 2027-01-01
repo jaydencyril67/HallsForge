@@ -9,6 +9,56 @@ from .normals import compute_vertex_normals
 from .topology import face_adjacency
 
 
+def _refine_sculpt_region(mesh, center, radius, detail_size, max_subdivisions,
+                          max_vertices, mask_values):
+    """Locally refine triangle edges under a dynamic-topology sculpt brush."""
+    from .remesh import _split_triangle
+    from .transfer import transfer_mesh_attributes
+
+    vertices = [point.copy() for point in mesh.vertices]
+    faces = [tuple(map(int, face)) for face in mesh.triangulated_faces()]
+    refined_mask = [float(value) for value in mask_values]
+    for _ in range(int(max_subdivisions)):
+        selected = set()
+        for face in faces:
+            points = np.asarray([vertices[index] for index in face])
+            edge_lengths = [
+                float(np.linalg.norm(points[(index + 1) % 3] - points[index]))
+                for index in range(3)
+            ]
+            longest = max(edge_lengths)
+            if np.linalg.norm(points.mean(axis=0) - center) > radius + longest * 0.5:
+                continue
+            for index in range(3):
+                a = face[index]
+                b = face[(index + 1) % 3]
+                edge = tuple(sorted((a, b)))
+                length = edge_lengths[index]
+                midpoint = 0.5 * (vertices[a] + vertices[b])
+                if (length > detail_size and
+                        np.linalg.norm(midpoint - center) <= radius + length * 0.5):
+                    selected.add(edge)
+        if not selected:
+            break
+        if len(vertices) + len(selected) > int(max_vertices):
+            raise GeometryError(
+                "Dynamic-topology sculpt exceeds max_vertices; increase detail_size "
+                "or raise the vertex budget."
+            )
+        midpoints = {}
+        for a, b in sorted(selected):
+            midpoints[(a, b)] = len(vertices)
+            vertices.append(0.5 * (vertices[a] + vertices[b]))
+            refined_mask.append(0.5 * (refined_mask[a] + refined_mask[b]))
+        faces = [part for face in faces for part in _split_triangle(face, midpoints)]
+
+    if len(vertices) == mesh.vertex_count:
+        return mesh, np.asarray(refined_mask, dtype=float)
+    refined = Mesh(np.asarray(vertices, dtype=float), faces)
+    refined = transfer_mesh_attributes(mesh, refined)
+    return refined, np.asarray(refined_mask, dtype=float)
+
+
 def _face_normals(mesh: Mesh) -> np.ndarray:
     result = []
     for face in mesh.faces:
@@ -41,11 +91,17 @@ def sculpt_brush(
     vertex_mask=None,
     mask_attribute: str | None = None,
     preserve_boundary: bool = False,
+    dynamic_topology: bool = False,
+    detail_size: float | None = None,
+    max_subdivisions: int = 3,
+    max_vertices: int = 200_000,
 ) -> Mesh:
-    """Apply one localized sculpt stroke without changing mesh connectivity.
+    """Apply a localized sculpt stroke, optionally adding local mesh detail.
 
-    Supported brushes: draw, inflate, grab, smooth, flatten and pinch.
-    A vertex mask uses 0 for fully affected and 1 for fully protected vertices.
+    Supported brushes: draw, inflate, grab, smooth, flatten and pinch. A vertex
+    mask uses 0 for fully affected and 1 for fully protected vertices. When
+    dynamic_topology is enabled, long triangles near the brush are subdivided
+    before deformation so the stroke can create new geometric detail.
     """
     if not isinstance(mesh, Mesh):
         raise TypeError("sculpt_brush expects a HallsForge Mesh.")
@@ -86,6 +142,29 @@ def sculpt_brush(
         raise GeometryError(f"Vertex mask must be a finite array with shape ({mesh.vertex_count},).")
     if np.any((mask < 0.0) | (mask > 1.0)):
         raise GeometryError("Vertex mask values must be in [0, 1].")
+
+    if dynamic_topology:
+        if detail_size is None:
+            detail_size = float(radius) / 6.0
+        if not np.isfinite(detail_size) or detail_size <= 0:
+            raise GeometryError("detail_size must be positive and finite.")
+        if int(max_subdivisions) != max_subdivisions or not 1 <= max_subdivisions <= 6:
+            raise GeometryError("max_subdivisions must be an integer from 1 to 6.")
+        if int(max_vertices) != max_vertices or max_vertices < mesh.vertex_count:
+            raise GeometryError("max_vertices must be an integer at least as large as the input mesh.")
+        mesh, mask = _refine_sculpt_region(
+            mesh, origin, float(radius), float(detail_size),
+            int(max_subdivisions), int(max_vertices), mask,
+        )
+        distances = np.linalg.norm(mesh.vertices - origin, axis=1)
+        t = np.clip(distances / float(radius), 0.0, 1.0)
+        if falloff == "smooth":
+            weights = 1.0 - (3.0 * t**2 - 2.0 * t**3)
+        elif falloff == "linear":
+            weights = 1.0 - t
+        else:
+            weights = (distances <= radius).astype(float)
+
     weights *= 1.0 - mask
 
     if preserve_boundary:

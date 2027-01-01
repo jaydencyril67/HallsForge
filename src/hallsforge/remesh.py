@@ -168,3 +168,152 @@ def remesh_adaptive(mesh: Mesh,target_edge_length,*,max_iterations=6,
     if transfer_attributes:
         result=transfer_mesh_attributes(mesh,result,max_distance=max_transfer_distance)
     return result
+
+
+def remesh_quads(mesh: Mesh, pitch, *, max_voxels=2_000_000,
+                 max_vertices=1_000_000, transfer_attributes=True,
+                 max_transfer_distance=None):
+    """Generate an all-quad surface-net remesh from a closed solid.
+
+    The filled voxel occupancy is sampled as a binary scalar field. One dual
+    vertex is placed in each grid cell crossed by the surface, and every
+    sign-changing grid edge emits a quad joining its four surrounding dual
+    cells. This produces a new all-quad surface without a hand-authored target.
+    """
+    if not isinstance(mesh, Mesh):
+        raise TypeError("remesh_quads expects a HallsForge Mesh.")
+    if not np.isfinite(pitch) or pitch <= 0:
+        raise GeometryError("Quad remesh pitch must be positive and finite.")
+    if int(max_voxels) != max_voxels or max_voxels < 1000:
+        raise GeometryError("max_voxels must be an integer of at least 1000.")
+    if int(max_vertices) != max_vertices or max_vertices < 4:
+        raise GeometryError("max_vertices must be an integer of at least 4.")
+
+    try:
+        import trimesh
+        source = trimesh.Trimesh(
+            vertices=mesh.vertices, faces=mesh.triangulated_faces(), process=False
+        )
+        if not source.is_watertight or not source.is_volume:
+            raise GeometryError(
+                "Automatic quad remeshing currently requires a closed, "
+                "consistently oriented positive-volume solid."
+            )
+        grid = source.voxelized(float(pitch)).fill()
+        occupancy = np.asarray(grid.matrix, dtype=bool)
+        if occupancy.ndim != 3 or not occupancy.any():
+            raise GeometryError("Voxelization produced an empty surface field.")
+        if int(occupancy.size) > int(max_voxels):
+            raise GeometryError(
+                "Quad remesh exceeds max_voxels; increase pitch or raise the limit."
+            )
+
+        # The outside samples close the sign field around the complete object.
+        field = np.pad(occupancy, 1, mode="constant", constant_values=False)
+        transform = np.asarray(grid.transform, dtype=float)
+
+        def sample_position(index):
+            original_index = np.asarray(index, dtype=float) - 1.0
+            return transform[:3, :3] @ original_index + transform[:3, 3]
+
+        corner_offsets = (
+            (0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0),
+            (0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1),
+        )
+        cube_edges = (
+            (0, 1), (1, 2), (2, 3), (3, 0),
+            (4, 5), (5, 6), (6, 7), (7, 4),
+            (0, 4), (1, 5), (2, 6), (3, 7),
+        )
+
+        cell_shape = tuple(int(value) - 1 for value in field.shape)
+        dual_vertices = []
+        dual_ids = {}
+        for i in range(cell_shape[0]):
+            for j in range(cell_shape[1]):
+                for k in range(cell_shape[2]):
+                    base = (i, j, k)
+                    values = [bool(field[i + dx, j + dy, k + dz])
+                              for dx, dy, dz in corner_offsets]
+                    if all(values) or not any(values):
+                        continue
+                    intersections = []
+                    for left, right in cube_edges:
+                        if values[left] == values[right]:
+                            continue
+                        a = np.asarray(base, dtype=float) + corner_offsets[left]
+                        b = np.asarray(base, dtype=float) + corner_offsets[right]
+                        intersections.append(
+                            0.5 * (sample_position(a) + sample_position(b))
+                        )
+                    if not intersections:
+                        continue
+                    if len(dual_vertices) >= int(max_vertices):
+                        raise GeometryError(
+                            "Quad remesh exceeds max_vertices; increase pitch or raise the limit."
+                        )
+                    dual_ids[base] = len(dual_vertices)
+                    dual_vertices.append(np.mean(intersections, axis=0))
+
+        if len(dual_vertices) < 4:
+            raise GeometryError("Quad remesh did not produce enough surface cells.")
+
+        quads = []
+
+        def emit_quad(cells, inside_to_outside):
+            if any(cell not in dual_ids for cell in cells):
+                return
+            face = [dual_ids[cell] for cell in cells]
+            if len(set(face)) != 4:
+                return
+            if not inside_to_outside:
+                face.reverse()
+            quads.append(tuple(face))
+
+        sx, sy, sz = field.shape
+        # Cyclic dual-cell order yields outward +X for inside-to-outside edges.
+        for i in range(sx - 1):
+            for j in range(1, sy - 1):
+                for k in range(1, sz - 1):
+                    left, right = bool(field[i, j, k]), bool(field[i + 1, j, k])
+                    if left != right:
+                        emit_quad(((i, j - 1, k - 1), (i, j, k - 1),
+                                   (i, j, k), (i, j - 1, k)), left)
+        # Cyclic dual-cell order yields outward +Y for inside-to-outside edges.
+        for i in range(1, sx - 1):
+            for j in range(sy - 1):
+                for k in range(1, sz - 1):
+                    lower, upper = bool(field[i, j, k]), bool(field[i, j + 1, k])
+                    if lower != upper:
+                        emit_quad(((i - 1, j, k - 1), (i - 1, j, k),
+                                   (i, j, k), (i, j, k - 1)), lower)
+        # Cyclic dual-cell order yields outward +Z for inside-to-outside edges.
+        for i in range(1, sx - 1):
+            for j in range(1, sy - 1):
+                for k in range(sz - 1):
+                    lower, upper = bool(field[i, j, k]), bool(field[i, j, k + 1])
+                    if lower != upper:
+                        emit_quad(((i - 1, j - 1, k), (i, j - 1, k),
+                                   (i, j, k), (i - 1, j, k)), lower)
+
+        if not quads:
+            raise GeometryError("Quad remesh did not create any surface faces.")
+        result = Mesh(np.asarray(dual_vertices, dtype=float), quads)
+
+        from .topology import topology_report
+        report = topology_report(result)
+        if (not report["is_manifold"] or not report["is_consistently_oriented"]
+                or report["boundary_edge_count"]):
+            raise GeometryError(
+                "Quad remesh produced ambiguous/non-manifold voxel topology. "
+                "Use a finer pitch or repair the source solid."
+            )
+        if transfer_attributes:
+            result = transfer_mesh_attributes(
+                mesh, result, max_distance=max_transfer_distance
+            )
+        return result
+    except GeometryError:
+        raise
+    except Exception as exc:
+        raise GeometryError(f"Quad remesh failed: {exc}") from exc

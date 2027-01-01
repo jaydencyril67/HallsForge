@@ -261,15 +261,65 @@ def collapse_edge(
     return candidate
 
 
+def _vertex_quadrics(mesh: Mesh) -> np.ndarray:
+    """Accumulate area-weighted plane quadrics at each mesh vertex."""
+    quadrics = np.zeros((mesh.vertex_count, 4, 4), dtype=float)
+    for face in mesh.faces:
+        indices = np.asarray(face, dtype=int)
+        points = mesh.vertices[indices]
+        cross = np.cross(points[1] - points[0], points[2] - points[0])
+        length = float(np.linalg.norm(cross))
+        if length <= 1e-15:
+            continue
+        normal = cross / length
+        plane = np.append(normal, -float(np.dot(normal, points[0])))
+        quadric = np.outer(plane, plane) * (0.5 * length)
+        for vertex in indices:
+            quadrics[vertex] += quadric
+    return quadrics
+
+
+def _optimal_quadric_collapse(quadric, a, b):
+    """Return the lowest-error local candidate position for a vertex pair."""
+    candidates = [
+        0.5 * (a + b),
+        np.asarray(a, dtype=float),
+        np.asarray(b, dtype=float),
+    ]
+    matrix = quadric[:3, :3]
+    rhs = -quadric[:3, 3]
+    try:
+        if abs(float(np.linalg.det(matrix))) > 1e-12:
+            solved = np.linalg.solve(matrix, rhs)
+            if np.isfinite(solved).all():
+                candidates.insert(0, solved)
+    except np.linalg.LinAlgError:
+        pass
+    scored = []
+    for position in candidates:
+        homogeneous = np.append(position, 1.0)
+        error = float(homogeneous @ quadric @ homogeneous)
+        if np.isfinite(error):
+            scored.append((max(0.0, error), position))
+    if not scored:
+        return 0.5 * (a + b), float("inf")
+    best = min(scored, key=lambda item: item[0])
+    return best[1], best[0]
+
+
 def simplify_mesh(
     mesh: Mesh, target_face_count: int, *, max_collapses: int = 1000,
     preserve_boundary: bool = True, preserve_sharp: bool = True,
     sharp_angle_degrees: float = 45.0,
     max_normal_deviation_degrees: float = 85.0,
+    method: str = "quadric",
 ) -> Mesh:
-    """Reduce triangle count with guarded shortest-edge collapses.
+    """Reduce triangle count with quadric-error or shortest-edge collapse.
 
-    The result is triangulated. It may remain above the target when no legal
+    Quadric mode chooses each collapse position from accumulated face-plane
+    error and validates the result with link, manifold, winding and normal
+    guards. The legacy shortest-edge strategy remains available explicitly.
+    The result is triangulated and can remain above target when no legal
     collapse remains or the collapse budget is exhausted.
     """
     if not isinstance(mesh, Mesh):
@@ -278,18 +328,39 @@ def simplify_mesh(
         raise GeometryError("target_face_count must be a positive integer.")
     if int(max_collapses) != max_collapses or not 0 <= max_collapses <= 100000:
         raise GeometryError("max_collapses must be an integer from 0 to 100000.")
+    if method not in ("quadric", "shortest"):
+        raise GeometryError("method must be 'quadric' or 'shortest'.")
+
     result = triangulate_mesh(mesh)
     for _ in range(int(max_collapses)):
         if result.face_count <= target_face_count:
             break
         edges = result.edges
-        lengths = np.linalg.norm(result.vertices[edges[:, 0]] - result.vertices[edges[:, 1]], axis=1)
-        order = sorted(range(len(edges)), key=lambda i: (float(lengths[i]), int(edges[i, 0]), int(edges[i, 1])))
+        if method == "shortest":
+            lengths = np.linalg.norm(
+                result.vertices[edges[:, 0]] - result.vertices[edges[:, 1]], axis=1
+            )
+            candidates = [
+                (float(lengths[index]), tuple(map(int, edges[index])),
+                 0.5 * (result.vertices[edges[index, 0]] + result.vertices[edges[index, 1]]))
+                for index in range(len(edges))
+            ]
+        else:
+            quadrics = _vertex_quadrics(result)
+            candidates = []
+            for edge in edges:
+                a, b = map(int, edge)
+                combined = quadrics[a] + quadrics[b]
+                position, error = _optimal_quadric_collapse(
+                    combined, result.vertices[a], result.vertices[b]
+                )
+                candidates.append((float(error), (a, b), position))
+        candidates.sort(key=lambda item: (item[0], item[1]))
         collapsed = False
-        for index in order:
+        for _, edge, position in candidates:
             try:
                 candidate = collapse_edge(
-                    result, tuple(map(int, edges[index])),
+                    result, edge, position=position,
                     preserve_boundary=preserve_boundary,
                     preserve_sharp=preserve_sharp,
                     sharp_angle_degrees=sharp_angle_degrees,
@@ -304,6 +375,5 @@ def simplify_mesh(
         if not collapsed:
             break
     return result
-
 
 __all__ = ["collapse_edge", "mesh_quality_report", "simplify_mesh", "smooth_mesh"]

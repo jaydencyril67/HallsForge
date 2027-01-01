@@ -5,8 +5,8 @@ import trimesh
 from hallsforge import (
     GeometryError, Mesh, bevel_edges, fill_boundary_loops, orient_faces,
     pack_uv_islands, plane, remesh_adaptive, remesh_voxel,
-    remove_duplicate_faces, repair_mesh, suggest_uv_seams,
-    transfer_mesh_attributes, topology_report, unwrap_uv,
+    remove_duplicate_faces, repair_mesh, remesh_quads, sculpt_brush,
+    suggest_uv_seams, transfer_mesh_attributes, topology_report, unwrap_uv,
 )
 
 
@@ -135,3 +135,54 @@ def test_rotation_aware_uv_packing_and_seam_suggestions():
     suggested=suggest_uv_seams(Mesh.cube(),sharp_angle_degrees=45)
     assert len(suggested)==12
     assert all(len(edge)==2 for edge in suggested)
+
+
+
+def test_convex_clip_bevel_builds_shared_vertex_junctions_for_multiple_edges():
+    source = Mesh.cube()
+    selected = [(0, 1), (1, 2), (2, 3), (3, 0),
+                (4, 5), (5, 6), (6, 7), (7, 4)]
+    result = bevel_edges(source, 0.06, edges=selected, segments=2, method="auto")
+    body = _trimesh(result)
+    assert body.is_watertight
+    assert body.is_winding_consistent
+    assert result.face_count > source.face_count
+
+
+def test_surface_nets_quad_remesh_generates_closed_quad_topology_and_transfers_data():
+    source = Mesh.cube()
+    source = Mesh(
+        source.vertices, source.faces,
+        vertex_attributes={"height": source.vertices[:, 2].copy()},
+        face_attributes={"material": np.arange(source.face_count, dtype=np.int32)},
+    )
+    result = remesh_quads(source, 0.25)
+    assert result.face_count > 0
+    assert all(len(face) == 4 for face in result.faces)
+    report = topology_report(result)
+    assert report["is_manifold"]
+    assert report["is_consistently_oriented"]
+    assert report["boundary_edge_count"] == 0
+    assert _trimesh(result).is_watertight
+    assert result.vertex_attributes["height"].shape == (result.vertex_count,)
+    assert result.face_attributes["material"].shape == (result.face_count,)
+
+
+def test_dynamic_topology_sculpt_adds_local_geometry_and_preserves_mask_data():
+    source = Mesh.cube()
+    source = Mesh(
+        source.vertices, source.faces,
+        vertex_attributes={"weight": np.linspace(0.0, 1.0, source.vertex_count)},
+    )
+    mask = np.zeros(source.vertex_count, dtype=float)
+    mask[0] = 1.0
+    result = sculpt_brush(
+        source, center=(0.0, 0.0, 0.5), radius=0.8,
+        brush="draw", strength=0.03, dynamic_topology=True,
+        detail_size=0.18, max_subdivisions=2, max_vertices=10000,
+        vertex_mask=mask,
+    )
+    assert result.vertex_count > source.vertex_count
+    assert result.face_count > source.face_count
+    assert result.vertex_attributes["weight"].shape == (result.vertex_count,)
+    assert np.isfinite(result.vertices).all()

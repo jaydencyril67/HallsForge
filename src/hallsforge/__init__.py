@@ -21,7 +21,7 @@ from .normals import (
 )
 from .paths import loft, sweep
 from .primitives import cone, cylinder, plane, torus, uv_sphere
-from .remesh import remesh_adaptive, remesh_voxel
+from .remesh import remesh_adaptive, remesh_quads, remesh_voxel
 from .scene import Scene, SceneNode
 from .surfaces import (
     BezierSurfacePatch, ParametricSurface, bezier_surface_patch,
@@ -70,7 +70,7 @@ __all__ = [
     "fill_boundary_loops", "get_attribute", "identity_matrix", "inset_faces",
     "loft", "loop_cut", "mark_uv_seams", "merge_vertices", "move_vertices",
     "orient_faces", "pack_uv_islands", "planar_uv_map", "plane",
-    "plane_surface", "remesh_adaptive", "remesh_voxel", "remove_attribute",
+    "plane_surface", "remesh_adaptive", "remesh_quads", "remesh_voxel", "remove_attribute",
     "remove_degenerate_faces", "remove_duplicate_faces", "repair_mesh",
     "rotation_matrix", "scale_matrix", "set_attribute", "set_corner_uvs",
     "set_vertex_positions", "set_vertex_uvs", "snap_vertices", "sphere_surface",

@@ -162,3 +162,22 @@ def test_graph_exposes_smoothing_and_simplification_modifiers():
     reduced_graph.connect(source, reduced, "geometry")
     reduced_result = reduced_graph.evaluate(reduced)
     assert reduced_result.face_count <= 10
+
+
+
+def test_quadric_simplification_reduces_geometry_and_keeps_valid_topology():
+    source = Mesh.cube()
+    result = simplify_mesh(
+        source, 10, max_collapses=4, preserve_boundary=False,
+        preserve_sharp=False, max_normal_deviation_degrees=89.0,
+        method="quadric",
+    )
+    assert result.face_count <= 10
+    report = topology_report(result)
+    assert report["is_manifold"]
+    assert report["is_consistently_oriented"]
+
+
+def test_simplification_rejects_unknown_strategy():
+    with pytest.raises(GeometryError):
+        simplify_mesh(Mesh.cube(), 8, method="unknown")

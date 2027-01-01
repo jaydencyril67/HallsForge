@@ -420,7 +420,7 @@ def _register_builtins():
     from .quality import simplify_mesh, smooth_mesh
     from .retopology import project_to_surface, retopo_relax
     from .sculpt import sculpt_brush
-    from .remesh import remesh_adaptive, remesh_voxel
+    from .remesh import remesh_adaptive, remesh_quads, remesh_voxel
     from .transforms import transform_mesh
 
     def primitive(function):
@@ -512,6 +512,12 @@ def _register_builtins():
     OPERATIONS.register(
         "modifier.remesh_voxel",
         with_geometry(remesh_voxel),
+        required_inputs=("geometry",), input_types={"geometry": "mesh"},
+        output_type="mesh",
+    )
+    OPERATIONS.register(
+        "modifier.remesh_quads",
+        with_geometry(remesh_quads),
         required_inputs=("geometry",), input_types={"geometry": "mesh"},
         output_type="mesh",
     )
