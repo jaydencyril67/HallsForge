@@ -1,14 +1,22 @@
 # HallsForge
 
-**HallsForge 0.17.0 — Specialised procedural asset generation and geometry realism.**
+**HallsForge 0.18.0 — Specialised procedural asset generation and geometry realism.**
 
-HallsForge is a Blender-independent, modular Python engine for constructing, editing, refining, repairing, evaluating, saving and exporting production-ready assets for real-time applications such as Godot. Version 0.17.0 improves existing operations without weakening geometry quality: lossless attribute-aware GLB vertex compaction reuses complete matching exported records while retaining UV seams and split attributes; quality-guarded LOD generation composes the existing quadric simplifier; and mesh storage profiling reports exact NumPy payload sizes. Existing exact closest-surface transfer now uses a conservative centroid spatial index shared across vertex, face and corner domains; local dynamic-topology edge discovery is vectorized; bevel data restoration reuses the accelerated sampler; and graph evaluation uses bounded LRU caching with fewer defensive copies. It preserves the existing generators, APIs, UV workflow, texture-free GLB export and clay-preview direction; no new feature categories are introduced. HallsForge exports grey, untextured geometry with UV coordinates and standard vertex colours; default GLBs contain no material, texture or image payload. Image maps and final game materials remain under the consuming project's control.
+HallsForge is a Blender-independent, modular Python engine for constructing, editing, refining, repairing, evaluating, saving and exporting production-ready assets for real-time applications such as Godot. Version 0.18.0 improves existing operations without weakening geometry quality: built-in asset builders reuse exact repeated component meshes and cache deterministic UV unwraps; scene-level mesh pooling and export-time content matching keep repeated geometry shared across nodes;  lossless attribute-aware GLB vertex compaction reuses complete matching exported records while retaining UV seams and split attributes; quality-guarded LOD generation composes the existing quadric simplifier; and mesh storage profiling reports exact NumPy payload sizes. Existing exact closest-surface transfer now uses a conservative centroid spatial index shared across vertex, face and corner domains; local dynamic-topology edge discovery is vectorized; bevel data restoration reuses the accelerated sampler; and graph evaluation uses bounded LRU caching with fewer defensive copies. It preserves the existing generators, APIs, UV workflow, texture-free GLB export and clay-preview direction; no new feature categories are introduced. HallsForge exports grey, untextured geometry with UV coordinates and standard vertex colours; default GLBs contain no material, texture or image payload. Image maps and final game materials remain under the consuming project's control.
 
 > **Product direction:** HallsForge is a script-driven 3D asset generator with an Android APK interface. The engine exposes component selection, proportional transforms, snapping, sculpt layers and multiresolution APIs. The Android client currently focuses on generation, preview and export rather than direct touch-based mesh editing.
 
 ## Engine capabilities
 
-### 0.17.0 quality-preserving optimization, asset generation and clay presentation
+### Exact mesh sharing without detail loss
+
+Built-in asset assemblies enable exact mesh pooling. Repeated treads, rails, mouldings, fasteners and other identical components can share one finished mesh datablock while retaining separate scene nodes and transforms. Their deterministic UV unwrap is cached by the complete source mesh data, so repeated parts do not need to repeat the unwrap work.
+
+Custom scenes keep the original independent-mesh behavior by default. Opt in with `Scene(..., share_identical_meshes=True)`; call `scene.make_mesh_unique(node)` before editing one pooled component independently.
+
+GLB export also matches final exported geometry across separate nodes. Reuse is allowed only when positions, indices, UVs, normals, tangents, vertex colours, and requested custom streams are byte-identical. World-placement-dependent clay shading is evaluated first, so different orientation or contact shading remains separate. This does not weld vertices, flatten components, quantise geometry, remove bevels, reduce subdivision, or discard attributes. Repeated references reduce duplicate mesh payloads; actual runtime GPU allocation still depends on the consuming renderer and importer.
+
+### 0.18.0 quality-preserving optimization, asset generation and clay presentation
 
 | System | Capabilities |
 | --- | --- |
@@ -32,7 +40,7 @@ Polish geometry and export a finished neutral-clay asset:
 
 ### Specialised asset generators
 
-The 0.17.0 asset library builds component-based scenes. Every component is a real mesh, receives its own UV unwrap, and remains separately addressable in the scene graph.
+The 0.18.0 asset library builds component-based scenes. Every component is a real mesh, receives its own UV unwrap, and remains separately addressable in the scene graph.
 
     from hallsforge import build_asset, export_scene_glb
 
@@ -283,7 +291,7 @@ These are engine APIs and viewport-adapter primitives. The Android client does n
 
 ## Scope and limitations
 
-HallsForge 0.17.0 is a growing geometry engine, not a claim of complete Blender parity. It does not include full Blender Geometry Nodes or dynamic-topology parity, arbitrary branching non-manifold beveling, a native Android mesh-editing viewport, or a full animation/rigging system. Image texture authoring, PBR map generation and final game-material assignment remain outside the HallsForge export pipeline. The GLB carries UV coordinates so the consuming game can assign its own maps. Neutral grey is stored in `COLOR_0` vertex data rather than an exported PBR material. Beveling supports closed convex edges, supported manifold folds and isolated open-boundary edges; ambiguous mixed junctions and branching non-manifold edge fans are rejected rather than producing invalid topology.
+HallsForge 0.18.0 is a growing geometry engine, not a claim of complete Blender parity. It does not include full Blender Geometry Nodes or dynamic-topology parity, arbitrary branching non-manifold beveling, a native Android mesh-editing viewport, or a full animation/rigging system. Image texture authoring, PBR map generation and final game-material assignment remain outside the HallsForge export pipeline. The GLB carries UV coordinates so the consuming game can assign its own maps. Neutral grey is stored in `COLOR_0` vertex data rather than an exported PBR material. Beveling supports closed convex edges, supported manifold folds and isolated open-boundary edges; ambiguous mixed junctions and branching non-manifold edge fans are rejected rather than producing invalid topology.
 
 GLB is the exchange target for Godot. The editable `.hfp` project preserves the procedural graph and its parameters so modelling work can be reopened and evaluated again.
 
@@ -299,11 +307,11 @@ SciPy is used by the LSCM UV solver. Manifold3D is optional and provides Boolean
 
 ## Run tests and build the live-work asset
 
-The 0.17.0 test suite also checks indexed surface sampling against exhaustive closest-triangle projection, cache LRU eviction and defensive ownership. Existing coverage continues to exercise asset builders, UVs, geometry-only GLB output, physical relief, normals, polygon triangulation, remeshing, sculpt refinement and bevel topology.
+The 0.18.0 test suite also checks indexed surface sampling against exhaustive closest-triangle projection, cache LRU eviction and defensive ownership. Existing coverage continues to exercise asset builders, UVs, geometry-only GLB output, physical relief, normals, polygon triangulation, remeshing, sculpt refinement and bevel topology.
 
     python -m pytest -q
-    python examples/live_work.py --output artifacts/hallsforge-0.17.0-live-work.glb
-    python benchmarks/geometry_benchmarks.py --output artifacts/hallsforge-0.17.0-benchmarks.json
+    python examples/live_work.py --output artifacts/hallsforge-0.18.0-live-work.glb
+    python benchmarks/geometry_benchmarks.py --output artifacts/hallsforge-0.18.0-benchmarks.json
 
 The automated checks run the Python suite, measure bevel/subdivision/voxel-remesh/GLB-export timing and memory at increasing mesh sizes, build the neutral-clay live-work GLB and editable `.hfp` project, and upload benchmark results. They also assemble and verify an Android debug APK.
 
