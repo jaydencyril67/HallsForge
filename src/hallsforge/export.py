@@ -181,11 +181,13 @@ def _to_trimesh(mesh,*,include_normals=True,include_tangents=True,
 
 
 def _export_geometry_signature(geometry, streams):
-    """Hash every exported mesh stream before allowing cross-node reuse.
+    """Hash topology and all exact exported streams except preview colour.
 
-    This runs after world-dependent clay shading, so meshes with different
-    contact shading, UV seams, normals, tangents or custom data never collapse
-    into one exported geometry. Arrays are compared by exact byte content.
+    Positions, indices, UVs, normals, tangents and custom attributes remain
+    byte-exact. COLOR_0 is compared separately with a tiny float tolerance:
+    world-space contact sampling can differ by a few float32 ulps for
+    translated copies of the same placement, which should not duplicate an
+    otherwise identical mesh buffer.
     """
     import hashlib
 
@@ -205,196 +207,26 @@ def _export_geometry_signature(geometry, streams):
     add_array("INDICES", geometry.faces)
     add_array("TEXCOORD_0", getattr(geometry.visual, "uv", None))
     for semantic, values in sorted(streams.items()):
-        add_array(semantic, values)
+        if semantic != "COLOR_0":
+            add_array(semantic, values)
     return digest.digest()
 
-def _semantic_name(name):
-    value=re.sub(r"[^A-Za-z0-9]+","_",name.strip()).strip("_").upper()
-    if not value:
-        raise ExportError("Custom attribute names must contain an alphanumeric character.")
-    return value
 
-
-def _attribute_payload(values):
-    array=np.asarray(values)
-    if array.ndim==1:
-        array=array[:,None]
-    elif array.ndim>2:
-        array=array.reshape((array.shape[0],-1))
-    if array.ndim!=2 or array.shape[1] not in (1,2,3,4):
-        raise ExportError("glTF custom attributes must be scalar or have 2, 3, or 4 components.")
-    if array.dtype.kind=="f":
-        if not np.isfinite(array).all():
-            raise ExportError("Cannot export a custom attribute containing non-finite values.")
-        payload=np.ascontiguousarray(array,dtype="<f4")
-        component_type=5126
-    elif array.dtype.kind=="b":
-        payload=np.ascontiguousarray(array,dtype=np.uint8)
-        component_type=5121
-    elif array.dtype.kind=="u":
-        maximum=int(array.max(initial=0))
-        if maximum<=255:
-            payload=np.ascontiguousarray(array,dtype=np.uint8)
-            component_type=5121
-        elif maximum<=65535:
-            payload=np.ascontiguousarray(array,dtype="<u2")
-            component_type=5123
-        else:
-            payload=np.ascontiguousarray(array,dtype="<u4")
-            component_type=5125
-    elif array.dtype.kind=="i":
-        if array.min(initial=0)>=0:
-            maximum=int(array.max(initial=0))
-            if maximum<=255:
-                payload=np.ascontiguousarray(array,dtype=np.uint8)
-                component_type=5121
-            elif maximum<=65535:
-                payload=np.ascontiguousarray(array,dtype="<u2")
-                component_type=5123
-            else:
-                payload=np.ascontiguousarray(array,dtype="<u4")
-                component_type=5125
-        else:
-            payload=np.ascontiguousarray(array,dtype="<f4")
-            component_type=5126
-    else:
-        raise ExportError(f"Cannot export custom attribute dtype {array.dtype}; use numeric data.")
-    gltf_type={1:"SCALAR",2:"VEC2",3:"VEC3",4:"VEC4"}[payload.shape[1]]
-    return payload,component_type,gltf_type
-
-
-def _patch_glb_streams(data,streams_by_mesh,*,strip_materials=False):
-    if not streams_by_mesh:
-        return data
-    if len(data)<20:
-        raise ExportError("Cannot attach mesh streams to an invalid GLB.")
-    offset=12
-    json_data=None
-    binary=bytearray()
-    while offset+8<=len(data):
-        length,chunk_type=struct.unpack_from("<II",data,offset)
-        offset+=8
-        payload=data[offset:offset+length]
-        if len(payload)!=length:
-            raise ExportError("GLB contains a truncated chunk.")
-        if chunk_type==JSON_CHUNK:
-            json_data=json.loads(payload.decode("utf-8").rstrip(" \t\r\n\0"))
-        elif chunk_type==BIN_CHUNK:
-            binary.extend(payload)
-        offset+=length
-    if json_data is None:
-        raise ExportError("GLB has no JSON chunk.")
-    json_data.setdefault("accessors",[])
-    json_data.setdefault("bufferViews",[])
-    json_data.setdefault("buffers",[{"byteLength":len(binary)}])
-    semantic_registry={}
-    for mesh_record in json_data.get("meshes",[]):
-        mesh_name=mesh_record.get("name")
-        streams=streams_by_mesh.get(mesh_name)
-        if not streams:
-            continue
-        for primitive in mesh_record.get("primitives",[]):
-            attributes=primitive.setdefault("attributes",{})
-            vertex_count=json_data["accessors"][attributes["POSITION"]]["count"]
-            for semantic,values in streams.items():
-                payload,component_type,gltf_type=_attribute_payload(values)
-                if len(payload)!=vertex_count:
-                    raise ExportError(
-                        f"Stream {semantic} has {len(payload)} values but mesh {mesh_name!r} has {vertex_count} vertices."
-                    )
-                if semantic in attributes:
-                    if semantic == "TEXCOORD_0":
-                        # trimesh may already emit this stream from TextureVisuals.
-                        # Keep that standard accessor instead of duplicating it.
-                        continue
-                    if not semantic.startswith(("NORMAL","TANGENT")):
-                        raise ExportError(f"Generated stream {semantic} conflicts with an existing glTF attribute.")
-                if semantic in semantic_registry and semantic_registry[semantic]!=(payload.shape[1],component_type):
-                    raise ExportError(f"Custom semantic {semantic} has inconsistent formats across meshes.")
-                semantic_registry[semantic]=(payload.shape[1],component_type)
-                while len(binary)%4:
-                    binary.append(0)
-                byte_offset=len(binary)
-                raw=payload.tobytes(order="C")
-                binary.extend(raw)
-                view_index=len(json_data["bufferViews"])
-                json_data["bufferViews"].append({
-                    "buffer":0,"byteOffset":byte_offset,
-                    "byteLength":len(raw),"target":34962
-                })
-                accessor_index=len(json_data["accessors"])
-                json_data["accessors"].append({
-                    "bufferView":view_index,"byteOffset":0,
-                    "componentType":component_type,"count":vertex_count,
-                    "type":gltf_type
-                })
-                attributes[semantic]=accessor_index
-            primitive.setdefault("extras",{})["hallsforge_custom_streams"]=[
-                name for name in streams if name.startswith("_HF_")
-            ]
-    if strip_materials:
-        # The default HallsForge asset is geometry-only: neutral grey is in
-        # COLOR_0, while the consuming project owns all surface materials.
-        for mesh_record in json_data.get("meshes",[]):
-            for primitive in mesh_record.get("primitives",[]):
-                primitive.pop("material",None)
-        json_data.pop("materials",None)
-        json_data.pop("textures",None)
-        json_data.pop("images",None)
-        json_data.pop("samplers",None)
-    while len(binary)%4:
-        binary.append(0)
-    json_data["buffers"][0]["byteLength"]=len(binary)
-    json_bytes=json.dumps(json_data,separators=(",",":"),ensure_ascii=False).encode("utf-8")
-    json_bytes+=b" "*((-len(json_bytes))%4)
-    binary_bytes=bytes(binary)
-    total=12+8+len(json_bytes)+8+len(binary_bytes)
-    return (struct.pack("<4sII",MAGIC,VERSION,total)+
-            struct.pack("<II",len(json_bytes),JSON_CHUNK)+json_bytes+
-            struct.pack("<II",len(binary_bytes),BIN_CHUNK)+binary_bytes)
-
-
-def _write_glb(trimesh_scene,path,streams_by_mesh=None,*,geometry_only=False):
-    try:
-        data=trimesh_scene.export(file_type="glb")
-        if not isinstance(data,(bytes,bytearray)):
-            raise ExportError("GLB exporter returned no binary payload.")
-        data=_patch_glb_streams(bytes(data),streams_by_mesh or {},strip_materials=geometry_only)
-        target=Path(path)
-        if target.suffix.lower()!=".glb":
-            target=target.with_suffix(".glb")
-        target.parent.mkdir(parents=True,exist_ok=True)
-        target.write_bytes(data)
-        validate_glb(target)
-        return target
-    except ExportError:
-        raise
-    except Exception as exc:
-        raise ExportError(f"GLB export failed: {exc}") from exc
-
-
-def export_glb(mesh: Mesh,path,name="HallsForge Asset",*,
-               include_normals=True,include_tangents=True,
-               include_custom_attributes=True,material: Material | None=None):
-    if not isinstance(mesh,Mesh):
-        raise TypeError("export_glb expects a HallsForge Mesh.")
-    if not len(mesh.triangulated_faces()):
-        raise ExportError("Cannot export an empty mesh.")
-    try:
-        import trimesh
-        geometry,streams=_to_trimesh(
-            mesh,include_normals=include_normals,
-            include_tangents=include_tangents,
-            include_custom_attributes=include_custom_attributes,
-            material=material,
-        )
-        scene=trimesh.Scene()
-        scene.add_geometry(geometry,geom_name=name,node_name=name)
-        return _write_glb(scene,path,{name:streams},geometry_only=material is None)
-    except ExportError:
-        raise
-    except Exception as exc:
-        raise ExportError(f"GLB export failed: {exc}") from exc
+def _export_streams_equivalent(left, right):
+    """Require exact mesh attributes and imperceptibly close clay colours."""
+    if left.keys() != right.keys():
+        return False
+    for semantic in left:
+        a = np.asarray(left[semantic])
+        b = np.asarray(right[semantic])
+        if a.shape != b.shape or a.dtype != b.dtype:
+            return False
+        if semantic == "COLOR_0":
+            if not np.allclose(a, b, rtol=0.0, atol=1e-6):
+                return False
+        elif not np.array_equal(a, b):
+            return False
+    return True
 
 
 def export_scene_glb(scene,path,*,include_normals=True,include_tangents=True,
@@ -447,12 +279,16 @@ def export_scene_glb(scene,path,*,include_normals=True,include_tangents=True,
                 ambient_occlusion=ambient_occlusion,
             )
             content_key=_export_geometry_signature(geometry,streams)
-            geometry_name=content_cache.get(content_key)
+            geometry_name=None
+            for candidate_name in content_cache.get(content_key,()):
+                if _export_streams_equivalent(streams_by_mesh[candidate_name],streams):
+                    geometry_name=candidate_name
+                    break
             if geometry_name is None:
-                geometry_name=f"HallsForgeMesh_{len(content_cache)}"
+                geometry_name=f"HallsForgeMesh_{len(streams_by_mesh)}"
                 output.add_geometry(geometry,geom_name=geometry_name,
                                     node_name=node_path,transform=world)
-                content_cache[content_key]=geometry_name
+                content_cache.setdefault(content_key,[]).append(geometry_name)
                 streams_by_mesh[geometry_name]=streams
             else:
                 output.graph.update(frame_to=node_path,matrix=world,
