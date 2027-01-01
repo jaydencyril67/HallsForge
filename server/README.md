@@ -23,7 +23,7 @@ The gateway now connects directly to Supabase PostgreSQL using **one Render envi
 - `HALLSFORGE_ADMIN_2_TOKEN`: a different private token for the second administrator.
 - `HALLSFORGE_ADMIN_2_NAME`: optional display name for administrator 2.
 
-Generate two different high-entropy tokens locally and add them as separate Render environment variables. Do not put either token in source control or share them in chat. The previous `HALLSFORGE_LIBRARY_ADMIN_TOKEN` remains supported as a fallback for administrator 1 during migration.
+Generate two different high-entropy tokens locally and add them as separate Render environment variables. Do not put either token in source control or share them in chat. Only `HALLSFORGE_ADMIN_1_TOKEN` and `HALLSFORGE_ADMIN_2_TOKEN` are accepted; there is no legacy single-token fallback.
 
 No `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, service-role API key, Supabase Storage, or extra hosting service is needed by this implementation.
 
