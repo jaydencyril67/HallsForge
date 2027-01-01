@@ -155,6 +155,7 @@ private fun HallsForgeApp() {
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var scriptError by remember { mutableStateOf<String?>(null) }
     var jobId by remember { mutableStateOf<String?>(null) }
+    var assetId by remember { mutableStateOf<String?>(null) }
     var previewFile by remember { mutableStateOf<File?>(null) }
     var assetName by remember { mutableStateOf("HallsForge Asset") }
     var assetCreatedAtMillis by remember { mutableStateOf<Long?>(null) }
@@ -164,6 +165,11 @@ private fun HallsForgeApp() {
     var exported by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var showSidebar by remember { mutableStateOf(false) }
+    var showAssets by remember { mutableStateOf(false) }
+    var savedAssets by remember { mutableStateOf<List<HallsForgeSavedAsset>>(emptyList()) }
+    var assetsLoading by remember { mutableStateOf(false) }
+    var assetsError by remember { mutableStateOf<String?>(null) }
+    var assetsNotice by remember { mutableStateOf<String?>(null) }
     var showLibrary by remember { mutableStateOf(false) }
     var libraryScripts by remember { mutableStateOf<List<LibraryScriptSummary>>(emptyList()) }
     var libraryLoading by remember { mutableStateOf(false) }
@@ -192,6 +198,35 @@ private fun HallsForgeApp() {
                     libraryLoading = false
                 }
             }
+        }
+    }
+
+    val refreshAssets: () -> Unit = {
+        assetsLoading = true
+        assetsError = null
+        scope.launch {
+            try {
+                savedAssets = withContext(Dispatchers.IO) {
+                    HallsForgeAssetStore.list(context)
+                }
+            } catch (exception: Exception) {
+                assetsError = exception.message ?: "Could not load saved assets."
+            } finally {
+                assetsLoading = false
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        assetsLoading = true
+        try {
+            savedAssets = withContext(Dispatchers.IO) {
+                HallsForgeAssetStore.list(context)
+            }
+        } catch (exception: Exception) {
+            assetsError = exception.message ?: "Could not load saved assets."
+        } finally {
+            assetsLoading = false
         }
     }
 
@@ -232,6 +267,7 @@ private fun HallsForgeApp() {
             exportMessage = null
             exported = false
             previewFile = null
+            assetId = null
             assetName = "HallsForge Asset"
             assetCreatedAtMillis = null
             assetInspection = null
@@ -278,18 +314,31 @@ private fun HallsForgeApp() {
                                 stage = "Downloading generated GLB"
                                 progress = 97
                                 val file = File(context.cacheDir, "preview.glb")
-                                val inspection = withContext(Dispatchers.IO) {
+                                val storedResult = withContext(Dispatchers.IO) {
                                     HallsForgeGatewayClient.downloadGeneratedAsset(endpoint, runId, id, file)
-                                    runCatching { GlbInspector.inspect(file) }.getOrElse { inspectionError ->
+                                    val inspection = runCatching { GlbInspector.inspect(file) }.getOrElse { inspectionError ->
                                         AssetInspection.unavailable(
                                             inspectionError.message ?: "The GLB metadata could not be read."
                                         )
                                     }
+                                    val saved = HallsForgeAssetStore.save(
+                                        context = context,
+                                        source = file,
+                                        name = "HallsForge Asset",
+                                        sourceScript = submittedScript,
+                                        jobId = id,
+                                    )
+                                    Triple(saved, inspection, HallsForgeAssetStore.list(context))
                                 }
-                                previewFile = file
-                                assetName = "HallsForge Asset"
-                                assetCreatedAtMillis = file.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis()
-                                assetInspection = inspection
+                                val savedAsset = storedResult.first
+                                previewFile = savedAsset.file
+                                assetId = savedAsset.id
+                                savedAssets = storedResult.third
+                                assetsError = null
+                                assetsNotice = "Saved to My Assets."
+                                assetName = savedAsset.name
+                                assetCreatedAtMillis = savedAsset.createdAtMillis
+                                assetInspection = storedResult.second
                                 progress = 100
                                 stage = "Generation complete"
                                 highestScreen = ForgeScreen.PREVIEW.ordinal
@@ -322,7 +371,11 @@ private fun HallsForgeApp() {
                 try {
                     val fileName = assetGlbFileName(assetName)
                     withContext(Dispatchers.IO) {
+                        assetId?.let { HallsForgeAssetStore.rename(context, it, assetName) }
                         saveToDownloads(context, file, fileName)
+                    }
+                    savedAssets = withContext(Dispatchers.IO) {
+                        HallsForgeAssetStore.list(context)
                     }
                     exportMessage = "Saved " + fileName + " to Downloads / HallsForge"
                     exported = true
@@ -341,6 +394,7 @@ private fun HallsForgeApp() {
     }
 
     BackHandler(enabled = showSidebar) { showSidebar = false }
+    BackHandler(enabled = showAssets) { showAssets = false }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -375,7 +429,8 @@ private fun HallsForgeApp() {
                             connected = connectionOnline,
                             configured = gatewayUrl.isNotBlank(),
                             pageLabel = when {
-                                showLibrary -> "Asset library"
+                                showAssets -> "My assets"
+                                showLibrary -> "Script library"
                                 screen == ForgeScreen.SCRIPT -> "Create"
                                 screen == ForgeScreen.GENERATING -> "Generation"
                                 screen == ForgeScreen.PREVIEW -> "Preview"
@@ -386,7 +441,118 @@ private fun HallsForgeApp() {
                             onSettings = { showSettings = true },
                         )
                         Spacer(Modifier.height(9.dp))
-                        if (showLibrary) {
+                        if (showAssets) {
+                            HallsForgeAssetsScreen(
+                                assets = savedAssets,
+                                loading = assetsLoading,
+                                error = assetsError,
+                                notice = assetsNotice,
+                                onRefresh = refreshAssets,
+                                onBack = { showAssets = false },
+                                onCreate = {
+                                    showAssets = false
+                                    screen = ForgeScreen.SCRIPT
+                                    highestScreen = ForgeScreen.SCRIPT.ordinal
+                                },
+                                onOpen = { selected ->
+                                    scope.launch {
+                                        assetsLoading = true
+                                        try {
+                                            val inspection = withContext(Dispatchers.IO) {
+                                                runCatching { GlbInspector.inspect(selected.file) }.getOrElse { issue ->
+                                                    AssetInspection.unavailable(
+                                                        issue.message ?: "The GLB metadata could not be read."
+                                                    )
+                                                }
+                                            }
+                                            previewFile = selected.file
+                                            assetId = selected.id
+                                            assetName = selected.name
+                                            assetCreatedAtMillis = selected.createdAtMillis
+                                            assetInspection = inspection
+                                            jobId = selected.id
+                                            exported = false
+                                            exportMessage = null
+                                            highestScreen = maxOf(highestScreen, ForgeScreen.EXPORT.ordinal)
+                                            screen = ForgeScreen.PREVIEW
+                                            showAssets = false
+                                        } catch (exception: Exception) {
+                                            assetsError = exception.message ?: "Could not open this saved asset."
+                                        } finally {
+                                            assetsLoading = false
+                                        }
+                                    }
+                                },
+                                onDownload = { selected ->
+                                    assetsNotice = null
+                                    assetsError = null
+                                    scope.launch {
+                                        try {
+                                            val fileName = assetGlbFileName(selected.name)
+                                            withContext(Dispatchers.IO) {
+                                                saveToDownloads(context, selected.file, fileName)
+                                            }
+                                            assetsNotice = "Saved " + fileName + " to Downloads / HallsForge."
+                                        } catch (exception: Exception) {
+                                            assetsError = exception.message ?: "Asset download failed."
+                                        }
+                                    }
+                                },
+                                onUseScript = { selected ->
+                                    if (selected.sourceScript.isNotBlank()) {
+                                        script = selected.sourceScript
+                                        errorMessage = null
+                                        scriptError = null
+                                        showAssets = false
+                                        screen = ForgeScreen.SCRIPT
+                                        highestScreen = ForgeScreen.SCRIPT.ordinal
+                                    }
+                                },
+                                onRename = { selected, updatedName ->
+                                    assetsError = null
+                                    assetsNotice = null
+                                    scope.launch {
+                                        try {
+                                            val entries = withContext(Dispatchers.IO) {
+                                                HallsForgeAssetStore.rename(context, selected.id, updatedName)
+                                                HallsForgeAssetStore.list(context)
+                                            }
+                                            savedAssets = entries
+                                            if (assetId == selected.id) assetName = updatedName
+                                            assetsNotice = "Renamed to " + updatedName + "."
+                                        } catch (exception: Exception) {
+                                            assetsError = exception.message ?: "Could not rename this asset."
+                                        }
+                                    }
+                                },
+                                onDelete = { selected ->
+                                    assetsError = null
+                                    assetsNotice = null
+                                    scope.launch {
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                HallsForgeAssetStore.delete(context, selected.id)
+                                            }
+                                            savedAssets = withContext(Dispatchers.IO) {
+                                                HallsForgeAssetStore.list(context)
+                                            }
+                                            if (assetId == selected.id) {
+                                                assetId = null
+                                                previewFile = null
+                                                assetInspection = null
+                                                assetCreatedAtMillis = null
+                                                assetName = "HallsForge Asset"
+                                                screen = ForgeScreen.SCRIPT
+                                                highestScreen = ForgeScreen.SCRIPT.ordinal
+                                            }
+                                            assetsNotice = "Asset removed from this device."
+                                        } catch (exception: Exception) {
+                                            assetsError = exception.message ?: "Could not delete this asset."
+                                        }
+                                    }
+                                },
+                            )
+                        } else if (showLibrary) {
                             HallsForgeLibraryScreen(
                                 scripts = libraryScripts,
                                 loading = libraryLoading,
@@ -483,6 +649,7 @@ private fun HallsForgeApp() {
                                             errorMessage = null
                                             scriptError = null
                                             jobId = null
+                                            assetId = null
                                             previewFile = null
                                             assetName = "HallsForge Asset"
                                             assetCreatedAtMillis = null
@@ -532,14 +699,23 @@ private fun HallsForgeApp() {
                     ForgeSidebar(
                         active = screen,
                         librarySelected = showLibrary,
+                        assetsSelected = showAssets,
                         unlockedThrough = highestScreen,
                         busy = busy,
                         onNavigate = { index ->
                             navigateTo(index)
                             showSidebar = false
                         },
+                        onAssets = {
+                            showSidebar = false
+                            showLibrary = false
+                            showAssets = true
+                            assetsNotice = null
+                            refreshAssets()
+                        },
                         onLibrary = {
                             showSidebar = false
+                            showAssets = false
                             showLibrary = true
                             refreshLibrary()
                         },
@@ -631,9 +807,11 @@ private fun rememberFramePhase(periodMillis: Long): Float {
 private fun ForgeSidebar(
     active: ForgeScreen,
     librarySelected: Boolean,
+    assetsSelected: Boolean,
     unlockedThrough: Int,
     busy: Boolean,
     onNavigate: (Int) -> Unit,
+    onAssets: () -> Unit,
     onLibrary: () -> Unit,
     onAdmin: () -> Unit,
     onSettings: () -> Unit,
@@ -683,11 +861,12 @@ private fun ForgeSidebar(
         Spacer(Modifier.height(27.dp))
         Text("WORKSPACE", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
         Spacer(Modifier.height(9.dp))
-        ForgeNavItem("01", "CREATE", !librarySelected && active == ForgeScreen.SCRIPT, !busy) { onNavigate(0) }
-        ForgeNavItem("LIB", "LIBRARY", librarySelected, true, onLibrary)
-        ForgeNavItem("02", "RUN", !librarySelected && runSelected, !busy && unlockedThrough >= 1) { onNavigate(1) }
-        ForgeNavItem("03", "VIEW", !librarySelected && active == ForgeScreen.PREVIEW, !busy && unlockedThrough >= 2) { onNavigate(2) }
-        ForgeNavItem("04", "EXPORT", !librarySelected && active == ForgeScreen.EXPORT, !busy && unlockedThrough >= 3) { onNavigate(3) }
+        ForgeNavItem("01", "CREATE", !librarySelected && !assetsSelected && active == ForgeScreen.SCRIPT, !busy) { onNavigate(0) }
+        ForgeNavItem("AST", "MY ASSETS", assetsSelected, true, onAssets)
+        ForgeNavItem("LIB", "SCRIPT LIBRARY", librarySelected, true, onLibrary)
+        ForgeNavItem("02", "RUN", !librarySelected && !assetsSelected && runSelected, !busy && unlockedThrough >= 1) { onNavigate(1) }
+        ForgeNavItem("03", "VIEW", !librarySelected && !assetsSelected && active == ForgeScreen.PREVIEW, !busy && unlockedThrough >= 2) { onNavigate(2) }
+        ForgeNavItem("04", "EXPORT", !librarySelected && !assetsSelected && active == ForgeScreen.EXPORT, !busy && unlockedThrough >= 3) { onNavigate(3) }
         Spacer(Modifier.weight(1f))
         Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
         Spacer(Modifier.height(12.dp))
