@@ -102,8 +102,8 @@ def _finish_component_surface(name, mesh):
         target_edge = max(0.028, min(0.050, diagonal / 46.0))
         try:
             mesh = remesh_adaptive(
-                mesh, target_edge, max_iterations=5,
-                max_vertices=2400, transfer_attributes=True,
+                mesh, target_edge, max_iterations=4,
+                max_vertices=1800, transfer_attributes=True,
             )
         except GeometryError:
             # Preserve the finished source mesh if a thin member cannot refine.
@@ -113,8 +113,8 @@ def _finish_component_surface(name, mesh):
     wavelength = max(0.018, min(0.085, diagonal * 0.055))
     mesh = surface_relief(
         mesh, amplitude=amplitude, wavelength=wavelength,
-        octaves=4, persistence=0.48, seed=seed,
-        preserve_boundary=False, max_vertices=9000,
+        octaves=3, persistence=0.48, seed=seed,
+        preserve_boundary=False, max_vertices=3600,
     )
     grain_width = min(0.010, max(0.0025, diagonal * 0.0045))
     grain_depth = min(0.0008, max(0.00022, diagonal * 0.00038))
@@ -123,7 +123,7 @@ def _finish_component_surface(name, mesh):
         mesh, spacing=groove_spacing,
         width=min(grain_width, groove_spacing * 0.22),
         depth=grain_depth, direction=grain_axis,
-        preserve_boundary=False, max_vertices=9000,
+        preserve_boundary=False, max_vertices=3600,
     )
     if diagonal > 0.20:
         x0, y0, z0 = mesh.bounds[0]
@@ -136,7 +136,7 @@ def _finish_component_surface(name, mesh):
                 (x1 - (x1-x0)*0.28, y1, z0 + (z1-z0)*0.69),
             ),
             radii=(radius, radius*0.82), depths=(0.00038, 0.00028),
-            preserve_boundary=False, max_vertices=9000,
+            preserve_boundary=False, max_vertices=3600,
         )
     return mesh
 
@@ -209,7 +209,7 @@ def add_box(name, size, position, *, rotation=(0.0, 0.0, 0.0),
 
 
 def add_cylinder(name, radius, length, position, *, side_axis=False,
-                 axis=None, segments=32, bevel=False):
+                 axis=None, segments=24, bevel=False):
     mesh = cylinder(radius=radius, height=length, segments=segments)
     if bevel:
         mesh = polish_mesh(mesh, bevel_ratio=0.008, segments=2)
@@ -229,8 +229,8 @@ def add_front_torus(name, major, minor, position, side):
     mesh = torus(
         major_radius=major,
         minor_radius=minor,
-        major_segments=40,
-        minor_segments=10,
+        major_segments=24,
+        minor_segments=8,
     )
     return add_mesh(
         name,
@@ -240,7 +240,7 @@ def add_front_torus(name, major, minor, position, side):
     )
 
 
-def add_swept_curve(name, points, radius, *, sides=14, samples=32,
+def add_swept_curve(name, points, radius, *, sides=10, samples=20,
                     profile_depth=0.72, taper=False):
     """Sweep an oval, optionally tapered cross-section along a curve."""
     curve = BezierCurve(np.asarray(points, dtype=float))
@@ -267,7 +267,7 @@ def add_swept_curve(name, points, radius, *, sides=14, samples=32,
 
 def add_sculpted_field(name, width, height, center_x, center_z, side, seed):
     """Create a true displaced panel field, not a flat decorative texture."""
-    detail = plane(width, height, segments=(26, 30))
+    detail = plane(width, height, segments=(14, 18))
     sculpt_layers = SculptLayerStack(detail)
     sculpt_layers.add_layer("Pressed panel crown")
     detail = sculpt_layers.sculpt(
@@ -286,7 +286,7 @@ def add_sculpted_field(name, width, height, center_x, center_z, side, seed):
         persistence=0.48,
         seed=seed,
         preserve_boundary=True,
-        max_vertices=16000,
+        max_vertices=2400,
     )
     detail = surface_grooves(
         detail,
@@ -435,7 +435,7 @@ def add_panel(leaf_label, panel_label, center_x, center_z, panel_width,
     for edge_name, edge_path in cove_paths:
         add_swept_curve(
             name + " " + edge_name + " rounded inner cove",
-            edge_path, 0.0034, sides=14, samples=28, profile_depth=0.68,
+            edge_path, 0.0034, sides=10, samples=18, profile_depth=0.68,
         )
 
     if crest:
@@ -584,8 +584,8 @@ def add_hardware(leaf_label, center_x, side, toward_outer):
         f"{leaf_label} {side_label} forged curved lever",
         points,
         0.011,
-        sides=16,
-        samples=36,
+        sides=10,
+        samples=24,
         profile_depth=0.66,
         taper=True,
     )
@@ -784,7 +784,7 @@ def add_compression_seals():
         for seal_name, path in paths:
             add_swept_curve(
                 f"{side_label} {seal_name} compression seal",
-                path, 0.0032, sides=14, samples=32, profile_depth=0.78,
+                path, 0.0032, sides=10, samples=20, profile_depth=0.78,
             )
 
 
@@ -967,4 +967,11 @@ add_meeting_latch()
 
 # Geometry-only export: every visible component is a UV-mapped mesh.
 # No material, texture image, sampler or PBR map payload is authored.
-export_scene_glb(scene, "output.glb")
+export_scene_glb(
+    scene,
+    "output.glb",
+    include_normals=True,
+    # This asset has no normal-map textures; omit the redundant tangent stream.
+    include_tangents=False,
+    include_custom_attributes=False,
+)
