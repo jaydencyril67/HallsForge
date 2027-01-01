@@ -17,6 +17,9 @@ create table if not exists public.hallsforge_library_scripts (
     updated_at timestamptz not null default now()
 );
 
+alter table public.hallsforge_library_scripts
+    alter column engine_version set default '0.13.0';
+
 create index if not exists hallsforge_library_published_engine_order_idx
     on public.hallsforge_library_scripts (published, engine_version, sort_order, name);
 
@@ -724,7 +727,7 @@ where public.hallsforge_library_scripts.version = 1
   and public.hallsforge_library_scripts.category = excluded.category
   and public.hallsforge_library_scripts.description =
       'A hybrid architectural entry door with double-sided panel geometry, curved mouldings, machined hardware, UVs and physical surface detail.'
-  and public.hallsforge_library_scripts.engine_version = excluded.engine_version
+  and public.hallsforge_library_scripts.engine_version in ('0.12.0', excluded.engine_version)
   and public.hallsforge_library_scripts.script like
       '"""Forge Door — hybrid architectural entry assembly%';
 
