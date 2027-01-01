@@ -162,10 +162,23 @@ def add_box(name, size, position, *, rotation=(0.0, 0.0, 0.0),
             bevel=0.012):
     mesh = Mesh.cube(size=size)
     if bevel > 0.0:
+        label = name.casefold()
+        primary_structure = any(token in label for token in (
+            "structural core", "structural frame", "frame jamb",
+            "frame lintel", "outer casing",
+        ))
+        precision_detail = any(token in label for token in (
+            "flute", "bead", "screw", "hinge", "escutcheon",
+            "slider", "faceplate", "flush bolt", "strike", "latch",
+        ))
+        # Keep the broad door structure softly multi-segmented. Most
+        # secondary trim uses a two-step bevel; tiny fittings use a single
+        # clean chamfer because their authored cross-section is already small.
+        bevel_segments = 3 if primary_structure else (1 if precision_detail else 2)
         mesh = polish_mesh(
             mesh,
             bevel_ratio=bevel,
-            segments=4,
+            segments=bevel_segments,
             sharp_angle_degrees=34.0,
             profile=0.46,
         )
