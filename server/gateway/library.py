@@ -148,22 +148,25 @@ async def ensure_default_library_scripts() -> list[dict[str, Any]]:
         WHERE public.hallsforge_library_scripts.version = 1
           AND public.hallsforge_library_scripts.name = EXCLUDED.name
           AND public.hallsforge_library_scripts.category = EXCLUDED.category
-          AND public.hallsforge_library_scripts.description = %s
+          AND public.hallsforge_library_scripts.description IN (%s, %s)
           AND public.hallsforge_library_scripts.engine_version IN (EXCLUDED.engine_version, '0.12.0', '0.13.0')
-          AND public.hallsforge_library_scripts.script LIKE %s
+          AND (public.hallsforge_library_scripts.script LIKE %s
+               OR public.hallsforge_library_scripts.script LIKE %s)
         RETURNING slug
         """,
         (
             "forge-door",
             "Forge Door",
             "Architecture",
-            "A slim, fully framed architectural double door with two independent panelled leaves, layered casing, sculpted geometric detail, UVs and paired hardware.",
+            "A precision-sculpted double-leaf architectural door with deep panel joinery, rounded moulding profiles, detailed hinges, cross-recessed fasteners, latch and shoot-bolt hardware, compression seals, and UV-mapped physical geometry.",
             script,
             ENGINE_VERSION,
             True,
             5,
             "A hybrid architectural entry door with double-sided panel geometry, curved mouldings, machined hardware, UVs and physical surface detail.",
+            "A slim, fully framed architectural double door with two independent panelled leaves, layered casing, sculpted geometric detail, UVs and paired hardware.",
             "\"\"\"Forge Door — hybrid architectural entry assembly%",
+            "\"\"\"Forge Door — slim dual-leaf architectural entrance for HallsForge 0.14.0%",
         ),
     )
 
