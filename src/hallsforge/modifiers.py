@@ -276,9 +276,13 @@ def _local_bevel(mesh,widths,chosen,segments,profile,tolerance,
         for vertex in record["edge"]:
             selected_by_vertex.setdefault(vertex,[]).append(record)
     for vertex,records in selected_by_vertex.items():
-        if any(record["boundary"] for record in records) and any(
-            not record["boundary"] for record in records
-        ):
+        boundary_count=sum(1 for record in records if record["boundary"])
+        interior_count=len(records)-boundary_count
+        if boundary_count>1:
+            raise GeometryError(
+                f"Connected boundary bevel junction at vertex {vertex} needs a dedicated corner patch."
+            )
+        if boundary_count and interior_count:
             raise GeometryError(
                 f"Mixed boundary/interior bevel junction at vertex {vertex} is ambiguous."
             )

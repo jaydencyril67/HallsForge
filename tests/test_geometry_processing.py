@@ -42,16 +42,20 @@ def test_local_bevel_supports_open_folded_surface_and_transfers_all_domains():
     assert report["orientation_conflict_count"]==0
 
 
-def test_local_bevel_rejects_boundary_edges_and_shared_selected_vertices():
+def test_local_bevel_supports_isolated_boundary_edges_and_rejects_mixed_junctions():
     source=plane(width=2,depth=2)
-    with pytest.raises(GeometryError):
-        bevel_edges(source,0.1,edges=[(0,1)],method="local")
+    result=bevel_edges(source,0.1,edges=[(0,1)],method="local")
+    report=topology_report(result)
+    assert report["is_manifold"]
+    assert report["is_consistently_oriented"]
+    assert report["boundary_edge_count"]>0
+
     folded=Mesh(
         np.asarray([[0,0,0],[1,0,0],[1,1,0],[0,1,0],
                     [0,0,-1],[1,0,-1]],dtype=float),
         [(0,1,2,3),(1,0,4,5)]
     )
-    with pytest.raises(GeometryError):
+    with pytest.raises(GeometryError,match="Mixed boundary/interior"):
         bevel_edges(folded,0.1,edges=[(0,1),(0,3)],method="local")
 
 

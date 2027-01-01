@@ -149,7 +149,7 @@ The bevel system selects a kernel based on the source mesh:
 - **Closed convex solids:** clipping-plane beveling for selected edges and per-edge widths.
 - **Open or concave surfaces:** local beveling uses edge-local tangent frames, supports connected edge junctions on non-planar polygon faces, and supports one-sided boundary bevels with a configurable normal depth.
 
-The local kernel transfers vertex, face and corner values, including UVs. Boundary bevel depth defaults to the bevel width; set boundary_depth=0 for a flat inset band. Edges with more than two incident faces are rejected because their branching face fans do not define a unique bevel pairing. Mixed boundary/interior junctions at the same source vertex and ambiguous local tangent frames are also rejected instead of generating non-manifold geometry.
+The local kernel transfers vertex, face and corner values, including UVs. Boundary bevel depth defaults to the bevel width; set boundary_depth=0 for a flat inset band. Isolated boundary edges are supported, but connected boundary-edge corner junctions are rejected until a dedicated boundary-corner patch is available. Edges with more than two incident faces are rejected because their branching face fans do not define a unique bevel pairing. Mixed boundary/interior junctions at the same source vertex and ambiguous local tangent frames are also rejected instead of generating non-manifold geometry.
 
 ## UVs and attributes
 
