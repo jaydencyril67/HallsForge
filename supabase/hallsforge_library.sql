@@ -717,7 +717,8 @@ add_hinges("Right door leaf", LEAF_CENTRES[1], 1)
 export_scene_glb(scene, "output.glb")
 $script$,'0.12.0',true,5)
 on conflict (slug) do update
-set script = excluded.script
+set script = excluded.script,
+    description = excluded.description
 where public.hallsforge_library_scripts.version = 1
   and public.hallsforge_library_scripts.name = excluded.name
   and public.hallsforge_library_scripts.category = excluded.category
