@@ -17,7 +17,7 @@ HallsForge is a Blender-independent, modular Python engine for constructing, edi
 | Default finish | Neutral light-grey `COLOR_0` vertex colours for inspection; no GLB material, texture image, sampler or PBR map payload is emitted |
 | Physical surface detail | Deterministic, masked multi-octave relief displaces actual mesh vertices; optional adaptive refinement controls detail density |
 | Specialised asset builders | Doors, windows, staircases, tables and spur gears are constructed as editable scene components |
-| Clay studio preview | Built-in neutral environment, ACES tone mapping, controlled exposure, soft shadows and automatic camera framing |
+| Clay studio preview | Built-in neutral environment, neutral tone mapping, controlled exposure, soft shadows and automatic camera framing |
 
 Polish geometry and export a finished neutral-clay asset:
 
