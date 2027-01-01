@@ -45,7 +45,7 @@ PER_CLIENT_DAILY_LIMIT = _positive_limit("HALLSFORGE_PER_CLIENT_DAILY_LIMIT", 20
 GLOBAL_HOURLY_LIMIT = _positive_limit("HALLSFORGE_GLOBAL_HOURLY_LIMIT", 30, 1000)
 GLOBAL_DAILY_LIMIT = _positive_limit("HALLSFORGE_GLOBAL_DAILY_LIMIT", 100, 1000)
 
-app = FastAPI(title="HallsForge Generation Gateway", version="0.11.0")
+app = FastAPI(title="HallsForge Generation Gateway", version="0.12.0")
 _submission_lock = asyncio.Lock()
 _RATE_KEY_PATTERN = re.compile(r"\[client:([0-9a-f]{32})\]")
 
@@ -217,7 +217,7 @@ async def _find_run(job_id: str, rate_key: str) -> int:
 async def health():
     return {
         "status": "ok",
-        "engine_version": "0.11.0",
+        "engine_version": "0.12.0",
         "github_configured": bool(os.getenv("HALLSFORGE_GITHUB_TOKEN", "").strip()),
     }
 
@@ -228,7 +228,7 @@ async def ping():
     return {
         "status": "pong",
         "service": "HallsForge Generation Gateway",
-        "engine_version": "0.11.0",
+        "engine_version": "0.12.0",
     }
 
 
