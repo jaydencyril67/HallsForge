@@ -19,7 +19,7 @@ WORKFLOW = "generate-asset.yml"
 MAX_SCRIPT_BYTES = 48 * 1024
 MAX_GLB_BYTES = 50 * 1024 * 1024
 API_VERSION = "2026-03-10"
-app = FastAPI(title="HallsForge Generation Gateway", version="0.10.0")
+app = FastAPI(title="HallsForge Generation Gateway", version="0.11.0")
 _submit_history: dict[str, deque[float]] = defaultdict(deque)
 
 
@@ -86,7 +86,7 @@ async def _find_run(job_id: str) -> int:
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "engine_version": "0.10.0",
+    return {"status": "ok", "engine_version": "0.11.0",
             "github_configured": bool(os.getenv("HALLSFORGE_GITHUB_TOKEN", "").strip())}
 
 
