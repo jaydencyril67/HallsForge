@@ -13,14 +13,17 @@ import numpy as np
 
 from hallsforge import (
     BezierCurve,
+    GeometryError,
     Mesh,
     Scene,
     SceneNode,
+    SculptLayerStack,
     compose_transform,
     cylinder,
     export_scene_glb,
     polish_mesh,
     plane,
+    remesh_adaptive,
     surface_dents,
     surface_grooves,
     surface_relief,
@@ -49,9 +52,103 @@ BACK = 1
 scene = Scene("HallsForge Forge Door | Slim Double Leaf Architectural Entry")
 
 
+def _finish_component_surface(name, mesh):
+    """Sculpt physical grain and machining into real vertices on each part."""
+    label = name.casefold()
+    if "sculpted field" in label:
+        return mesh
+    hardware = any(token in label for token in (
+        "hinge", "handle", "escutcheon", "lock", "keyway", "screw",
+        "knuckle", "pin", "latch", "strike", "flush bolt", "compression seal",
+    ))
+    timber = any(token in label for token in (
+        "door leaf", "panel", "moulding", "stile", "rail", "frame",
+        "casing", "astragal", "threshold", "plinth", "capital", "bead",
+    ))
+    if not hardware and not timber:
+        return mesh
+    dimensions = np.ptp(mesh.vertices, axis=0)
+    diagonal = float(np.linalg.norm(dimensions))
+    if diagonal < 1e-6:
+        return mesh
+    seed = sum((index + 1) * ord(character)
+               for index, character in enumerate(name)) % 1000003
+    groove_spacing = max(0.018, min(0.105, diagonal * (0.055 if timber else 0.045)))
+    target_edge = min(max(0.0045, diagonal / 34.0), groove_spacing / 3.0)
+    if diagonal >= 0.018:
+        try:
+            mesh = remesh_adaptive(
+                mesh, target_edge, max_iterations=7,
+                max_vertices=5200, transfer_attributes=True,
+            )
+        except GeometryError:
+            pass
+    if hardware:
+        amplitude = min(0.00016, max(0.000045, diagonal * 0.00012))
+        wavelength = max(0.006, min(0.026, diagonal * 0.045))
+        mesh = surface_relief(
+            mesh, amplitude=amplitude, wavelength=wavelength,
+            octaves=3, persistence=0.42, seed=seed,
+            preserve_boundary=False, max_vertices=9000,
+        )
+        if "screw" in label:
+            slot_spacing = max(0.0075, min(0.011, diagonal * 0.75))
+            slot_width = min(0.0018, slot_spacing * 0.20)
+            slot_depth = min(0.0011, max(0.00035, diagonal * 0.09))
+            for direction in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0)):
+                mesh = surface_grooves(
+                    mesh, spacing=slot_spacing, width=slot_width,
+                    depth=slot_depth, direction=direction,
+                    preserve_boundary=False, max_vertices=9000,
+                )
+        else:
+            machining_width = min(0.0018, max(0.0007, diagonal * 0.002))
+            mesh = surface_grooves(
+                mesh, spacing=groove_spacing,
+                width=min(machining_width, groove_spacing * 0.2),
+                depth=min(0.00045, max(0.00012, diagonal * 0.0012)),
+                direction=(0.0, 0.0, 1.0),
+                preserve_boundary=False, max_vertices=9000,
+            )
+        return mesh
+    amplitude = min(0.00072, max(0.00016, diagonal * 0.00030))
+    wavelength = max(0.018, min(0.085, diagonal * 0.055))
+    mesh = surface_relief(
+        mesh, amplitude=amplitude, wavelength=wavelength,
+        octaves=4, persistence=0.48, seed=seed,
+        preserve_boundary=False, max_vertices=9000,
+    )
+    grain_width = min(0.010, max(0.0025, diagonal * 0.0045))
+    grain_depth = min(0.0008, max(0.00022, diagonal * 0.00038))
+    grain_axis = (1.0, 0.0, 0.0) if dimensions[2] >= dimensions[0] else (0.0, 0.0, 1.0)
+    mesh = surface_grooves(
+        mesh, spacing=groove_spacing,
+        width=min(grain_width, groove_spacing * 0.22),
+        depth=grain_depth, direction=grain_axis,
+        preserve_boundary=False, max_vertices=9000,
+    )
+    if diagonal > 0.20 and any(token in label for token in (
+        "structural core", "jamb", "panel", "casing", "astragal",
+    )):
+        x0, y0, z0 = mesh.bounds[0]
+        x1, y1, z1 = mesh.bounds[1]
+        radius = max(0.018, min(0.055, diagonal * 0.025))
+        mesh = surface_dents(
+            mesh,
+            centers=(
+                (x0 + (x1-x0)*0.28, y0, z0 + (z1-z0)*0.31),
+                (x1 - (x1-x0)*0.28, y1, z0 + (z1-z0)*0.69),
+            ),
+            radii=(radius, radius*0.82), depths=(0.00038, 0.00028),
+            preserve_boundary=False, max_vertices=9000,
+        )
+    return mesh
+
+
 def add_mesh(name, mesh, position=(0.0, 0.0, 0.0),
              rotation=(0.0, 0.0, 0.0), scale=(1.0, 1.0, 1.0), *,
              map_uv=True):
+    mesh = _finish_component_surface(name, mesh)
     if map_uv and mesh.corner_uvs is None and mesh.uvs is None:
         mesh = unwrap_uv(mesh, padding=0.025)
     node = SceneNode(
@@ -74,21 +171,27 @@ def add_box(name, size, position, *, rotation=(0.0, 0.0, 0.0),
         mesh = polish_mesh(
             mesh,
             bevel_ratio=bevel,
-            segments=3,
+            segments=4,
             sharp_angle_degrees=34.0,
-            profile=0.52,
+            profile=0.46,
         )
     return add_mesh(name, mesh, position, rotation)
 
 
 def add_cylinder(name, radius, length, position, *, side_axis=False,
-                 segments=32, bevel=False):
+                 axis=None, segments=32, bevel=False):
     mesh = cylinder(radius=radius, height=length, segments=segments)
     if bevel:
         mesh = polish_mesh(mesh, bevel_ratio=0.008, segments=2)
     rotation = (0.0, 0.0, 0.0)
     if side_axis:
         rotation = (-FRONT * math.pi / 2.0, 0.0, 0.0)
+    elif axis == "x":
+        rotation = (0.0, math.pi / 2.0, 0.0)
+    elif axis == "y":
+        rotation = (-math.pi / 2.0, 0.0, 0.0)
+    elif axis not in (None, "z"):
+        raise GeometryError("Cylinder axis must be 'x', 'y', or 'z'.")
     return add_mesh(name, mesh, position, rotation)
 
 
@@ -107,21 +210,27 @@ def add_front_torus(name, major, minor, position, side):
     )
 
 
-def add_swept_curve(name, points, radius, *, sides=10, samples=32):
+def add_swept_curve(name, points, radius, *, sides=14, samples=32,
+                    profile_depth=0.72, taper=False):
+    """Sweep an oval, optionally tapered cross-section along a curve."""
     curve = BezierCurve(np.asarray(points, dtype=float))
     profile = np.asarray([
         (
             radius * math.cos(2.0 * math.pi * index / sides),
-            radius * math.sin(2.0 * math.pi * index / sides),
+            radius * profile_depth * math.sin(2.0 * math.pi * index / sides),
         )
         for index in range(sides)
     ], dtype=float)
+    taper_scale = 1.0
+    if taper:
+        parameters = np.linspace(0.0, 1.0, samples)
+        taper_scale = np.interp(
+            parameters, (0.0, 0.10, 0.24, 0.76, 0.91, 1.0),
+            (0.62, 0.90, 1.00, 0.98, 0.84, 0.56),
+        )
     mesh = sweep(
-        profile,
-        curve.sample(samples),
-        cap_ends=True,
-        path_samples=samples,
-        generate_uvs=True,
+        profile, curve.sample(samples), cap_ends=True,
+        path_samples=samples, generate_uvs=True, scale=taper_scale,
     )
     return add_mesh(name, mesh)
 
@@ -129,6 +238,16 @@ def add_swept_curve(name, points, radius, *, sides=10, samples=32):
 def add_sculpted_field(name, width, height, center_x, center_z, side, seed):
     """Create a true displaced panel field, not a flat decorative texture."""
     detail = plane(width, height, segments=(26, 30))
+    sculpt_layers = SculptLayerStack(detail)
+    sculpt_layers.add_layer("Pressed panel crown")
+    detail = sculpt_layers.sculpt(
+        "Pressed panel crown",
+        center=(0.0, 0.0, 0.0),
+        radius=min(width, height) * 0.48,
+        brush="inflate",
+        strength=0.00048,
+        preserve_boundary=True,
+    )
     detail = surface_relief(
         detail,
         amplitude=0.00034,
@@ -252,6 +371,42 @@ def add_panel(leaf_label, panel_label, center_x, center_z, panel_width,
         side,
         seed,
     )
+
+    # Continuous rounded cove rolls the panel shoulder into the recessed field.
+    cove_y = side * (HALF_THICKNESS + 0.036)
+    cove_half_w = field_width * 0.5 - 0.008
+    cove_half_h = field_height * 0.5 - 0.008
+    cove_paths = (
+        ("left", (
+            (center_x-cove_half_w, cove_y, center_z-cove_half_h),
+            (center_x-cove_half_w-0.003, cove_y+side*0.002, center_z-cove_half_h*0.38),
+            (center_x-cove_half_w-0.003, cove_y+side*0.002, center_z+cove_half_h*0.38),
+            (center_x-cove_half_w, cove_y, center_z+cove_half_h),
+        )),
+        ("right", (
+            (center_x+cove_half_w, cove_y, center_z-cove_half_h),
+            (center_x+cove_half_w+0.003, cove_y+side*0.002, center_z-cove_half_h*0.38),
+            (center_x+cove_half_w+0.003, cove_y+side*0.002, center_z+cove_half_h*0.38),
+            (center_x+cove_half_w, cove_y, center_z+cove_half_h),
+        )),
+        ("top", (
+            (center_x-cove_half_w, cove_y, center_z+cove_half_h),
+            (center_x-cove_half_w*0.38, cove_y+side*0.002, center_z+cove_half_h+0.003),
+            (center_x+cove_half_w*0.38, cove_y+side*0.002, center_z+cove_half_h+0.003),
+            (center_x+cove_half_w, cove_y, center_z+cove_half_h),
+        )),
+        ("bottom", (
+            (center_x-cove_half_w, cove_y, center_z-cove_half_h),
+            (center_x-cove_half_w*0.38, cove_y+side*0.002, center_z-cove_half_h-0.003),
+            (center_x+cove_half_w*0.38, cove_y+side*0.002, center_z-cove_half_h-0.003),
+            (center_x+cove_half_w, cove_y, center_z-cove_half_h),
+        )),
+    )
+    for edge_name, edge_path in cove_paths:
+        add_swept_curve(
+            name + " " + edge_name + " rounded inner cove",
+            edge_path, 0.0034, sides=14, samples=28, profile_depth=0.68,
+        )
 
     if crest:
         # Fine diamond crest and a small machined ring in the upper field.
@@ -398,9 +553,11 @@ def add_hardware(leaf_label, center_x, side, toward_outer):
     add_swept_curve(
         f"{leaf_label} {side_label} forged curved lever",
         points,
-        0.0095,
-        sides=12,
-        samples=28,
+        0.011,
+        sides=16,
+        samples=36,
+        profile_depth=0.66,
+        taper=True,
     )
 
     # Four separate countersunk fasteners make the backplate physically legible.
@@ -419,51 +576,59 @@ def add_hardware(leaf_label, center_x, side, toward_outer):
 
 
 def add_hinges(leaf_label, center_x, outer_sign):
-    # The hinge axis sits on the outer vertical edge of each independent leaf.
+    """Build butt hinges with shaped leaves, barrel segments, pins and screws."""
     leaf_edge_x = center_x + outer_sign * LEAF_WIDTH / 2.0
     jamb_x = outer_sign * (OPENING_WIDTH / 2.0 + FRAME_WIDTH / 2.0)
     hinge_x = (leaf_edge_x + jamb_x) / 2.0
-
     for index, z in enumerate((0.34, 1.13, 1.94), start=1):
         for side in (FRONT, BACK):
             side_label = "Front" if side == FRONT else "Rear"
-            face_y = side * (HALF_THICKNESS + 0.007)
+            leaf_plate_x = leaf_edge_x - outer_sign * 0.020
             add_box(
                 f"{leaf_label} {side_label} hinge {index} leaf plate",
                 (0.067, 0.012, 0.145),
-                (leaf_edge_x - outer_sign * 0.020, face_y, z),
+                (leaf_plate_x, side * (HALF_THICKNESS + 0.007), z),
                 bevel=0.035,
             )
+            frame_plate_x = jamb_x - outer_sign * 0.020
             add_box(
                 f"{leaf_label} {side_label} hinge {index} frame plate",
                 (0.067, 0.012, 0.145),
-                (jamb_x - outer_sign * 0.020, side * 0.087, z),
+                (frame_plate_x, side * 0.087, z),
                 bevel=0.035,
             )
-
-        # Barrel knuckles and end caps are shared by both visible faces.
+            for plate_label, plate_x, screw_y in (
+                ("leaf", leaf_plate_x, side * (HALF_THICKNESS + 0.016)),
+                ("frame", frame_plate_x, side * 0.096),
+            ):
+                for screw_index, (dx, dz) in enumerate((
+                    (-0.021, -0.047), (0.021, -0.047),
+                    (-0.021, 0.047), (0.021, 0.047),
+                ), start=1):
+                    add_cylinder(
+                        f"{leaf_label} {side_label} hinge {index} {plate_label} plate countersunk screw {screw_index}",
+                        0.0052, 0.004,
+                        (plate_x + dx, screw_y, z + dz),
+                        side_axis=True, segments=20, bevel=True,
+                    )
+        # Three knuckle segments, a continuous hinge pin and end caps.
         for knuckle_index, offset in enumerate((-0.047, 0.0, 0.047), start=1):
             add_cylinder(
                 f"{leaf_label} hinge {index} knuckle {knuckle_index}",
-                0.0115,
-                0.040,
-                (hinge_x, 0.0, z + offset),
-                segments=24,
+                0.0115, 0.040, (hinge_x, 0.0, z + offset),
+                segments=32, bevel=True,
             )
         add_cylinder(
-            f"{leaf_label} hinge {index} upper pin cap",
-            0.0135,
-            0.009,
-            (hinge_x, 0.0, z + 0.074),
-            segments=24,
+            f"{leaf_label} hinge {index} continuous hinge pin",
+            0.0042, 0.146, (hinge_x, 0.0, z),
+            segments=20,
         )
-        add_cylinder(
-            f"{leaf_label} hinge {index} lower pin cap",
-            0.0135,
-            0.009,
-            (hinge_x, 0.0, z - 0.074),
-            segments=24,
-        )
+        for cap_label, cap_z in (("upper", z + 0.078), ("lower", z - 0.078)):
+            add_cylinder(
+                f"{leaf_label} hinge {index} {cap_label} domed pin cap",
+                0.0135, 0.010, (hinge_x, 0.0, cap_z),
+                segments=28, bevel=True,
+            )
 
 
 def add_frame():
@@ -553,6 +718,129 @@ def add_frame():
         )
 
 
+
+
+def add_compression_seals():
+    """Continuous rounded weather seals at both jambs, head and sill."""
+    for side in (FRONT, BACK):
+        side_label = "Front" if side == FRONT else "Rear"
+        y = side * 0.055
+        paths = (
+            ("left jamb", (
+                (-OPENING_WIDTH/2+0.006, y, 0.035),
+                (-OPENING_WIDTH/2+0.004, y+side*0.001, 0.70),
+                (-OPENING_WIDTH/2+0.004, y+side*0.001, 1.58),
+                (-OPENING_WIDTH/2+0.006, y, HEIGHT-0.035),
+            )),
+            ("right jamb", (
+                (OPENING_WIDTH/2-0.006, y, 0.035),
+                (OPENING_WIDTH/2-0.004, y+side*0.001, 0.70),
+                (OPENING_WIDTH/2-0.004, y+side*0.001, 1.58),
+                (OPENING_WIDTH/2-0.006, y, HEIGHT-0.035),
+            )),
+            ("head", (
+                (-OPENING_WIDTH/2+0.018, y, HEIGHT-0.012),
+                (-0.42, y+side*0.001, HEIGHT-0.010),
+                (0.42, y+side*0.001, HEIGHT-0.010),
+                (OPENING_WIDTH/2-0.018, y, HEIGHT-0.012),
+            )),
+            ("threshold", (
+                (-OPENING_WIDTH/2+0.025, y, 0.012),
+                (-0.42, y+side*0.001, 0.010),
+                (0.42, y+side*0.001, 0.010),
+                (OPENING_WIDTH/2-0.025, y, 0.012),
+            )),
+        )
+        for seal_name, path in paths:
+            add_swept_curve(
+                f"{side_label} {seal_name} compression seal",
+                path, 0.0032, sides=14, samples=32, profile_depth=0.78,
+            )
+
+
+def add_flush_bolts():
+    """Top and bottom shoot bolts secure the passive leaf into the frame."""
+    bolt_x = LEAF_CENTRES[1] - LEAF_WIDTH/2 + 0.052
+    for side in (FRONT, BACK):
+        side_label = "Front" if side == FRONT else "Rear"
+        for end_label, z in (("top", HEIGHT-0.14), ("bottom", 0.14)):
+            add_box(
+                f"Right door leaf {side_label} {end_label} flush bolt faceplate",
+                (0.054, 0.014, 0.158),
+                (bolt_x, side*(HALF_THICKNESS+0.018), z),
+                bevel=0.035,
+            )
+            add_box(
+                f"Right door leaf {side_label} {end_label} flush bolt slider recess",
+                (0.020, 0.009, 0.092),
+                (bolt_x, side*(HALF_THICKNESS+0.029), z),
+                bevel=0.045,
+            )
+            add_cylinder(
+                f"Right door leaf {side_label} {end_label} flush bolt thumb slider",
+                0.0085, 0.012,
+                (bolt_x, side*(HALF_THICKNESS+0.038), z),
+                side_axis=True, segments=24, bevel=True,
+            )
+    add_cylinder(
+        "Right leaf top flush bolt pin",
+        0.0065, 0.115, (bolt_x, 0.0, HEIGHT+0.035),
+        axis="z", segments=24, bevel=True,
+    )
+    add_cylinder(
+        "Right leaf bottom flush bolt pin",
+        0.0065, 0.115, (bolt_x, 0.0, -0.035),
+        axis="z", segments=24, bevel=True,
+    )
+
+
+def add_meeting_latch():
+    """Sprung cylindrical latch, keeper plate and reinforced strike aperture."""
+    bolt_z = 1.12
+    bolt_start_x = LEAF_CENTRES[0] + LEAF_WIDTH/2 - 0.004
+    for side in (FRONT, BACK):
+        side_label = "Front" if side == FRONT else "Rear"
+        add_box(
+            f"Left active leaf {side_label} latch case",
+            (0.105, 0.024, 0.078),
+            (bolt_start_x-0.050, side*(HALF_THICKNESS+0.030), bolt_z),
+            bevel=0.035,
+        )
+        add_cylinder(
+            f"Left active leaf {side_label} sprung latch bolt",
+            0.0085, 0.042, (bolt_start_x+0.017, 0.0, bolt_z),
+            axis="x", segments=32, bevel=True,
+        )
+        add_cylinder(
+            f"Left active leaf {side_label} latch bolt collar",
+            0.014, 0.012, (bolt_start_x+0.001, 0.0, bolt_z),
+            axis="x", segments=32, bevel=True,
+        )
+    strike_x = LEAF_CENTRES[1] - LEAF_WIDTH/2 + 0.007
+    add_box(
+        "Right passive leaf meeting stile strike plate",
+        (0.014, 0.078, 0.125), (strike_x, 0.0, bolt_z),
+        bevel=0.035,
+    )
+    strike_ring = torus(
+        major_radius=0.012, minor_radius=0.0022,
+        major_segments=32, minor_segments=10,
+    )
+    add_mesh(
+        "Meeting stile strike aperture reinforced ring",
+        strike_ring, (strike_x, 0.0, bolt_z), (0.0, math.pi/2, 0.0),
+    )
+    for index, (dy, dz) in enumerate((
+        (-0.025, -0.043), (0.025, -0.043),
+        (-0.025, 0.043), (0.025, 0.043),
+    ), start=1):
+        add_cylinder(
+            f"Meeting stile strike plate countersunk screw {index}",
+            0.0045, 0.004, (strike_x+0.009, dy, bolt_z+dz),
+            axis="x", segments=20, bevel=True,
+        )
+
+
 def add_leaf(leaf_label, center_x, side, outer_sign, seed_offset):
     add_face_stiles_and_reeds(leaf_label, center_x, side)
     add_leaf_rails(leaf_label, center_x, side)
@@ -604,6 +892,7 @@ def add_leaf(leaf_label, center_x, side, outer_sign, seed_offset):
 # Frame first, then add each structural leaf core exactly once. The centre gap
 # is deliberate; face details are then built independently on both sides.
 add_frame()
+add_compression_seals()
 add_box(
     "Left door leaf structural core",
     (LEAF_WIDTH, LEAF_THICKNESS, HEIGHT),
@@ -643,6 +932,8 @@ for side in (FRONT, BACK):
 # to its own jamb. Three hinges per leaf are modelled with plates and knuckles.
 add_hinges("Left door leaf", LEAF_CENTRES[0], -1)
 add_hinges("Right door leaf", LEAF_CENTRES[1], 1)
+add_flush_bolts()
+add_meeting_latch()
 
 # Geometry-only export: every visible component is a UV-mapped mesh.
 # No material, texture image, sampler or PBR map payload is authored.
