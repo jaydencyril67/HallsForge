@@ -122,7 +122,18 @@ def _check_script_size(script: str | None) -> None:
 
 
 async def ensure_default_library_scripts() -> list[dict[str, Any]]:
-    """Insert defaults and refresh only the original, untouched Forge Door seed."""
+    """Migrate built-in compatible scripts and refresh only the untouched Forge Door seed."""
+    # 0.13.0 keeps the public modelling API compatible with 0.12.0. Promote
+    # only the known built-in slugs; preserve every stored script body/edit.
+    await _query(
+        f"UPDATE {TABLE} SET engine_version=%s WHERE engine_version=%s AND slug = ANY(%s)",
+        (
+            ENGINE_VERSION,
+            "0.12.0",
+            ["ornate-panel-door", "framed-window", "modern-staircase",
+             "studio-table", "spur-gear", "forge-door"],
+        ),
+    )
     script_path = Path(__file__).with_name("default_scripts") / "forge_door.py"
     script = _normalize_script(script_path.read_text(encoding="utf-8"))
     _check_script_size(script)
