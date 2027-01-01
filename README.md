@@ -15,7 +15,7 @@ HallsForge is a Blender-independent, modular Python engine for constructing, edi
 | Core pipeline performance | Convex polygon fan triangulation, vectorized unique-edge extraction, area-weighted normal accumulation, single-pass smoothing-fan construction, vectorized adaptive edge refinement and Laplacian smoothing, vectorized UV-seam-aware tangent accumulation |
 | Geometry polishing | Scale-aware, multi-segment bevels on sharp two-face manifold creases; boundary and non-manifold edges are preserved; smooth curved regions remain untouched |
 | Geometry-only GLB | UV-mapped mesh components with normals and tangents; no embedded image textures or PBR map payloads |
-| Default finish | Neutral medium-dark grey `COLOR_0` vertex colours for inspection; no GLB material, texture image, sampler or PBR map payload is emitted |
+| Default finish | Multi-value medium-dark-to-light grey `COLOR_0` shading from corner normals, bevel/ridge response, concave-cavity emphasis and component contact occlusion; no GLB material, texture image, sampler or PBR map payload is emitted |
 | Physical surface detail | Deterministic, masked multi-octave relief displaces actual mesh vertices; optional adaptive refinement controls detail density |
 | Specialised asset builders | Doors, windows, staircases, tables and spur gears are constructed as editable scene components |
 | Clay studio preview | Built-in neutral environment, neutral tone mapping, controlled exposure, soft shadows and automatic camera framing |
@@ -271,6 +271,8 @@ These are engine APIs and viewport-adapter primitives. The Android client does n
 HallsForge 0.14.0 is a growing geometry engine, not a claim of complete Blender parity. It does not include full Blender Geometry Nodes or dynamic-topology parity, arbitrary non-manifold beveling, a native Android mesh-editing viewport, or a full animation/rigging system. Image texture authoring, PBR map generation and final game-material assignment remain outside the HallsForge export pipeline. The GLB carries UV coordinates so the consuming game can assign its own maps. Neutral grey is stored in `COLOR_0` vertex data rather than an exported PBR material. Polishing is deliberately conservative and does not bevel open boundary or non-manifold edges.
 
 GLB is the exchange target for Godot. The editable `.hfp` project preserves the procedural graph and its parameters so modelling work can be reopened and evaluated again.
+
+The default clay export is now geometry-aware rather than a flat constant tint. A fixed studio key/fill model shades face orientation and smooth curves; bevels and convex ridges receive restrained highlights; concave folds and close component junctions receive darker cavity/contact values. These are per-corner standard glTF vertex colours derived from the mesh and assembled scene. They do not create or embed textures, normal maps, roughness maps, metallic maps, lights or a PBR material.
 
 ## Install
 

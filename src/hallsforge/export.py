@@ -11,6 +11,7 @@ import numpy as np
 from .errors import ExportError
 from .mesh import Mesh
 from .materials import DEFAULT_CLAY, Material
+from .shading import compute_clay_colors, scene_ambient_occlusion
 
 MAGIC,VERSION,JSON_CHUNK,BIN_CHUNK=b"glTF",2,0x4E4F534A,0x004E4942
 
@@ -37,7 +38,8 @@ def _triangle_face_sources(mesh):
 
 
 def _to_trimesh(mesh,*,include_normals=True,include_tangents=True,
-                include_custom_attributes=True,material=None):
+                include_custom_attributes=True,material=None,
+                world_transform=None,ambient_occlusion=None):
     import trimesh
     from .normals import compute_corner_normals,compute_tangents,compute_vertex_normals
 
@@ -51,8 +53,8 @@ def _to_trimesh(mesh,*,include_normals=True,include_tangents=True,
     corner_ids=mesh.triangulated_corner_indices()
     face_ids=_triangle_face_sources(mesh)
     has_uv=mesh.corner_uvs is not None or mesh.uvs is not None
-    expanded=(mesh.corner_uvs is not None or bool(mesh.face_attributes) or
-              bool(mesh.corner_attributes) or
+    expanded=(geometry_only or mesh.corner_uvs is not None or
+              bool(mesh.face_attributes) or bool(mesh.corner_attributes) or
               (include_tangents and has_uv))
     if expanded:
         vertices=mesh.vertices[triangles].reshape((-1,3))
@@ -103,12 +105,12 @@ def _to_trimesh(mesh,*,include_normals=True,include_tangents=True,
                     continue
                 streams[f"_HF_VERTEX_{_semantic_name(name)}"]=np.asarray(values)
     if geometry_only:
-        # Neutral grey is carried as standard glTF vertex colour data. UVs,
-        # normals and tangents remain ordinary geometry attributes; no PBR
-        # material, texture image, sampler or texture reference is exported.
-        streams["COLOR_0"] = np.tile(
-            np.asarray(DEFAULT_CLAY.base_color, dtype=np.float32),
-            (len(vertices), 1),
+        # Per-corner clay shading separates planes, bevels, folds and contact
+        # recesses while keeping the asset geometry-only and map-free.
+        streams["COLOR_0"] = compute_clay_colors(
+            mesh, triangles, corner_ids, DEFAULT_CLAY.base_color,
+            world_transform=world_transform,
+            ambient_occlusion=ambient_occlusion,
         )
         if uv is not None:
             # Emit UVs as a standard geometry stream so they survive removal
@@ -323,7 +325,11 @@ def export_scene_glb(scene,path,*,include_normals=True,include_tangents=True,
         output=trimesh.Scene(base_frame=scene.root.name)
         geometry_cache={}
         streams_by_mesh={}
-        for node,world in scene.mesh_instances():
+        instances=list(scene.mesh_instances())
+        occlusion_by_mesh=(
+            scene_ambient_occlusion(instances) if material is None else {}
+        )
+        for node,world in instances:
             labels=[]
             current=node
             while current is not None and current is not scene.root:
@@ -339,6 +345,8 @@ def export_scene_glb(scene,path,*,include_normals=True,include_tangents=True,
                     include_tangents=include_tangents,
                     include_custom_attributes=include_custom_attributes,
                     material=material,
+                    world_transform=world,
+                    ambient_occlusion=occlusion_by_mesh.get(id(node.mesh)),
                 )
                 output.add_geometry(geometry,geom_name=geometry_name,
                                     node_name=node_path,transform=world)

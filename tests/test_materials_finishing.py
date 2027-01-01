@@ -6,8 +6,9 @@ import pytest
 
 from hallsforge import (
     DEFAULT_CLAY, DEFAULT_POLISHED_METAL, GeometryError, Material, Mesh,
-    NodeGraph, export_glb, polish_mesh, topology_report, uv_sphere,
+    NodeGraph, SceneNode, export_glb, polish_mesh, topology_report, uv_sphere,
 )
+from hallsforge.shading import scene_ambient_occlusion
 
 
 def _glb_json(path):
@@ -26,16 +27,22 @@ def test_default_export_contains_grey_vertex_colour_without_materials_or_maps(tm
     glb_bytes = target.read_bytes()
     binary_start = 20 + struct.unpack_from("<I", glb_bytes, 12)[0] + 8
     byte_offset = binary_start + buffer_view.get("byteOffset", 0) + colour.get("byteOffset", 0)
-    grey = np.frombuffer(glb_bytes, dtype="<f4", count=4, offset=byte_offset)
+    colours = np.frombuffer(
+        glb_bytes, dtype="<f4", count=colour["count"] * 4, offset=byte_offset
+    ).reshape((-1, 4))
 
     assert "materials" not in document
     assert "textures" not in document
     assert "images" not in document
     assert "material" not in primitive
     assert colour["type"] == "VEC4"
-    np.testing.assert_allclose(grey, DEFAULT_CLAY.base_color, atol=1e-6)
     assert colour["componentType"] == 5126
     assert colour["count"] == document["accessors"][primitive["attributes"]["POSITION"]]["count"]
+    assert np.allclose(colours[:, 3], DEFAULT_CLAY.base_color[3])
+    assert len(np.unique(np.round(colours[:, :3], 4), axis=0)) >= 4
+    assert float(np.ptp(colours[:, :3].mean(axis=1))) > 0.12
+    assert float(colours[:, :3].min()) < DEFAULT_CLAY.base_color[0] * 0.70
+    assert float(colours[:, :3].max()) > DEFAULT_CLAY.base_color[0] * 0.85
     assert DEFAULT_POLISHED_METAL is DEFAULT_CLAY
 
 
@@ -112,3 +119,42 @@ def test_polish_modifier_is_available_in_procedural_graphs():
 
     assert isinstance(result, Mesh)
     assert result.vertex_count > Mesh.cube().vertex_count
+
+
+def test_scene_contact_occlusion_darkens_nearby_component_vertices():
+    target_mesh = Mesh.cube()
+    blocker_mesh = Mesh.cube(size=0.2)
+    target = SceneNode("Target", target_mesh)
+    blocker_transform = np.eye(4, dtype=float)
+    blocker_transform[:3, 3] = (0.6, 0.6, 0.6)
+    blocker = SceneNode("Nearby Blocker", blocker_mesh)
+
+    occlusion = scene_ambient_occlusion([
+        (target, np.eye(4, dtype=float)),
+        (blocker, blocker_transform),
+    ])
+
+    assert occlusion[id(target_mesh)].shape == (target_mesh.vertex_count,)
+    assert float(occlusion[id(target_mesh)].min()) < 0.80
+    assert np.all(occlusion[id(target_mesh)] <= 1.0)
+    assert np.all(occlusion[id(target_mesh)] >= 0.66)
+
+
+def test_curved_geometry_gets_continuous_directional_clay_values(tmp_path):
+    target = export_glb(
+        uv_sphere(radius=1.0, segments=24, rings=12),
+        tmp_path / "curved-clay.glb",
+    )
+    document = _glb_json(target)
+    primitive = document["meshes"][0]["primitives"][0]
+    accessor = document["accessors"][primitive["attributes"]["COLOR_0"]]
+    buffer_view = document["bufferViews"][accessor["bufferView"]]
+    data = target.read_bytes()
+    binary_start = 20 + struct.unpack_from("<I", data, 12)[0] + 8
+    offset = binary_start + buffer_view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+    values = np.frombuffer(
+        data, dtype="<f4", count=accessor["count"] * 4, offset=offset
+    ).reshape((-1, 4))
+
+    assert len(np.unique(np.round(values[:, :3], 4), axis=0)) > 20
+    assert float(np.ptp(values[:, :3].mean(axis=1))) > 0.08
