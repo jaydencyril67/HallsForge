@@ -10,7 +10,7 @@ import numpy as np
 
 from .errors import ExportError
 from .mesh import Mesh
-from .materials import DEFAULT_POLISHED_METAL, Material
+from .materials import DEFAULT_CLAY, Material
 
 MAGIC,VERSION,JSON_CHUNK,BIN_CHUNK=b"glTF",2,0x4E4F534A,0x004E4942
 
@@ -42,7 +42,7 @@ def _to_trimesh(mesh,*,include_normals=True,include_tangents=True,
     from .normals import compute_corner_normals,compute_tangents,compute_vertex_normals
 
     if material is None:
-        material = DEFAULT_POLISHED_METAL
+        material = DEFAULT_CLAY
     if not isinstance(material, Material):
         raise TypeError("material must be a HallsForge Material or None.")
 
