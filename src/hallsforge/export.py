@@ -410,7 +410,7 @@ def export_scene_glb(scene,path,*,include_normals=True,include_tangents=True,
         export_context_cache={}
         streams_by_mesh={}
         instances=list(scene.mesh_instances())
-        occlusion_by_mesh=(
+        occlusion_by_node=(
             scene_ambient_occlusion(instances) if material is None else {}
         )
         for node,world in instances:
@@ -423,7 +423,7 @@ def export_scene_glb(scene,path,*,include_normals=True,include_tangents=True,
             # A shared datablock at the same linear transform has identical
             # local attributes and preview shading. Translation is stored on
             # the node; AO is already consolidated per shared datablock.
-            ambient_occlusion=occlusion_by_mesh.get(id(node.mesh))
+            ambient_occlusion=occlusion_by_node.get(id(node))
             context_key=(
                 id(node.mesh),
                 np.ascontiguousarray(world[:3,:3]).tobytes(),
