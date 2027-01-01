@@ -101,11 +101,12 @@ def test_export_shares_exact_mesh_data_from_independent_nodes(tmp_path):
 def test_export_keeps_different_world_shading_as_separate_geometry(tmp_path):
     from hallsforge import rotation_matrix
 
-    scene = Scene("World-space preview shading")
-    scene.add(SceneNode("Unrotated", Mesh.cube(), translation_matrix((-5, 0, 0))))
+    scene = Scene("World-space preview shading", share_identical_meshes=True)
+    shared_mesh = Mesh.cube()
+    scene.add(SceneNode("Unrotated", shared_mesh, translation_matrix((-5, 0, 0))))
     rotated = rotation_matrix((0, 0, 1), np.pi / 2)
     rotated[:3, 3] = (5, 0, 0)
-    scene.add(SceneNode("Rotated", Mesh.cube(), rotated))
+    scene.add(SceneNode("Rotated", shared_mesh, rotated))
 
     path = export_scene_glb(scene, tmp_path / "placement_shading.glb")
     loaded = trimesh.load(path, force="scene")
