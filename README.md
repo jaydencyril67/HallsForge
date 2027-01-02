@@ -365,7 +365,9 @@ The automated checks run the Python suite, measure bevel/subdivision/voxel-remes
 
 ## Dynamic script library
 
-The Android app includes a private **Creator Studio** for two administrator identities. Administrators can create drafts, edit or delete scripts, publish approved scripts to the live catalogue, and test scripts through the isolated generation workflow before inspecting the resulting GLB in the built-in 3D viewer. Published generation scripts are retrieved dynamically, so catalogue updates do not require an APK update. The library stores script metadata and source separately from the Android client; administrative credentials and database connection details remain server-side and are not documented or embedded in the APK.
+The six read-only starter scripts are source-controlled in `server/gateway/default_scripts/`, with their catalogue in `catalogue.json`. The Render gateway serves the existing Android Script Library endpoints from those GitHub-tracked files. Updating a script or its catalogue entry is a repository change followed by a gateway deployment.
+
+The former Creator/Admin Studio, administrator authentication, administrator tokens and admin API routes have been removed. Ordinary user generation remains the same: Android sends the user's script to the Render gateway, which dispatches the existing GitHub Actions generation workflow.
 
 ## Android generator app
 
