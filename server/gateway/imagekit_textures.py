@@ -201,7 +201,7 @@ async def validate_texture_selection(texture_ids: list[str]) -> None:
         raise HTTPException(422, "One or more selected textures are disabled in the ImageKit catalogue.")
 
 
-@router.delete("/delete")
+@router.post("/delete")
 async def texture_delete(payload: TextureDeletion):
     """Delete only an ImageKit file whose path is bound to this HallsForge texture ID."""
     _, private, _ = _config()
