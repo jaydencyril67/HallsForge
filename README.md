@@ -74,7 +74,7 @@ A `Material` can be reused on many scene nodes. `SceneNode(..., material=oak)` s
 **Map conventions and safe optimisation**
 
 - Base-colour and emissive maps use glTF sRGB semantics. Normal, roughness, metallic, occlusion, opacity and height are data maps and are interpreted as linear values.
-- Normal maps use the OpenGL +Y tangent-space convention exclusively; no DirectX conversion or alternate normal convention is supported.
+- Normal maps use the OpenGL +Y tangent-space convention exclusively.
 - Separate AO, roughness and metallic maps are packed into one ORM image using R=AO, G=roughness and B=metallic. Existing prepacked ORM maps are accepted too.
 - Opacity is merged into base-colour alpha; alpha mode can be OPAQUE, MASK or BLEND.
 - Identical embedded image payloads are deduplicated. Material and decoded image objects are cached during scene export.
