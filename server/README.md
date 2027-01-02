@@ -29,7 +29,7 @@ The former Admin Studio, administrator sign-in, administrator tokens and `/v1/ad
 
 ## ImageKit Texture Library
 
-Original JPG, PNG and WebP files are uploaded directly from Android to ImageKit. The Texture Library is folder-first: create a uniquely named folder in the app (folder names are normalized to uppercase), open it, then upload textures into it. Each original is stored at `/HallsForge/Textures/<FOLDER>/<texture-id>.<extension>`. Render issues short-lived upload signatures, verifies the uploaded file's exact folder path and metadata, then synchronizes the folder-aware catalogue at `server/gateway/default_scripts/textures/catalogue.json` in GitHub. The private ImageKit key is never sent to Android or committed to this repository.
+Original JPG, PNG and WebP files are uploaded directly from Android to ImageKit. The Texture Library is folder-first: create a uniquely named folder in the app (folder names are normalized to uppercase and spaces become underscores for ImageKit compatibility), open it, then upload textures into it. Each original is stored at `/HallsForge/Textures/<FOLDER>/<texture-id>.<extension>`. Render issues short-lived upload signatures, verifies the uploaded file's exact folder path and metadata, then synchronizes the folder-aware catalogue at `server/gateway/default_scripts/textures/catalogue.json` in GitHub. The private ImageKit key is never sent to Android or committed to this repository.
 
 Configure these Render environment variables when ImageKit is ready:
 
