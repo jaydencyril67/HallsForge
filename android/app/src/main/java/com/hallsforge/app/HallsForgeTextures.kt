@@ -90,6 +90,11 @@ internal data class HallsForgeTexture(
     val mapGroup: String,
     val mapType: String,
     val enabledForUse: Boolean,
+    val cloudStatus: String = "PENDING",
+    val uploadProgress: Int = 0,
+    val cloudError: String? = null,
+    val imageKitFileId: String? = null,
+    val imageKitUrl: String? = null,
 )
 
 internal data class HallsForgeTextureImportResult(
@@ -277,6 +282,24 @@ internal object HallsForgeTextureStore {
         }
     }
 
+    fun setCloudSyncState(
+        context: Context,
+        id: String,
+        status: String,
+        progress: Int = 0,
+        error: String? = null,
+        fileId: String? = null,
+        url: String? = null,
+    ) {
+        val metadata = metadataFor(context, id)
+        metadata.put("cloud_status", status)
+        metadata.put("upload_progress", progress.coerceIn(0, 100))
+        if (error.isNullOrBlank()) metadata.remove("cloud_error") else metadata.put("cloud_error", error.take(500))
+        if (!fileId.isNullOrBlank()) metadata.put("imagekit_file_id", fileId)
+        if (!url.isNullOrBlank()) metadata.put("imagekit_url", url)
+        writeMetadata(File(root(context), id), metadata)
+    }
+
     fun rename(context: Context, id: String, name: String): HallsForgeTexture {
         val metadata = metadataFor(context, id)
         metadata.put("name", cleanName(name))
@@ -379,6 +402,11 @@ internal object HallsForgeTextureStore {
             mapGroup = cleanGroup(metadata.optString("map_group", "Unassigned")),
             mapType = mapType,
             enabledForUse = metadata.optBoolean("enabled_for_use", true),
+            cloudStatus = metadata.optString("cloud_status", "PENDING"),
+            uploadProgress = metadata.optInt("upload_progress", 0).coerceIn(0, 100),
+            cloudError = metadata.optString("cloud_error").takeIf { it.isNotBlank() },
+            imageKitFileId = metadata.optString("imagekit_file_id").takeIf { it.isNotBlank() },
+            imageKitUrl = metadata.optString("imagekit_url").takeIf { it.isNotBlank() },
         )
     }
 
@@ -818,6 +846,22 @@ private fun TextureCard(
             fontSize = 7.sp,
             maxLines = 1,
         )
+        val cloudLabel = when (texture.cloudStatus) {
+            "SYNCED" -> "CLOUD SYNCED"
+            "UPLOADING" -> "UPLOADING " + texture.uploadProgress + "%"
+            "WAITING_NETWORK" -> "WAITING FOR NETWORK"
+            "FAILED" -> "UPLOAD RETRYING"
+            "SYNCING_CATALOGUE" -> "SAVING CATALOGUE"
+            else -> "QUEUED FOR CLOUD"
+        }
+        Text(cloudLabel, color = if (texture.cloudStatus == "SYNCED") Color(0xFF63D6A5) else TextureAccent,
+            fontSize = 7.sp, fontWeight = FontWeight.SemiBold)
+        if (texture.cloudStatus == "UPLOADING") {
+            Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(3.dp)).background(TextureLine)) {
+                Box(Modifier.fillMaxWidth(texture.uploadProgress / 100f).height(3.dp).background(TextureAccent))
+            }
+        }
+        texture.cloudError?.let { Text(it, color = Color(0xFFFF9A9A), fontSize = 7.sp, maxLines = 2) }
     }
 }
 
