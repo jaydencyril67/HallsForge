@@ -234,6 +234,7 @@ internal object HallsForgeTextureStore {
     fun rename(context: Context, id: String, name: String): HallsForgeTexture {
         val metadata = metadataFor(context, id)
         metadata.put("name", cleanName(name))
+        markCloudMetadataDirty(metadata)
         writeMetadata(File(root(context), id), metadata)
         return readTexture(File(root(context), id))
             ?: throw IllegalStateException("The texture could not be reopened after renaming.")
@@ -248,6 +249,7 @@ internal object HallsForgeTextureStore {
         val metadata = metadataFor(context, id)
         metadata.put("map_group", cleanGroup(group))
         metadata.put("map_type", mapType)
+        markCloudMetadataDirty(metadata)
         writeMetadata(File(root(context), id), metadata)
         return readTexture(File(root(context), id))
             ?: throw IllegalStateException("The texture could not be reopened after organizing.")
@@ -265,6 +267,7 @@ internal object HallsForgeTextureStore {
         metadata.put("name", cleanName(name))
         metadata.put("map_group", cleanGroup(group))
         metadata.put("map_type", mapType)
+        markCloudMetadataDirty(metadata)
         writeMetadata(File(root(context), id), metadata)
         return readTexture(File(root(context), id))
             ?: throw IllegalStateException("The texture could not be reopened after updating its details.")
@@ -273,6 +276,7 @@ internal object HallsForgeTextureStore {
     fun setEnabled(context: Context, id: String, enabled: Boolean): HallsForgeTexture {
         val metadata = metadataFor(context, id)
         metadata.put("enabled_for_use", enabled)
+        markCloudMetadataDirty(metadata)
         writeMetadata(File(root(context), id), metadata)
         return readTexture(File(root(context), id))
             ?: throw IllegalStateException("The texture could not be reopened after updating its status.")
@@ -287,6 +291,14 @@ internal object HallsForgeTextureStore {
             throw IllegalStateException("The texture folder is outside the HallsForge library.")
         }
         return directory.deleteRecursively()
+    }
+
+    private fun markCloudMetadataDirty(metadata: JSONObject) {
+        if (metadata.optString("imagekit_file_id").isNotBlank()) {
+            metadata.put("cloud_status", "PENDING")
+            metadata.put("upload_progress", 0)
+            metadata.remove("cloud_error")
+        }
     }
 
     private fun metadataFor(context: Context, id: String): JSONObject {
