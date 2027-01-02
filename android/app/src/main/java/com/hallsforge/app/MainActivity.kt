@@ -946,6 +946,10 @@ private fun HallsForgeApp() {
                                 },
                                 onRefresh = refreshTextures,
                                 onBack = { showTextures = false },
+                                onRetryUpload = { selected ->
+                                    HallsForgeTextureSync.enqueue(context, selected.id, gatewayUrl)
+                                    refreshTextures()
+                                },
                                 onUpdateDetails = { selected, updatedName, group, mapType ->
                                     scope.launch {
                                         try {
