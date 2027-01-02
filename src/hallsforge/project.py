@@ -90,7 +90,6 @@ def _decode(value):
         return TextureMap(
             value.get("path", ""),
             role=value.get("role", "base_color"),
-            normal_y=value.get("normal_y", "opengl"),
         )
     if kind == "material":
         fields = {
