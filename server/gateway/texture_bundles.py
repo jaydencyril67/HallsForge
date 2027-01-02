@@ -22,10 +22,10 @@ MAX_TEXTURES = 128
 SUPPORTED_MAP_TYPES = {
     "Normal",
     "Displacement",
-    "Albedo / Base Color",
+    "Albedo/Base Color",
     "Metallic",
     "Roughness",
-    "Ambient Occlusion / AO",
+    "Ambient Occlusion/AO",
 }
 BUNDLE_TTL_HOURS = 6
 _ID = re.compile(r"^[0-9a-f]{32}$")
@@ -125,7 +125,7 @@ def validate_texture_bundle(payload: bytes) -> dict:
                 if map_type not in SUPPORTED_MAP_TYPES:
                     raise ValueError(
                         "Unsupported texture map type. Use Normal, Displacement, "
-                        "Albedo / Base Color, Metallic, Roughness or Ambient Occlusion / AO."
+                        "Albedo/Base Color, Metallic, Roughness or Ambient Occlusion/AO."
                     )
                 if str(record.get("normal_y", "opengl")).lower() not in {"opengl", "directx"}:
                     raise ValueError("Normal map convention must be opengl or directx.")
