@@ -145,6 +145,8 @@ def test_textured_job_dispatches_only_validated_imagekit_ids(monkeypatch):
     inputs = captured["kwargs"]["json"]["inputs"]
     assert inputs["texture_mode"] == "TEXTURED"
     assert inputs["texture_ids"] == '["' + texture_id + '"]'
+    assert inputs["script"] == "print('textured')"
+    assert "script_blob_sha" not in inputs
 
 
 def test_textured_job_requires_at_least_one_imagekit_texture_id():
