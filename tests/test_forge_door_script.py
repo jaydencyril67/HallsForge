@@ -134,3 +134,33 @@ def test_repeated_swept_details_share_meshes_without_merging_components(forge_do
         for node in swept_nodes
     )
     assert unique_payload < duplicated_payload
+
+def test_forge_door_routes_wood_and_metal_materials_by_component(forge_door_asset):
+    namespace, _output = forge_door_asset
+    from hallsforge import Material
+
+    wood = Material(name="test wood")
+    metal = Material(name="test metal", metallic_factor=1.0)
+
+    choose = namespace["_component_material"]
+    assert choose("Left door leaf structural core", wood, metal) is wood
+    assert choose("Front frame jamb", wood, metal) is wood
+    assert choose("Left door leaf Front upper panel recessed sculpted field", wood, metal) is wood
+
+    for component in (
+        "Left door leaf Front handle escutcheon",
+        "Left door leaf Front forged curved lever",
+        "Left door leaf hinge 1 knuckle 1",
+        "Left door leaf hinge 1 leaf plate countersunk screw 1",
+        "Right door leaf Front flush bolt faceplate",
+        "Left active leaf Front sprung latch bolt",
+        "Right passive leaf meeting stile strike plate",
+    ):
+        assert choose(component, wood, metal) is metal, component
+
+    assert choose("Front jamb compression seal", wood, metal) is None
+    # With no texture bundle (or when the generator toggle is OFF), no
+    # material is assigned and the exporter retains its neutral-clay path.
+    assert choose("Left door leaf structural core", None, None) is None
+    assert choose("Left door leaf Front handle escutcheon", None, None) is None
+
