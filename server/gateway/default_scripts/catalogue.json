@@ -1,0 +1,59 @@
+{
+  "engine_version": "0.20.0",
+  "scripts": [
+    {
+      "slug": "forge-door",
+      "name": "Forge Door",
+      "category": "Architecture",
+      "description": "A precision-sculpted double-leaf architectural door with deep panel joinery, rounded moulding profiles, detailed hinges, cross-recessed fasteners, latch and shoot-bolt hardware, compression seals, and UV-mapped physical geometry.",
+      "version": 1,
+      "sort_order": 5,
+      "file": "forge_door.py"
+    },
+    {
+      "slug": "ornate-panel-door",
+      "name": "Ornate Panel Door",
+      "category": "Architecture",
+      "description": "A component-based panel door with real recessed geometry and UV coordinates.",
+      "version": 1,
+      "sort_order": 10,
+      "file": "ornate-panel-door.py"
+    },
+    {
+      "slug": "framed-window",
+      "name": "Framed Window",
+      "category": "Architecture",
+      "description": "A framed window with vertical and horizontal mullions built as separate mesh components.",
+      "version": 1,
+      "sort_order": 20,
+      "file": "framed-window.py"
+    },
+    {
+      "slug": "modern-staircase",
+      "name": "Modern Staircase",
+      "category": "Architecture",
+      "description": "A configurable staircase with twelve steps and supporting rails.",
+      "version": 1,
+      "sort_order": 30,
+      "file": "modern-staircase.py"
+    },
+    {
+      "slug": "studio-table",
+      "name": "Studio Table",
+      "category": "Furniture",
+      "description": "A clean furniture base model with a wide top and four supports.",
+      "version": 1,
+      "sort_order": 40,
+      "file": "studio-table.py"
+    },
+    {
+      "slug": "spur-gear",
+      "name": "Spur Gear",
+      "category": "Industrial",
+      "description": "A geometry-first spur gear block-out with twenty-four teeth.",
+      "version": 1,
+      "sort_order": 50,
+      "file": "spur-gear.py"
+    }
+  ]
+}
