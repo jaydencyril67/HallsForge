@@ -15,7 +15,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.util.Base64
 import android.view.ViewGroup
-import android.widget.Toast
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
@@ -218,16 +217,19 @@ private fun HallsForgeApp() {
     var libraryLoading by remember { mutableStateOf(false) }
     var libraryError by remember { mutableStateOf<String?>(null) }
     var selectedGenerationId by remember { mutableStateOf<String?>(null) }
+    var toastMessage by remember { mutableStateOf<String?>(null) }
+    var toastIsError by remember { mutableStateOf(false) }
 
-    // Centralized feedback: each new app-level success/error notice is presented once as a toast.
-    LaunchedEffect(errorMessage) { errorMessage?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
-    LaunchedEffect(scriptError) { scriptError?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
-    LaunchedEffect(exportMessage) { exportMessage?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
-    LaunchedEffect(textureError) { textureError?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
-    LaunchedEffect(textureNotice) { textureNotice?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }
-    LaunchedEffect(assetsError) { assetsError?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
-    LaunchedEffect(assetsNotice) { assetsNotice?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }
-    LaunchedEffect(libraryError) { libraryError?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+    // App-owned toast presentation: no Android system Toast UI is used.
+    LaunchedEffect(errorMessage, scriptError, exportMessage, textureError, textureNotice, assetsError, assetsNotice, libraryError) {
+        val message = errorMessage ?: scriptError ?: exportMessage ?: textureError ?: textureNotice ?: assetsError ?: assetsNotice ?: libraryError
+        if (message != null) {
+            toastMessage = message
+            toastIsError = errorMessage != null || scriptError != null || textureError != null || assetsError != null || libraryError != null
+            delay(3_200)
+            if (toastMessage == message) toastMessage = null
+        }
+    }
 
     val refreshLibrary: () -> Unit = {
         val endpoint = gatewayUrl
@@ -1120,6 +1122,18 @@ private fun HallsForgeApp() {
                         modifier = Modifier.fillMaxHeight().navigationBarsPadding(),
                     )
                 }
+                AnimatedVisibility(
+                    visible = toastMessage != null,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 14.dp, vertical = 18.dp),
+                    enter = fadeIn(tween(160)) + slideInHorizontally(tween(180)) { it / 8 },
+                    exit = fadeOut(tween(180)),
+                ) {
+                    HallsForgeToast(
+                        message = toastMessage.orEmpty(),
+                        isError = toastIsError,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }
@@ -1137,6 +1151,37 @@ private fun HallsForgeApp() {
     }
 }
 
+
+
+@Composable
+private fun HallsForgeToast(
+    message: String,
+    isError: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val tone = if (isError) Failure else Success
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(13.dp))
+            .background(Color(0xF21A1820))
+            .border(1.dp, tone.copy(alpha = 0.42f), RoundedCornerShape(13.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier.size(8.dp).clip(CircleShape).background(tone),
+        )
+        Text(
+            message,
+            color = Bright,
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
 
 @Composable
 private fun BrandSplash() {
