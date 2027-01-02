@@ -197,11 +197,11 @@ def test_generation_is_not_blocked_by_previous_usage(monkeypatch):
 def test_utf8_byte_limit_is_enforced_after_json_parsing():
     response = client.post(
         "/v1/jobs",
-        json={"job_id": "d" * 32, "script": "é" * 25000},
+        json={"job_id": "d" * 32, "script": "é" * 600000},
         headers={"CF-Connecting-IP": "203.0.113.10"},
     )
     assert response.status_code == 413
-    assert "48 KB" in response.json()["detail"]
+    assert "1 MB" in response.json()["detail"]
 
 
 @pytest.mark.parametrize("route", ["/v1/jobs/12345", "/v1/jobs/12345/error"])
