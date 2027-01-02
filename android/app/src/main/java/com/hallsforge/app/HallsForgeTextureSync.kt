@@ -69,7 +69,7 @@ internal class HallsForgeTextureUploadWorker(
         if (texture.cloudStatus == "SYNCED") return@withContext Result.success()
         try {
             HallsForgeTextureStore.setCloudSyncState(applicationContext, textureId, "UPLOADING", 0)
-            setForeground(createForeground("Preparing " + texture.name, 0))
+            setForeground(createForeground(texture, "Preparing " + texture.name, 0))
             val auth = requestJson("GET", gateway + "/v1/textures/upload-auth", null)
             val token = auth.getString("token")
             val signature = auth.getString("signature")
