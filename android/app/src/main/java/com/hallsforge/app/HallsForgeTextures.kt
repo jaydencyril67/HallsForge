@@ -69,18 +69,12 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 internal val HallsForgeTextureMapTypes = listOf(
-    "Base Color",
     "Normal",
-    "Normal (OpenGL +Y)",
-    "Normal (DirectX -Y)",
-    "Roughness",
+    "Displacement",
+    "Albedo / Base Color",
     "Metallic",
-    "Ambient Occlusion",
-    "ORM (Occlusion/Roughness/Metallic)",
-    "Height / Displacement",
-    "Opacity / Alpha",
-    "Emissive",
-    "Other",
+    "Roughness",
+    "Ambient Occlusion / AO",
 )
 
 internal data class HallsForgeTexture(
@@ -95,6 +89,7 @@ internal data class HallsForgeTexture(
     val sha256: String,
     val mapGroup: String,
     val mapType: String,
+    val normalY: String,
     val enabledForUse: Boolean,
 )
 
@@ -150,10 +145,6 @@ internal object HallsForgeTextureStore {
             .put("textures", org.json.JSONArray())
         val records = manifest.getJSONArray("textures")
         enabled.forEach { texture ->
-            val normalY = when (texture.mapType) {
-                "Normal (DirectX -Y)" -> "directx"
-                else -> "opengl"
-            }
             records.put(
                 JSONObject()
                     .put("id", texture.id)
@@ -165,7 +156,7 @@ internal object HallsForgeTextureStore {
                     .put("height_px", texture.heightPx)
                     .put("map_group", texture.mapGroup)
                     .put("map_type", texture.mapType)
-                    .put("normal_y", normalY)
+                    .put("normal_y", texture.normalY)
                     .put("enabled", true)
             )
         }
@@ -276,6 +267,7 @@ internal object HallsForgeTextureStore {
                 .put("sha256", hash)
                 .put("map_group", classification.first)
                 .put("map_type", classification.second)
+                .put("normal_y", inferNormalConvention(cleanName))
                 .put("enabled_for_use", true)
             writeMetadata(directory, metadata)
 
@@ -297,8 +289,7 @@ internal object HallsForgeTextureStore {
     }
 
     fun organize(
-        context: Context,
-        id: String,
+        context: Context,        id: String,
         group: String,
         mapType: String,
     ): HallsForgeTexture {
@@ -376,8 +367,12 @@ internal object HallsForgeTextureStore {
         if (width !in 1..MAX_DIMENSION || height !in 1..MAX_DIMENSION) return null
         val size = image.length()
         if (size !in 1L..MAX_TEXTURE_BYTES) return null
-        val mapType = metadata.optString("map_type", "Other")
-            .takeIf { it in HallsForgeTextureMapTypes } ?: "Other"
+        val legacyMapType = metadata.optString("map_type", "Albedo / Base Color")
+        val mapType = canonicalMapType(legacyMapType)
+        val normalY = metadata.optString("normal_y", "")
+            .lowercase(Locale.ROOT)
+            .takeIf { it == "opengl" || it == "directx" }
+            ?: if (legacyMapType.contains("directx", ignoreCase = true)) "directx" else "opengl"
         return HallsForgeTexture(
             id = id,
             name = cleanName(metadata.optString("name", "HallsForge Texture")),
@@ -390,6 +385,7 @@ internal object HallsForgeTextureStore {
             sha256 = metadata.optString("sha256"),
             mapGroup = cleanGroup(metadata.optString("map_group", "Unassigned")),
             mapType = mapType,
+            normalY = normalY,
             enabledForUse = metadata.optBoolean("enabled_for_use", true),
         )
     }
@@ -425,49 +421,66 @@ internal object HallsForgeTextureStore {
     }
 
     /**
-     * Infer a map role from the imported display/file name. Matching is deliberately
-     * substring-based and case-insensitive, so names such as "v2-normal", "NORMALhe337"
-     * and "wood_Albedo_4k" are classified without requiring a suffix or exact token.
-     * More specific normal-map variants are checked before the generic Normal keyword.
+     * Classify imported images into the six supported PBR map roles only.
+     * Matching uses complete filename tokens to avoid accidental substring hits.
      */
     private fun inferClassification(name: String): Pair<String, String> {
         val stem = name.replace(Regex("(?i)\\.(jpg|jpeg|png|webp)$"), "")
         val normalized = stem.lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9]+"), "_")
             .trim('_')
+        val tokens = normalized.split('_').filter { it.isNotBlank() }
 
         val rules = listOf(
-            "Normal (DirectX -Y)" to listOf("normaldx", "directxnormal", "normal_directx", "normal_dx"),
-            "Normal (OpenGL +Y)" to listOf("normalgl", "opengl_normal", "normal_opengl", "normal_gl"),
-            "Normal (OpenGL +Y)" to listOf("normal"),
-            "Base Color" to listOf("basecolor", "base_color", "albedo", "diffuse", "diff", "color", "colour"),
-            "Roughness" to listOf("roughness", "rough"),
+            "Normal" to listOf("normal"),
+            "Displacement" to listOf("displacement", "height"),
+            "Albedo / Base Color" to listOf("albedo", "basecolor", "base_color", "diffuse"),
             "Metallic" to listOf("metallic", "metalness", "metal"),
-            "Ambient Occlusion" to listOf("ambientocclusion", "ambient_occlusion", "occlusion", "ao"),
-            "ORM (Occlusion/Roughness/Metallic)" to listOf("orm"),
-            "Height / Displacement" to listOf("displacement", "height", "disp"),
-            "Opacity / Alpha" to listOf("opacity", "alpha", "mask"),
-            "Emissive" to listOf("emissive", "emission", "emit"),
+            "Roughness" to listOf("roughness", "rough"),
+            "Ambient Occlusion / AO" to listOf("ambient_occlusion", "ambientocclusion", "occlusion", "ao"),
         )
-
         val match = rules.firstNotNullOfOrNull { (role, keywords) ->
             keywords.firstOrNull { keyword ->
-                val key = keyword.lowercase(Locale.ROOT)
-                    .replace(Regex("[^a-z0-9]+"), "_")
-                if (key == "ao") {
-                    Regex("(^|_)ao(_|$)").containsMatchIn(normalized)
-                } else {
-                    normalized.contains(key)
-                }
+                val parts = keyword.split('_')
+                tokens.windowed(parts.size).any { it == parts }
             }?.let { role to it }
-        } ?: return "Unassigned" to "Other"
+        }
+        val mapType = match?.first ?: "Albedo / Base Color"
+        val keyword = match?.second
+        val groupTokens = if (keyword == null) tokens else {
+            val parts = keyword.split('_')
+            val index = tokens.windowed(parts.size).indexOfFirst { it == parts }
+            if (index >= 0) tokens.filterIndexed { i, _ -> i !in index until index + parts.size } else tokens
+        }
+        val group = groupTokens.joinToString(" ").ifBlank { "Unassigned" }
+        return cleanGroup(group) to mapType
+    }
 
-        val keyword = match.second.replace(Regex("[^a-z0-9]+"), "_")
-        val group = normalized.replace(keyword, "_")
-            .replace(Regex("_+"), " ")
-            .trim()
-            .ifBlank { "Unassigned" }
-        return cleanGroup(group) to match.first
+    private fun inferNormalConvention(name: String): String {
+        val normalized = name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_")
+        return if (
+            normalized.contains("directx") ||
+            normalized.contains("normal_dx") ||
+            normalized.contains("normaldx") ||
+            normalized.contains("dx_normal")
+        ) "directx" else "opengl"
+    }
+
+    private fun canonicalMapType(value: String): String {
+        val normalized = value.lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9]+"), "_")
+            .trim('_')
+        return when {
+            normalized.startsWith("normal") -> "Normal"
+            normalized in setOf("displacement", "height", "height_displacement", "disp") -> "Displacement"
+            normalized in setOf("albedo", "base_color", "basecolor", "albedo_base_color", "diffuse", "color", "colour") ->
+                "Albedo / Base Color"
+            normalized in setOf("metallic", "metalness", "metal") -> "Metallic"
+            normalized in setOf("roughness", "rough") -> "Roughness"
+            normalized in setOf("ambient_occlusion", "ambient_occlusion_ao", "occlusion", "ao") ->
+                "Ambient Occlusion / AO"
+            else -> "Albedo / Base Color"
+        }
     }
 
     private fun cleanName(value: String): String =
@@ -593,12 +606,11 @@ internal fun HallsForgeTexturesScreen(
                 singleLine = true,
                 textStyle = androidx.compose.ui.text.TextStyle(color = TextureBright, fontSize = 12.sp),
                 decorationBox = { inner ->
-                    if (query.isBlank()) Text("Search textures, map roles or groups", color = TextureMuted, fontSize = 11.sp)
+                    if (query.isBlank()) Text("Search textures or material groups", color = TextureMuted, fontSize = 11.sp)
                     inner()
                 },
             )
         }
-
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -897,8 +909,7 @@ private fun TextureDetailsDialog(
         },
         confirmButton = {
             TextButton(onClick = onOrganize) { Text("ORGANIZE", color = TextureAccent) }
-        },
-        dismissButton = {
+        },        dismissButton = {
             TextButton(onClick = onDismiss) { Text("CLOSE", color = TextureMuted) }
         },
     )
