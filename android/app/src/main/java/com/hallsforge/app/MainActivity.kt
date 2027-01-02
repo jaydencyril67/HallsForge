@@ -531,7 +531,7 @@ private fun HallsForgeApp() {
                     )
                 }
                 batchRunActive = true
-                batchJobs = submitted
+                batchJobs = batchJobs + submitted
                 busy = true
                 screen = ForgeScreen.GENERATING
                 highestScreen = maxOf(highestScreen, ForgeScreen.GENERATING.ordinal)
@@ -578,7 +578,9 @@ private fun HallsForgeApp() {
                                 }
                             }.awaitAll()
                         }
-                        batchJobs = dispatchResults
+                        dispatchResults.forEach { result ->
+                            updateBatchJob(result.jobId) { result }
+                        }
 
                         coroutineScope {
                             dispatchResults.filter { it.runId != null }.map { pending ->
@@ -1732,7 +1734,7 @@ private fun BatchScriptScreen(
     onSwitchSingle: () -> Unit,
     onGenerate: () -> Unit,
 ) {
-    val valid = drafts.isNotEmpty() && drafts.size <= 5 && drafts.all { draft ->
+    val valid = drafts.isNotEmpty() && drafts.size <= 10 && drafts.all { draft ->
         draft.script.isNotBlank() &&
             draft.script.toByteArray(Charsets.UTF_8).size <= HallsForgeGatewayClient.MAX_SCRIPT_BYTES
     }
@@ -1751,7 +1753,7 @@ private fun BatchScriptScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                "Create 1–5 separate assets in parallel.",
+                "Create 1–10 separate assets in parallel.",
                 color = Muted,
                 fontSize = 10.sp,
             )
@@ -1856,7 +1858,7 @@ private fun BatchScriptScreen(
             }
             if (drafts.size < 10) {
                 Text(
-                    "＋  ADD ANOTHER ASSET  (" + drafts.size + "/5)",
+                    "＋  ADD ANOTHER ASSET  (" + drafts.size + "/10)",
                     color = AccentSoft,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1868,7 +1870,7 @@ private fun BatchScriptScreen(
                         .padding(vertical = 13.dp),
                 )
             } else {
-                Text("Maximum batch size reached · 5 independent assets", color = Muted, fontSize = 9.sp)
+                Text("Maximum batch size reached · 10 independent assets", color = Muted, fontSize = 9.sp)
             }
         }
         errorMessage?.let { Text(it, color = Failure, fontSize = 10.sp, lineHeight = 14.sp) }
