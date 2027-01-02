@@ -54,14 +54,14 @@ def test_gateway_validates_short_lived_texture_bundle_and_manifest():
     "textures/" + "b" * 32 + "/texture.png",
     "textures/" + "a" * 32 + "/../texture.png",
 ])
+def test_gateway_rejects_unsafe_or_mismatched_texture_paths(filename):
+    with pytest.raises(ValueError):
+        validate_texture_bundle(_bundle(filename=filename))
+
 
 def test_gateway_rejects_texture_map_types_outside_the_six_supported_groups():
     with pytest.raises(ValueError, match="Unsupported texture map type"):
         validate_texture_bundle(_bundle(map_type="ORM"))
-
-def test_gateway_rejects_unsafe_or_mismatched_texture_paths(filename):
-    with pytest.raises(ValueError):
-        validate_texture_bundle(_bundle(filename=filename))
 
 
 def test_gateway_rejects_corrupted_texture_checksum():
