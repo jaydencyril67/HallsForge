@@ -181,6 +181,24 @@
       "file_id": "6b391802ead997d09ac86077",
       "url": "https://ik.imagekit.io/y65axlzrt/HallsForge/Textures/METAL/b597ffc7dbf54db185b702e4eb4c7785.jpg",
       "updated_at": "2027-01-02T15:30:10.679585+00:00"
+    },
+    {
+      "id": "b7abd6f5d2884a4d8b95c0ebe59a92b2",
+      "name": "1Metalic",
+      "file_name": "texture.jpg",
+      "mime_type": "image/jpeg",
+      "size_bytes": 266262,
+      "width_px": 1024,
+      "height_px": 1024,
+      "sha256": "7b34e8cfe170ff89a59161c76779e4822b13d195cd13d617fd959342e428ab76",
+      "folder_name": "METAL",
+      "map_group": "METAL",
+      "map_type": "Metallic",
+      "enabled_for_use": true,
+      "provider": "imagekit",
+      "file_id": "6b391b92ead997d09ae609e9",
+      "url": "https://ik.imagekit.io/y65axlzrt/HallsForge/Textures/METAL/b7abd6f5d2884a4d8b95c0ebe59a92b2.jpg",
+      "updated_at": "2027-01-02T15:45:23.528499+00:00"
     }
   ],
   "url_endpoint": "https://ik.imagekit.io/y65axlzrt"
