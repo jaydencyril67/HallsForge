@@ -509,7 +509,7 @@ private fun HallsForgeApp() {
             batchDrafts.isEmpty() || batchDrafts.size > 10 -> {
                 errorMessage = "A batch must contain between 1 and 10 assets."
             }
-            batchJobs.count { it.status != "Saved" && it.status != "Failed" } >= 10 -> {
+            batchJobs.count { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" } >= 10 -> {
                 errorMessage = "All 10 generation slots are occupied. Wait for one to finish before submitting another asset."
             }
             batchDrafts.any { it.script.isBlank() } -> {
@@ -524,7 +524,7 @@ private fun HallsForgeApp() {
                 val endpoint = gatewayUrl
                 val generationTextureMode = textureMode
                 val availableSlots = (10 - batchJobs.count {
-                    it.status != "Saved" && it.status != "Failed"
+                    it.status == "Submitting" || it.status == "Queued" || it.status == "Running"
                 }).coerceAtLeast(0)
                 val submitted = batchDrafts.mapIndexed { index, draft ->
                     val accepted = index < availableSlots
@@ -617,6 +617,13 @@ private fun HallsForgeApp() {
                                             }
 
                                             if (update.status == "completed") {
+                                                updateBatchJob(pending.jobId) { current ->
+                                                    current.copy(
+                                                        progress = 97,
+                                                        status = if (update.conclusion == "success") "Saving" else "Failed",
+                                                        stage = if (update.conclusion == "success") "Generation complete — saving asset" else "Generation failed",
+                                                    )
+                                                }
                                                 if (update.conclusion != "success") {
                                                     val diagnostic = try {
                                                         withContext(Dispatchers.IO) {
@@ -713,7 +720,7 @@ private fun HallsForgeApp() {
                             )
                         }
                     } finally {
-                        busy = batchJobs.any { it.status != "Saved" && it.status != "Failed" }
+                        busy = batchJobs.any { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" }
                     }
                 }
             }
@@ -1069,7 +1076,7 @@ private fun HallsForgeApp() {
                                             textureCount = textureItems.size,
                                             onTextureModeChange = changeTextureMode,
                                             errorMessage = errorMessage,
-                                            activeBatchCount = batchJobs.count { it.status != "Saved" && it.status != "Failed" },
+                                            activeBatchCount = batchJobs.count { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" },
                                             onViewRuns = {
                                                 batchRunActive = true
                                                 screen = ForgeScreen.GENERATING
@@ -1112,7 +1119,7 @@ private fun HallsForgeApp() {
                                             onScriptChange = { script = it; errorMessage = null },
                                             onClear = { script = ""; errorMessage = null },
                                             onGenerate = startGeneration,
-                                            activeBatchCount = batchJobs.count { it.status != "Saved" && it.status != "Failed" },
+                                            activeBatchCount = batchJobs.count { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" },
                                             onViewRuns = {
                                                 batchRunActive = true
                                                 batchMode = true
@@ -1134,7 +1141,7 @@ private fun HallsForgeApp() {
                                     ForgeScreen.GENERATING -> if (batchRunActive) {
                                         BatchGenerationScreen(
                                             jobs = batchJobs,
-                                            busy = batchJobs.any { it.status != "Saved" && it.status != "Failed" },
+                                            busy = batchJobs.any { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" },
                                             onMyAssets = {
                                                 showAssets = true
                                                 showLibrary = false
