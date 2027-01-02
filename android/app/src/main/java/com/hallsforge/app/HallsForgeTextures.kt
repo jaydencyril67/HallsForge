@@ -89,7 +89,6 @@ internal data class HallsForgeTexture(
     val sha256: String,
     val mapGroup: String,
     val mapType: String,
-    val normalY: String,
     val enabledForUse: Boolean,
 )
 
@@ -156,7 +155,6 @@ internal object HallsForgeTextureStore {
                     .put("height_px", texture.heightPx)
                     .put("map_group", texture.mapGroup)
                     .put("map_type", texture.mapType)
-                    .put("normal_y", texture.normalY)
                     .put("enabled", true)
             )
         }
@@ -267,7 +265,6 @@ internal object HallsForgeTextureStore {
                 .put("sha256", hash)
                 .put("map_group", classification.first)
                 .put("map_type", classification.second)
-                .put("normal_y", inferNormalConvention(cleanName))
                 .put("enabled_for_use", true)
             writeMetadata(directory, metadata)
 
@@ -369,10 +366,6 @@ internal object HallsForgeTextureStore {
         if (size !in 1L..MAX_TEXTURE_BYTES) return null
         val legacyMapType = metadata.optString("map_type", "Albedo/Base Color")
         val mapType = canonicalMapType(legacyMapType)
-        val normalY = metadata.optString("normal_y", "")
-            .lowercase(Locale.ROOT)
-            .takeIf { it == "opengl" || it == "directx" }
-            ?: if (legacyMapType.contains("directx", ignoreCase = true)) "directx" else "opengl"
         return HallsForgeTexture(
             id = id,
             name = cleanName(metadata.optString("name", "HallsForge Texture")),
@@ -385,7 +378,6 @@ internal object HallsForgeTextureStore {
             sha256 = metadata.optString("sha256"),
             mapGroup = cleanGroup(metadata.optString("map_group", "Unassigned")),
             mapType = mapType,
-            normalY = normalY,
             enabledForUse = metadata.optBoolean("enabled_for_use", true),
         )
     }
@@ -432,7 +424,7 @@ internal object HallsForgeTextureStore {
         val tokens = normalized.split('_').filter { it.isNotBlank() }
 
         val rules = listOf(
-            "Normal" to listOf("normal"),
+            "Normal" to listOf("normal", "opengl_normal", "normal_opengl", "normal_gl"),
             "Displacement" to listOf("displacement", "height"),
             "Albedo/Base Color" to listOf("albedo", "basecolor", "base_color", "diffuse", "color", "colour"),
             "Metallic" to listOf("metallic", "metalness", "metal"),
@@ -459,16 +451,6 @@ internal object HallsForgeTextureStore {
         }
         val group = cleanedGroupTokens.joinToString(" ").ifBlank { "Unassigned" }
         return cleanGroup(group) to mapType
-    }
-
-    private fun inferNormalConvention(name: String): String {
-        val normalized = name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_")
-        return if (
-            normalized.contains("directx") ||
-            normalized.contains("normal_dx") ||
-            normalized.contains("normaldx") ||
-            normalized.contains("dx_normal")
-        ) "directx" else "opengl"
     }
 
     private fun canonicalMapType(value: String): String {
