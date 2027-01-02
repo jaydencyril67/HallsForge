@@ -142,6 +142,11 @@ private data class GenerationRunUiState(
     val status: String = "Preparing",
     val stage: String = "Waiting to submit",
     val error: String? = null,
+    val failureCategory: String? = null,
+    val failureJob: String? = null,
+    val failureStep: String? = null,
+    val failureLogExcerpt: String? = null,
+    val failureRunId: Long? = null,
 )
 
 class MainActivity : ComponentActivity() {
@@ -437,18 +442,31 @@ private fun HallsForgeApp() {
 
                         if (update.status == "completed") {
                             if (update.conclusion != "success") {
-                                val diagnosticResult = try {
+                                val diagnostic = try {
                                     withContext(Dispatchers.IO) {
                                         HallsForgeGatewayClient.getScriptError(endpoint, runId, id)
                                     }
                                 } catch (diagnosticException: Exception) {
-                                    "The generation failed, but the worker diagnostic request also failed: " +
-                                        (diagnosticException.message ?: "Unknown diagnostics error.") +
-                                        " (run " + runId + ")"
+                                    JSONObject()
+                                        .put("error", "The generation failed and detailed diagnostics could not be retrieved.")
+                                        .put("category", "DIAGNOSTICS_UNAVAILABLE")
+                                        .put("log_excerpt", diagnosticException.message ?: "Unknown diagnostics request error.")
                                 }
-                                scriptError = diagnosticResult
-                                    ?: "Generation failed, but the worker did not provide a script error. " +
-                                        "Check the workflow run " + runId + " for the failing step."
+                                val primary = diagnostic.optString("error").ifBlank {
+                                    "The generation workflow failed without a worker error message."
+                                }
+                                val category = diagnostic.optString("category").ifBlank { "WORKFLOW_FAILURE" }
+                                val failedJob = diagnostic.optString("job").takeIf { it.isNotBlank() }
+                                val failedStep = diagnostic.optString("step").takeIf { it.isNotBlank() }
+                                val excerpt = diagnostic.optString("log_excerpt").takeIf { it.isNotBlank() }
+                                scriptError = buildString {
+                                    append(primary)
+                                    append("\\n\\nFailure type: ").append(category.replace('_', ' '))
+                                    failedJob?.let { append("\\nFailed job: ").append(it) }
+                                    failedStep?.let { append("\\nFailed step: ").append(it) }
+                                    append("\\nWorkflow run: ").append(runId)
+                                    excerpt?.let { append("\\n\\nRelevant runner output:\\n").append(it) }
+                                }
                                 errorMessage = null
                                 updateGenerationRun(id) { it.copy(
                                     progress = 100, status = "Failed", stage = "Generation failed", error = scriptError,
@@ -509,7 +527,11 @@ private fun HallsForgeApp() {
                     generationId?.let { failedId ->
                         updateGenerationRun(failedId) { it.copy(
                             status = "Failed", stage = "Generation failed",
-                            error = failureMessage,
+                            error = "Generation could not finish.\\n\\nFailure type: CLIENT_OR_NETWORK_ERROR" +
+                                "\\nDetails: " + failureMessage +
+                                (it.runId?.let { run -> "\\nWorkflow run: " + run } ?: ""),
+                            failureCategory = "CLIENT_OR_NETWORK_ERROR",
+                            failureRunId = it.runId,
                         ) }
                         if (selectedGenerationId == failedId) {
                             errorMessage = failureMessage
@@ -2637,9 +2659,8 @@ private object HallsForgeGatewayClient {
         )
     }
 
-    fun getScriptError(baseUrl: String, runId: Long, jobId: String): String? =
-        apiRequest(baseUrl, "GET", "/v1/jobs/" + runId + "/error?job_id=" + jobId)
-            .json().optString("error").takeIf { it.isNotBlank() }
+    fun getScriptError(baseUrl: String, runId: Long, jobId: String): JSONObject =
+        apiRequest(baseUrl, "GET", "/v1/jobs/" + runId + "/error?job_id=" + jobId).json()
 
     fun downloadGeneratedAsset(baseUrl: String, runId: Long, jobId: String, destination: File) {
         val connection = openConnectionWithRetry(baseUrl, "GET", "/v1/jobs/" + runId + "/asset?job_id=" + jobId)
