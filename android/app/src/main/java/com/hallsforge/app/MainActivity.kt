@@ -1606,13 +1606,25 @@ private fun ScriptScreen(
                 )
             }
         }
-        TextureGenerationOption(
-            textureMode = textureMode,
-            textureCount = textureCount,
-            onTextureModeChange = onTextureModeChange,
-        )
         errorMessage?.let { Text(it, color = Failure, fontSize = 10.sp, lineHeight = 14.sp) }
-        GlassActionButton(text = "Generate", enabled = script.isNotBlank(), onClick = onGenerate)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextureGenerationOption(
+                textureMode = textureMode,
+                textureCount = textureCount,
+                onTextureModeChange = onTextureModeChange,
+                modifier = Modifier.weight(1.15f),
+            )
+            GlassActionButton(
+                text = "Generate",
+                enabled = script.isNotBlank(),
+                onClick = onGenerate,
+                modifier = Modifier.weight(0.85f),
+            )
+        }
     }
 }
 
@@ -1622,10 +1634,11 @@ private fun TextureGenerationOption(
     textureMode: String,
     textureCount: Int,
     onTextureModeChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val enabled = textureMode == "TEXTURED"
     Row(
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
             .clip(RoundedCornerShape(11.dp))
             .background(Panel)
             .border(1.dp, Hairline, RoundedCornerShape(11.dp))
@@ -1817,17 +1830,25 @@ private fun BatchScriptScreen(
                 Text("Maximum batch size reached · 5 independent assets", color = Muted, fontSize = 9.sp)
             }
         }
-        TextureGenerationOption(
-            textureMode = textureMode,
-            textureCount = textureCount,
-            onTextureModeChange = onTextureModeChange,
-        )
         errorMessage?.let { Text(it, color = Failure, fontSize = 10.sp, lineHeight = 14.sp) }
-        GlassActionButton(
-            text = "Generate " + drafts.size + " assets",
-            enabled = valid,
-            onClick = onGenerate,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextureGenerationOption(
+                textureMode = textureMode,
+                textureCount = textureCount,
+                onTextureModeChange = onTextureModeChange,
+                modifier = Modifier.weight(1.15f),
+            )
+            GlassActionButton(
+                text = "Generate " + drafts.size + " assets",
+                enabled = valid,
+                onClick = onGenerate,
+                modifier = Modifier.weight(0.85f),
+            )
+        }
     }
 }
 
