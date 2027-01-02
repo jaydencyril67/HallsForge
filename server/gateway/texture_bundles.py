@@ -19,6 +19,14 @@ MAX_TOTAL_IMAGE_BYTES = 100 * 1024 * 1024
 MAX_TOTAL_PIXELS = 64_000_000
 MAX_IMAGE_DIMENSION = 16384
 MAX_TEXTURES = 128
+SUPPORTED_MAP_TYPES = {
+    "Normal",
+    "Displacement",
+    "Albedo / Base Color",
+    "Metallic",
+    "Roughness",
+    "Ambient Occlusion / AO",
+}
 BUNDLE_TTL_HOURS = 6
 _ID = re.compile(r"^[0-9a-f]{32}$")
 _HASH = re.compile(r"^[0-9a-f]{64}$")
@@ -113,8 +121,12 @@ def validate_texture_bundle(payload: bytes) -> dict:
                     raise ValueError("Texture image dimensions do not match its manifest.")
                 if str(record.get("map_group", "")).strip() == "":
                     raise ValueError("Texture map group cannot be blank.")
-                if str(record.get("map_type", "")).strip() == "":
-                    raise ValueError("Texture map type cannot be blank.")
+                map_type = str(record.get("map_type", "")).strip()
+                if map_type not in SUPPORTED_MAP_TYPES:
+                    raise ValueError(
+                        "Unsupported texture map type. Use Normal, Displacement, "
+                        "Albedo / Base Color, Metallic, Roughness or Ambient Occlusion / AO."
+                    )
                 if str(record.get("normal_y", "opengl")).lower() not in {"opengl", "directx"}:
                     raise ValueError("Normal map convention must be opengl or directx.")
             return manifest
