@@ -150,3 +150,101 @@ def test_texture_completion_verifies_and_catalogues_the_selected_folder(monkeypa
     record = captured["catalogue"]["textures"][0]
     assert record["folder_name"] == "OAK"
     assert record["map_group"] == "OAK"
+
+
+def test_texture_delete_removes_owned_imagekit_file_and_catalogue_record(monkeypatch):
+    from server.gateway import imagekit_textures
+
+    texture_id = "1" * 32
+    file_id = "owned-imagekit-file"
+    file_name = texture_id + ".png"
+    file_path = "/HallsForge/Textures/OAK/" + file_name
+    captured = {"deleted": False}
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return {"name": file_name, "filePath": file_path}
+
+    class FakeDeleteResponse:
+        status_code = 204
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, traceback):
+            return False
+
+        async def get(self, url):
+            assert url.endswith("/files/" + file_id)
+            return FakeResponse()
+
+        async def delete(self, url):
+            assert url.endswith("/files/" + file_id)
+            captured["deleted"] = True
+            return FakeDeleteResponse()
+
+    async def fake_catalogue():
+        return {
+            "schema_version": 1,
+            "provider": "imagekit",
+            "textures": [{
+                "id": texture_id,
+                "folder_name": "OAK",
+                "file_id": file_id,
+            }],
+        }, "catalogue-sha"
+
+    async def fake_save(catalogue, sha):
+        captured["catalogue"] = catalogue
+
+    monkeypatch.setenv("IMAGEKIT_PUBLIC_KEY", "public_test_key")
+    monkeypatch.setenv("IMAGEKIT_PRIVATE_KEY", "private_test_key")
+    monkeypatch.setenv("IMAGEKIT_URL_ENDPOINT", "https://ik.imagekit.io/test_account")
+    monkeypatch.setattr(imagekit_textures.httpx, "AsyncClient", FakeAsyncClient)
+    monkeypatch.setattr(imagekit_textures, "_github_catalogue", fake_catalogue)
+    monkeypatch.setattr(imagekit_textures, "_save_catalogue", fake_save)
+
+    response = client.request("DELETE", "/v1/textures/delete", json={
+        "id": texture_id,
+        "folder_name": "OAK",
+        "file_id": file_id,
+    })
+
+    assert response.status_code == 200
+    assert captured["deleted"] is True
+    assert captured["catalogue"]["textures"] == []
+    assert response.json()["status"] == "deleted"
+
+
+def test_texture_delete_rejects_file_id_not_owned_by_catalogue(monkeypatch):
+    from server.gateway import imagekit_textures
+
+    async def fake_catalogue():
+        return {
+            "schema_version": 1,
+            "provider": "imagekit",
+            "textures": [{
+                "id": "2" * 32,
+                "folder_name": "OAK",
+                "file_id": "different-file-id",
+            }],
+        }, "catalogue-sha"
+
+    monkeypatch.setenv("IMAGEKIT_PUBLIC_KEY", "public_test_key")
+    monkeypatch.setenv("IMAGEKIT_PRIVATE_KEY", "private_test_key")
+    monkeypatch.setenv("IMAGEKIT_URL_ENDPOINT", "https://ik.imagekit.io/test_account")
+    monkeypatch.setattr(imagekit_textures, "_github_catalogue", fake_catalogue)
+
+    response = client.request("DELETE", "/v1/textures/delete", json={
+        "id": "2" * 32,
+        "folder_name": "OAK",
+        "file_id": "attacker-selected-file",
+    })
+
+    assert response.status_code == 409
