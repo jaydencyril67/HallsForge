@@ -50,6 +50,12 @@ def _github_headers() -> dict[str, str]:
     }
 
 
+class TextureDeletion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    file_id: str = Field(min_length=1, max_length=200)
+
+
 class TextureCompletion(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(pattern=r"^[a-f0-9]{32}$")
@@ -192,6 +198,40 @@ async def validate_texture_selection(texture_ids: list[str]) -> None:
         raise HTTPException(422, "One or more selected textures are not present in the ImageKit catalogue.")
     if disabled:
         raise HTTPException(422, "One or more selected textures are disabled in the ImageKit catalogue.")
+
+
+@router.delete("/delete")
+async def texture_delete(payload: TextureDeletion):
+    """Delete an owned ImageKit file and remove its authoritative catalogue entry."""
+    _, private, _ = _config()
+    auth = (private, "")
+
+    # The catalogue is the ownership boundary: clients cannot use this route
+    # to delete arbitrary files from the ImageKit account.
+    for attempt in range(4):
+        catalogue, sha = await _github_catalogue()
+        records = catalogue["textures"]
+        record = next((item for item in records if item.get("id") == payload.id), None)
+        if record is None:
+            return {"status": "not_found", "id": payload.id}
+        if record.get("file_id") != payload.file_id:
+            raise HTTPException(409, "The uploaded file does not match this texture's catalogue record.")
+
+        async with httpx.AsyncClient(timeout=25, auth=auth) as client:
+            deleted = await client.delete(f"{IMAGEKIT_API}/files/{quote(payload.file_id, safe='')}")
+        # A 404 means a previous attempt already removed the file. Continue
+        # with catalogue cleanup so retries are safe after partial failures.
+        if deleted.status_code not in (200, 204, 404):
+            raise HTTPException(502, "ImageKit could not delete the uploaded texture. The local copy was kept.")
+
+        catalogue["textures"] = [item for item in records if item.get("id") != payload.id]
+        try:
+            await _save_catalogue(catalogue, sha)
+            return {"status": "deleted", "id": payload.id, "imagekit_deleted": deleted.status_code != 404}
+        except HTTPException as exc:
+            if exc.status_code != 409 or attempt == 3:
+                raise
+    raise HTTPException(409, "Texture catalogue is busy. Retry the deletion.")
 
 
 @router.get("/catalogue")
