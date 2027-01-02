@@ -144,7 +144,7 @@ internal class HallsForgeTextureUploadWorker(
             val latest = HallsForgeTextureStore.list(applicationContext).firstOrNull { it.id == textureId }
             if (latest == null) {
                 requestJson(
-                    "DELETE",
+                    "POST",
                     gateway + "/v1/textures/delete",
                     JSONObject()
                         .put("id", texture.id)
@@ -164,7 +164,7 @@ internal class HallsForgeTextureUploadWorker(
                 // The user may have removed the local record between the check
                 // above and receipt persistence. Do not leave its upload orphaned.
                 requestJson(
-                    "DELETE",
+                    "POST",
                     gateway + "/v1/textures/delete",
                     JSONObject()
                         .put("id", texture.id)
@@ -176,7 +176,7 @@ internal class HallsForgeTextureUploadWorker(
             val afterReceipt = HallsForgeTextureStore.list(applicationContext).firstOrNull { it.id == textureId }
             if (afterReceipt == null || afterReceipt.cloudStatus == "DELETING") {
                 requestJson(
-                    "DELETE",
+                    "POST",
                     gateway + "/v1/textures/delete",
                     JSONObject()
                         .put("id", texture.id)
