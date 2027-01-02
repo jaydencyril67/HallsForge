@@ -60,7 +60,7 @@ class TextureCompletion(BaseModel):
     width_px: int = Field(gt=0, le=16384)
     height_px: int = Field(gt=0, le=16384)
     sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
-    map_group: str = Field(min_length=1, max_length=120)
+    folder_name: str = Field(min_length=1, max_length=60, pattern=r"^[A-Z0-9][A-Z0-9 _-]*$")
     map_type: str
     enabled_for_use: bool = True
     file_id: str = Field(min_length=1, max_length=200)
@@ -136,7 +136,7 @@ async def texture_upload_complete(payload: TextureCompletion):
         raise HTTPException(422, "ImageKit could not verify the uploaded file.")
     file_data = verified.json()
     expected_name = payload.id + { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" }[payload.mime_type]
-    expected_path = "/HallsForge/Textures/" + expected_name
+    expected_path = "/HallsForge/Textures/" + payload.folder_name + "/" + expected_name
     if (file_data.get("url") != payload.url or int(file_data.get("size") or 0) != payload.size_bytes
             or file_data.get("name") != expected_name or file_data.get("filePath") != expected_path):
         raise HTTPException(422, "ImageKit file details do not match the expected texture ID, path or local record.")
@@ -149,7 +149,8 @@ async def texture_upload_complete(payload: TextureCompletion):
         "width_px": payload.width_px,
         "height_px": payload.height_px,
         "sha256": payload.sha256,
-        "map_group": payload.map_group,
+        "folder_name": payload.folder_name,
+        "map_group": payload.folder_name,
         "map_type": payload.map_type,
         "enabled_for_use": payload.enabled_for_use,
         "provider": "imagekit",
