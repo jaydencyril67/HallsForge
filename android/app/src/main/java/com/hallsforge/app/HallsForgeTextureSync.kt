@@ -64,6 +64,7 @@ internal object HallsForgeTextureSync {
         val current = HallsForgeTextureStore.list(context).firstOrNull { it.id == texture.id }
         val fileId = current?.imageKitFileId ?: texture.imageKitFileId
         val hasRemoteFile = !fileId.isNullOrBlank()
+        val uploadInFlight = current?.cloudStatus == "UPLOADING" && !hasRemoteFile
         if (hasRemoteFile) {
             val endpoint = gatewayUrl.trimEnd('/')
             require(endpoint.startsWith("https://")) { "A secure HallsForge gateway URL is required to delete uploaded textures." }
@@ -76,7 +77,9 @@ internal object HallsForgeTextureSync {
                     .put("file_id", fileId),
             )
         }
-        HallsForgeTextureStore.delete(context, texture.id)
+        // Keep the local metadata until an in-flight worker receives its ImageKit
+        // receipt and can remove the remote file safely.
+        if (!uploadInFlight) HallsForgeTextureStore.delete(context, texture.id)
         return hasRemoteFile
     }
 
@@ -136,14 +139,8 @@ internal class HallsForgeTextureUploadWorker(
                     auth.getString("publicKey"),
                 )
             }
-            // Persist the ImageKit receipt before checking deletion state so a
-            // concurrent delete can always discover and remove the remote file.
-            HallsForgeTextureStore.setCloudSyncState(
-                applicationContext, textureId, "SYNCING_CATALOGUE", 100,
-                fileId = upload.getString("fileId"), url = upload.getString("url"),
-            )
             val latest = HallsForgeTextureStore.list(applicationContext).firstOrNull { it.id == textureId }
-            if (latest == null || latest.cloudStatus == "DELETING") {
+            if (latest == null) {
                 requestJson(
                     "DELETE",
                     gateway + "/v1/textures/delete",
@@ -152,6 +149,25 @@ internal class HallsForgeTextureUploadWorker(
                         .put("folder_name", texture.folderName)
                         .put("file_id", upload.getString("fileId")),
                 )
+                return@withContext Result.success()
+            }
+            // Persist the ImageKit receipt before continuing. DELETING is
+            // preserved by the store, so a concurrent removal can clean this file.
+            HallsForgeTextureStore.setCloudSyncState(
+                applicationContext, textureId, "SYNCING_CATALOGUE", 100,
+                fileId = upload.getString("fileId"), url = upload.getString("url"),
+            )
+            val afterReceipt = HallsForgeTextureStore.list(applicationContext).firstOrNull { it.id == textureId }
+            if (afterReceipt == null || afterReceipt.cloudStatus == "DELETING") {
+                requestJson(
+                    "DELETE",
+                    gateway + "/v1/textures/delete",
+                    JSONObject()
+                        .put("id", texture.id)
+                        .put("folder_name", texture.folderName)
+                        .put("file_id", upload.getString("fileId")),
+                )
+                HallsForgeTextureStore.delete(applicationContext, textureId)
                 return@withContext Result.success()
             }
             val completion = JSONObject()
@@ -177,6 +193,11 @@ internal class HallsForgeTextureUploadWorker(
             Result.success()
         } catch (error: Exception) {
             val message = error.message ?: "ImageKit upload failed."
+            val latest = HallsForgeTextureStore.list(applicationContext).firstOrNull { it.id == textureId }
+            if (latest == null || latest.cloudStatus == "DELETING") {
+                if (latest != null) HallsForgeTextureStore.delete(applicationContext, textureId)
+                return@withContext Result.success()
+            }
             HallsForgeTextureStore.setCloudSyncState(
                 applicationContext, textureId,
                 "FAILED",
