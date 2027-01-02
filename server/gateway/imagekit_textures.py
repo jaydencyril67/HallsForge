@@ -207,7 +207,7 @@ async def texture_delete(payload: TextureDeletion):
     _, private, _ = _config()
     auth = (private, "")
     expected_prefix = "/HallsForge/Textures/" + payload.folder_name + "/"
-    expected_name = re.compile(r"^" + re.escape(payload.id) + r"\\.(jpg|png|webp)$")
+    expected_name = re.compile(r"^" + re.escape(payload.id) + r"\.(jpg|png|webp)$")
 
     for attempt in range(4):
         catalogue, sha = await _github_catalogue()
