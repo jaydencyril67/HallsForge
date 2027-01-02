@@ -24,7 +24,7 @@ The Android library retains the imported original JPG, PNG or WebP file and meta
 
 For a generation run:
 1. The app snapshots enabled, supported PBR maps into a temporary ZIP with a versioned JSON manifest.
-2. Each record includes a stable texture ID, material group, map role, MIME type, dimensions, SHA-256 digest and normal-map convention.
+2. Each record includes a stable texture ID, material group, map role, MIME type, dimensions, SHA-256 digest and OpenGL +Y normal-map convention.
 3. The app uploads the bundle to the gateway. The gateway validates archive paths, image signatures, checksums, file/pixel limits and per-client upload limits.
 4. The gateway stores the archive for six hours and returns a random capability token. Only the token digest is stored in PostgreSQL.
 5. The gateway dispatches the bundle ID and token to the existing generation workflow. The workflow downloads the archive from the gateway, refuses redirects to other hosts, verifies it again and stages it inside the job directory.
@@ -70,7 +70,7 @@ The Texture Library exposes exactly six map groups. These are the only roles sho
 
 | Texture Library group | glTF material destination | Interpretation |
 | --- | --- | --- |
-| Normal | `normalTexture` | Tangent-space normal, +Y convention; DirectX inputs are converted on an export copy |
+| Normal | `normalTexture` | Tangent-space normal, OpenGL +Y convention |
 | Displacement | Converted to tangent-space normal when no Normal map is supplied | Portable shading approximation, not physical mesh displacement |
 | Albedo/Base Color | `pbrMetallicRoughness.baseColorTexture` | sRGB colour; alpha retained |
 | Metallic | B channel of `metallicRoughnessTexture` | Linear data |
@@ -79,7 +79,7 @@ The Texture Library exposes exactly six map groups. These are the only roles sho
 
 HallsForge can internally pack separate AO, roughness and metallic maps into the standard glTF ORM channels (R=AO, G=roughness, B=metallic). ORM is an export representation, not a selectable or searchable Texture Library group. Other material features such as emissive and opacity remain available to explicit engine-level material definitions, but are not Texture Library map groups and cannot enter a texture bundle. Different source dimensions are reconciled using high-quality LANCZOS resampling to the largest map dimensions; source images are not changed.
 
-DirectX normal maps are converted to glTF's +Y tangent-space convention on an export copy. The source library image remains unchanged.
+All normal maps use the OpenGL +Y tangent-space convention. No DirectX conversion or alternate normal convention is supported.
 
 ## 5. Detail preservation and storage optimisation
 
