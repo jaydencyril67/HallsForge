@@ -175,6 +175,21 @@ async def texture_upload_complete(payload: TextureCompletion):
     raise HTTPException(409, "Texture catalogue is busy. Retry the synchronization.")
 
 
+async def validate_texture_selection(texture_ids: list[str]) -> None:
+    catalogue, _ = await _github_catalogue()
+    available = {
+        str(item.get("id")): item
+        for item in catalogue.get("textures", [])
+        if isinstance(item, dict)
+    }
+    missing = [item for item in texture_ids if item not in available]
+    disabled = [item for item in texture_ids if item in available and not available[item].get("enabled_for_use", True)]
+    if missing:
+        raise HTTPException(422, "One or more selected textures are not present in the ImageKit catalogue.")
+    if disabled:
+        raise HTTPException(422, "One or more selected textures are disabled in the ImageKit catalogue.")
+
+
 @router.get("/catalogue")
 async def texture_catalogue():
     catalogue, _ = await _github_catalogue()
