@@ -858,7 +858,12 @@ private fun TextureCard(
                         text = { Text("Preview", color = TextureBright, fontSize = 12.sp) },
                         onClick = { menuExpanded = false; onPreview() },
                     )
-                    if (texture.cloudStatus != "SYNCED") {
+                    if (texture.cloudStatus == "DELETING") {
+                        DropdownMenuItem(
+                            text = { Text("Retry cloud deletion", color = TextureAccent, fontSize = 12.sp) },
+                            onClick = { menuExpanded = false; onRetryUpload() },
+                        )
+                    } else if (texture.cloudStatus != "SYNCED") {
                         DropdownMenuItem(
                             text = { Text("Retry cloud upload", color = TextureAccent, fontSize = 12.sp) },
                             onClick = { menuExpanded = false; onRetryUpload() },
@@ -866,6 +871,7 @@ private fun TextureCard(
                     }
                     DropdownMenuItem(
                         text = { Text("Remove", color = Color(0xFFFF9A9A), fontSize = 12.sp) },
+                        enabled = texture.cloudStatus != "DELETING",
                         onClick = { menuExpanded = false; onDelete() },
                     )
                 }
