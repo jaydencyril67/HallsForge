@@ -783,7 +783,7 @@ private fun HallsForgeApp() {
     }
 
     fun navigateTo(index: Int) {
-        if (busy || index !in 0..ForgeScreen.EXPORT.ordinal || index > highestScreen) return
+        if (index !in 0..ForgeScreen.SCRIPT.ordinal) return
         screen = ForgeScreen.entries[index]
     }
 
@@ -2068,7 +2068,10 @@ private fun BatchGenerationScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Batch generation", color = Bright, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            Text(
+                if (jobs.size == 1) "Generation progress" else "Batch generation",
+                color = Bright, fontSize = 17.sp, fontWeight = FontWeight.Medium,
+            )
             StatusChip(
                 if (busy) "RUNNING " + completed + "/" + jobs.size
                 else if (saved == jobs.size) "COMPLETE"
@@ -2077,8 +2080,13 @@ private fun BatchGenerationScreen(
             )
         }
         Text(
-            if (busy) "Each asset is running as an independent job."
-            else "Saved " + saved + " of " + jobs.size + " assets to My Assets.",
+            if (busy) {
+                if (jobs.size == 1) "This asset is running. You can return to Create and start another generation."
+                else "Each asset is running as an independent job."
+            } else if (jobs.size == 1) {
+                if (saved == 1) "The generated asset is saved in My Assets."
+                else "This generation has finished."
+            } else "Saved " + saved + " of " + jobs.size + " assets to My Assets.",
             color = Muted,
             fontSize = 10.sp,
             lineHeight = 15.sp,
