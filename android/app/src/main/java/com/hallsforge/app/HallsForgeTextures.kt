@@ -879,6 +879,7 @@ private fun TextureCard(
             color = TextureMuted, fontSize = 7.sp, maxLines = 1)
         val cloudLabel = when (texture.cloudStatus) {
             "SYNCED" -> "CLOUD SYNCED"
+            "DELETING" -> "DELETING FROM IMAGEKIT"
             "UPLOADING" -> "UPLOADING " + texture.uploadProgress + "%"
             "WAITING_NETWORK" -> "WAITING FOR NETWORK"
             "FAILED" -> "UPLOAD FAILED"
