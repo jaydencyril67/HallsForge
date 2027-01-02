@@ -60,10 +60,16 @@ internal object HallsForgeTextureSync {
      * uploading observes DELETING after its upload and removes that late file.
      */
     fun deleteTexture(context: Context, texture: HallsForgeTexture, gatewayUrl: String): Boolean {
+        // ImageKit catalogue entries can be opened on a device that never held
+        // the original bytes or local metadata. Only mark local state when a
+        // genuine local record exists; remote-only entries still delete by their
+        // verified ImageKit file ID through the gateway.
         val beforeDelete = HallsForgeTextureStore.list(context).firstOrNull { it.id == texture.id }
         val uploadInFlight = beforeDelete?.cloudStatus == "UPLOADING" &&
             beforeDelete.imageKitFileId.isNullOrBlank()
-        HallsForgeTextureStore.setCloudSyncState(context, texture.id, "DELETING")
+        if (beforeDelete != null) {
+            HallsForgeTextureStore.setCloudSyncState(context, texture.id, "DELETING")
+        }
         val current = HallsForgeTextureStore.list(context).firstOrNull { it.id == texture.id }
         val fileId = current?.imageKitFileId ?: texture.imageKitFileId
         val hasRemoteFile = !fileId.isNullOrBlank()
