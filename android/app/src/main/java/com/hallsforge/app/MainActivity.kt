@@ -984,14 +984,19 @@ private fun HallsForgeApp() {
                                 onDelete = { selected ->
                                     scope.launch {
                                         try {
+                                            val uploadWasInFlight = selected.cloudStatus == "UPLOADING" &&
+                                                selected.imageKitFileId.isNullOrBlank()
                                             val removedFromImageKit = withContext(Dispatchers.IO) {
                                                 HallsForgeTextureSync.deleteTexture(context, selected, gatewayUrl)
                                             }
                                             refreshTextures()
-                                            textureNotice = if (removedFromImageKit) {
-                                                selected.name + " was deleted from this device and ImageKit."
-                                            } else {
-                                                selected.name + " was removed from this device. No completed ImageKit upload was attached."
+                                            textureNotice = when {
+                                                removedFromImageKit ->
+                                                    selected.name + " was deleted from this device and ImageKit."
+                                                uploadWasInFlight ->
+                                                    selected.name + " is marked for deletion. Its active upload will be removed from ImageKit when it finishes."
+                                                else ->
+                                                    selected.name + " was removed from this device. No completed ImageKit upload was attached."
                                             }
                                         } catch (exception: Exception) {
                                             textureError = exception.message ?: "Could not remove this texture."
