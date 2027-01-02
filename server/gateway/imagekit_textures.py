@@ -138,7 +138,7 @@ async def texture_upload_complete(payload: TextureCompletion):
     # Verify the returned file ID against ImageKit using the server-only private key.
     auth = (private, "")
     async with httpx.AsyncClient(timeout=20, auth=auth) as client:
-        verified = await client.get(f"{IMAGEKIT_API}/files/{quote(payload.file_id, safe='')}")
+        verified = await client.get(f"{IMAGEKIT_API}/files/{quote(payload.file_id, safe='')}/details")
     if verified.status_code != 200:
         raise HTTPException(422, "ImageKit could not verify the uploaded file.")
     file_data = verified.json()
@@ -218,7 +218,7 @@ async def texture_delete(payload: TextureDeletion):
                 raise HTTPException(409, "The uploaded file does not match this texture's catalogue record.")
 
         async with httpx.AsyncClient(timeout=25, auth=auth) as client:
-            verified = await client.get(f"{IMAGEKIT_API}/files/{quote(payload.file_id, safe='')}")
+            verified = await client.get(f"{IMAGEKIT_API}/files/{quote(payload.file_id, safe='')}/details")
             if verified.status_code == 200:
                 file_data = verified.json()
                 file_path = str(file_data.get("filePath") or "")
