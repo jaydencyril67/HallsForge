@@ -3,9 +3,9 @@
     <style name="Theme.HallsForge" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">@font/stix_two_text</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:statusBarColor">#050707</item>
+        <item name="android:statusBarColor">#000000</item>
         <item name="android:navigationBarColor">#050707</item>
         <item name="android:windowBackground">#050707</item>
-        <item name="android:colorAccent">#C5CDC7</item>
+        <item name="android:colorAccent">#B99AFF</item>
     </style>
 </resources>
