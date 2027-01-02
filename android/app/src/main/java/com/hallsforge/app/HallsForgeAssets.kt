@@ -358,8 +358,6 @@ internal fun HallsForgeAssetsScreen(
     loading: Boolean,
     error: String?,
     notice: String?,
-    onRefresh: () -> Unit,
-    onBack: () -> Unit,
     onCreate: () -> Unit,
     onOpen: (HallsForgeSavedAsset) -> Unit,
     onDownload: (HallsForgeSavedAsset) -> Unit,
@@ -368,7 +366,6 @@ internal fun HallsForgeAssetsScreen(
     onDelete: (HallsForgeSavedAsset) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    var pageMenuExpanded by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<HallsForgeSavedAsset?>(null) }
     var renameValue by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<HallsForgeSavedAsset?>(null) }
@@ -390,34 +387,13 @@ internal fun HallsForgeAssetsScreen(
                     fontSize = 9.sp,
                 )
             }
-            Box {
-                Box(
-                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
-                        .background(AssetsInner).border(1.dp, AssetsLine, RoundedCornerShape(10.dp))
-                        .clickable { pageMenuExpanded = true },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("⋮", color = AssetsBright, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                }
-                DropdownMenu(
-                    expanded = pageMenuExpanded,
-                    onDismissRequest = { pageMenuExpanded = false },
-                    modifier = Modifier.background(AssetsPanel),
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Create asset", color = AssetsBright, fontSize = 12.sp) },
-                        onClick = { pageMenuExpanded = false; onCreate() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(if (loading) "Refreshing…" else "Refresh library", color = AssetsBright, fontSize = 12.sp) },
-                        enabled = !loading,
-                        onClick = { pageMenuExpanded = false; onRefresh() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Back", color = AssetsBright, fontSize = 12.sp) },
-                        onClick = { pageMenuExpanded = false; onBack() },
-                    )
-                }
+            Box(
+                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
+                    .background(AssetsInner).border(1.dp, AssetsLine, RoundedCornerShape(10.dp))
+                    .clickable(onClick = onCreate),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("+", color = AssetsBright, fontSize = 25.sp, fontWeight = FontWeight.Normal)
             }
         }
 
@@ -448,8 +424,6 @@ internal fun HallsForgeAssetsScreen(
             ) {
                 Text("Asset library issue", color = Color(0xFFFF9A9A), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 Text(error, color = AssetsMuted, fontSize = 9.sp, lineHeight = 13.sp)
-                Text("Retry", color = AssetsAccent, fontSize = 9.sp,
-                    modifier = Modifier.clickable(onClick = onRefresh).padding(vertical = 3.dp))
             }
         }
         notice?.let { Text(it, color = AssetsAccent, fontSize = 9.sp, lineHeight = 13.sp) }
