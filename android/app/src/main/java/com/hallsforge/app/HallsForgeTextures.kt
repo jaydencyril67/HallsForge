@@ -491,6 +491,7 @@ internal fun HallsForgeTexturesScreen(
     onImport: () -> Unit,
     onRefresh: () -> Unit,
     onBack: () -> Unit,
+    onRetryUpload: (HallsForgeTexture) -> Unit,
     onUpdateDetails: (HallsForgeTexture, String, String, String) -> Unit,
     onDelete: (HallsForgeTexture) -> Unit,
 ) {
@@ -656,6 +657,7 @@ internal fun HallsForgeTexturesScreen(
                             onPreview = { details = texture },
                             onOrganize = { editing = texture },
                             onDelete = { deleting = texture },
+                            onRetryUpload = { onRetryUpload(texture) },
                         )
                     }
                 }
@@ -666,6 +668,7 @@ internal fun HallsForgeTexturesScreen(
                         onPreview = { details = texture },
                         onOrganize = { editing = texture },
                         onDelete = { deleting = texture },
+                        onRetryUpload = { onRetryUpload(texture) },
                     )
                 }
             }
@@ -720,6 +723,7 @@ private fun TextureCard(
     onPreview: () -> Unit,
     onOrganize: () -> Unit,
     onDelete: () -> Unit,
+    onRetryUpload: () -> Unit,
 ) {
     var menuExpanded by remember(texture.id) { mutableStateOf(false) }
 
@@ -755,6 +759,12 @@ private fun TextureCard(
                         text = { Text("Organize", color = TextureBright, fontSize = 12.sp) },
                         onClick = { menuExpanded = false; onOrganize() },
                     )
+                    if (texture.cloudStatus != "SYNCED") {
+                        DropdownMenuItem(
+                            text = { Text("Retry cloud upload", color = TextureAccent, fontSize = 12.sp) },
+                            onClick = { menuExpanded = false; onRetryUpload() },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Remove", color = Color(0xFFFF9A9A), fontSize = 12.sp) },
                         onClick = { menuExpanded = false; onDelete() },
@@ -787,7 +797,7 @@ private fun TextureCard(
             "SYNCED" -> "CLOUD SYNCED"
             "UPLOADING" -> "UPLOADING " + texture.uploadProgress + "%"
             "WAITING_NETWORK" -> "WAITING FOR NETWORK"
-            "FAILED" -> "UPLOAD RETRYING"
+            "FAILED" -> "UPLOAD FAILED"
             "SYNCING_CATALOGUE" -> "SAVING CATALOGUE"
             else -> "QUEUED FOR CLOUD"
         }
