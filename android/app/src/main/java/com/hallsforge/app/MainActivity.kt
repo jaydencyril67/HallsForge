@@ -509,6 +509,10 @@ private fun HallsForgeApp() {
             batchDrafts.isEmpty() || batchDrafts.size > 10 -> {
                 errorMessage = "A batch must contain between 1 and 10 assets."
             }
+            batchJobs.count { it.status != "Saved" && it.status != "Failed" } + batchDrafts.size > 10 -> {
+                val active = batchJobs.count { it.status != "Saved" && it.status != "Failed" }
+                errorMessage = "You already have " + active + " active generations. HallsForge allows 10 at once; wait for one to finish before starting another batch."
+            }
             batchDrafts.any { it.script.isBlank() } -> {
                 errorMessage = "Add a Python script to every asset, or remove the empty slot."
             }
@@ -704,7 +708,7 @@ private fun HallsForgeApp() {
                             )
                         }
                     } finally {
-                        busy = false
+                        busy = batchJobs.any { it.status != "Saved" && it.status != "Failed" }
                     }
                 }
             }
@@ -1060,6 +1064,11 @@ private fun HallsForgeApp() {
                                             textureCount = textureItems.size,
                                             onTextureModeChange = changeTextureMode,
                                             errorMessage = errorMessage,
+                                            activeBatchCount = batchJobs.count { it.status != "Saved" && it.status != "Failed" },
+                                            onViewRuns = {
+                                                batchRunActive = true
+                                                screen = ForgeScreen.GENERATING
+                                            },
                                             onDraftChange = { updated ->
                                                 batchDrafts = batchDrafts.map {
                                                     if (it.id == updated.id) updated else it
@@ -1098,6 +1107,12 @@ private fun HallsForgeApp() {
                                             onScriptChange = { script = it; errorMessage = null },
                                             onClear = { script = ""; errorMessage = null },
                                             onGenerate = startGeneration,
+                                            activeBatchCount = batchJobs.count { it.status != "Saved" && it.status != "Failed" },
+                                            onViewRuns = {
+                                                batchRunActive = true
+                                                batchMode = true
+                                                screen = ForgeScreen.GENERATING
+                                            },
                                             onBatchMode = {
                                                 batchDrafts = listOf(
                                                     BatchAssetDraft(
@@ -1114,7 +1129,7 @@ private fun HallsForgeApp() {
                                     ForgeScreen.GENERATING -> if (batchRunActive) {
                                         BatchGenerationScreen(
                                             jobs = batchJobs,
-                                            busy = busy,
+                                            busy = batchJobs.any { it.status != "Saved" && it.status != "Failed" },
                                             onMyAssets = {
                                                 showAssets = true
                                                 showLibrary = false
@@ -1123,6 +1138,7 @@ private fun HallsForgeApp() {
                                             onNewBatch = {
                                                 batchRunActive = false
                                                 batchMode = true
+                                                batchDrafts = listOf(BatchAssetDraft(UUID.randomUUID().toString(), "Asset 1", ""))
                                                 screen = ForgeScreen.SCRIPT
                                                 errorMessage = null
                                             },
@@ -1571,6 +1587,8 @@ private fun ScriptScreen(
     onScriptChange: (String) -> Unit,
     onClear: () -> Unit,
     onGenerate: () -> Unit,
+    activeBatchCount: Int,
+    onViewRuns: () -> Unit,
     onBatchMode: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1581,8 +1599,17 @@ private fun ScriptScreen(
         ) {
             Text("Python source", color = Bright, fontSize = 17.sp, fontWeight = FontWeight.Medium)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (activeBatchCount > 0) {
+                    Text(
+                        "RUNNING · " + activeBatchCount,
+                        color = Warning,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable(onClick = onViewRuns).padding(horizontal = 4.dp, vertical = 5.dp),
+                    )
+                }
                 Text(
-                    "BATCH CREATE · UP TO 10",
+                    "BATCH · UP TO 10",
                     color = AccentSoft,
                     fontSize = 8.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1732,6 +1759,8 @@ private fun BatchScriptScreen(
     onAddAsset: () -> Unit,
     onRemoveAsset: (String) -> Unit,
     onSwitchSingle: () -> Unit,
+    activeBatchCount: Int,
+    onViewRuns: () -> Unit,
     onGenerate: () -> Unit,
 ) {
     val valid = drafts.isNotEmpty() && drafts.size <= 10 && drafts.all { draft ->
@@ -1757,15 +1786,26 @@ private fun BatchScriptScreen(
                 color = Muted,
                 fontSize = 10.sp,
             )
-            Text(
-                "SINGLE MODE",
-                color = AccentSoft,
-                fontSize = 8.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onSwitchSingle)
-                    .padding(horizontal = 7.dp, vertical = 6.dp),
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (activeBatchCount > 0) {
+                    Text(
+                        "RUNNING · " + activeBatchCount,
+                        color = Warning,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable(onClick = onViewRuns).padding(horizontal = 5.dp, vertical = 6.dp),
+                    )
+                }
+                Text(
+                    "SINGLE MODE",
+                    color = AccentSoft,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onSwitchSingle)
+                        .padding(horizontal = 7.dp, vertical = 6.dp),
+                )
+            }
         }
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -1981,15 +2021,13 @@ private fun BatchGenerationScreen(
                 }
             }
         }
-        if (!busy) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GhostActionButton("MY ASSETS", Modifier.weight(1f), onMyAssets)
-                GlassActionButton(
-                    text = "NEW BATCH",
-                    modifier = Modifier.weight(1f),
-                    onClick = onNewBatch,
-                )
-            }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GhostActionButton("MY ASSETS", Modifier.weight(1f), onMyAssets)
+            GlassActionButton(
+                text = "NEW GENERATION",
+                modifier = Modifier.weight(1f),
+                onClick = onNewBatch,
+            )
         }
     }
 }
