@@ -137,7 +137,6 @@ private enum class ForgeScreen(val label: String, val eyebrow: String, val title
 }
 
 private data class GenerationRunUiState(
-    val draftId: String,
     val jobId: String,
     val name: String,
     val script: String,
@@ -166,7 +165,6 @@ private fun HallsForgeApp() {
     var engineVersion by remember { mutableStateOf("Checking…") }
     var showSettings by remember { mutableStateOf(false) }
     var script by remember { mutableStateOf("") }
-    var generationRunSelected by remember { mutableStateOf(false) }
     var generationRuns by remember { mutableStateOf<List<GenerationRunUiState>>(emptyList()) }
     var screen by remember { mutableStateOf(ForgeScreen.SCRIPT) }
     var highestScreen by remember { mutableStateOf(ForgeScreen.SCRIPT.ordinal) }
@@ -403,7 +401,7 @@ private fun HallsForgeApp() {
                     val id = UUID.randomUUID().toString().replace("-", "")
                     jobId = id
                     generationRuns = generationRuns + GenerationRunUiState(
-                        draftId = id, jobId = id, name = "Asset generation", script = submittedScript,
+                        jobId = id, name = "Asset generation", script = submittedScript,
                         status = "Submitting", stage = "Sending generation request",
                     )
                     selectedGenerationId = id
@@ -859,110 +857,46 @@ private fun HallsForgeApp() {
                                 label = "forge-workspace",
                             ) { active ->
                                 when (active) {
-                                    ForgeScreen.SCRIPT -> if (batchMode) {
-                                        BatchScriptScreen(
-                                            drafts = batchDrafts,
-                                            engineVersion = engineVersion,
-                                            textureMode = textureMode,
-                                            textureCount = textureItems.size,
-                                            onTextureModeChange = changeTextureMode,
-                                            errorMessage = errorMessage,
-                                            activeBatchCount = generationRuns.count { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" },
-                                            onViewRuns = {
-                                                generationRunSelected = true
-                                                screen = ForgeScreen.GENERATING
-                                            },
-                                            onDraftChange = { updated ->
-                                                batchDrafts = batchDrafts.map {
-                                                    if (it.id == updated.id) updated else it
-                                                }
-                                                errorMessage = null
-                                            },
-                                            onAddAsset = {
-                                                if (batchDrafts.size < 10) {
-                                                    batchDrafts = batchDrafts + BatchAssetDraft(
-                                                        UUID.randomUUID().toString(),
-                                                        "Asset " + (batchDrafts.size + 1),
-                                                        "",
-                                                    )
-                                                }
-                                            },
-                                            onRemoveAsset = { id ->
-                                                if (batchDrafts.size > 1) {
-                                                    batchDrafts = batchDrafts.filterNot { it.id == id }
-                                                }
-                                            },
-                                            onSwitchSingle = {
-                                                script = batchDrafts.firstOrNull()?.script.orEmpty()
-                                                batchMode = false
-                                                errorMessage = null
-                                            },
-                                            onGenerate = startBatchGeneration,
-                                        )
-                                    } else {
-                                        ScriptScreen(
-                                            script = script,
-                                            engineVersion = engineVersion,
-                                            textureMode = textureMode,
-                                            textureCount = textureItems.size,
-                                            onTextureModeChange = changeTextureMode,
-                                            errorMessage = errorMessage,
-                                            onScriptChange = { script = it; errorMessage = null },
-                                            onClear = { script = ""; errorMessage = null },
-                                            onGenerate = startGeneration,
-                                            activeBatchCount = generationRuns.count { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" },
-                                            onViewRuns = {
-                                                generationRunSelected = true
-                                                batchMode = true
-                                                screen = ForgeScreen.GENERATING
-                                            },
-                                            onBatchMode = {
-                                                batchDrafts = listOf(
-                                                    BatchAssetDraft(
-                                                        UUID.randomUUID().toString(),
-                                                        "Asset 1",
-                                                        script,
-                                                    ),
-                                                )
-                                                batchMode = true
-                                                errorMessage = null
-                                            },
-                                        )
-                                    }
-                                    ForgeScreen.GENERATING -> if (generationRunSelected) {
-                                        BatchGenerationScreen(
-                                            jobs = selectedGenerationId?.let { selected -> generationRuns.filter { it.jobId == selected } }
-                                                ?.takeIf { it.isNotEmpty() } ?: generationRuns,
-                                            busy = generationRuns.any { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" || it.status == "Saving" },
-                                            onMyAssets = {
-                                                showAssets = true
-                                                showLibrary = false
-                                                refreshAssets()
-                                            },
-                                            onNewBatch = {
-                                                val selectedRun = generationRuns.firstOrNull { it.jobId == selectedGenerationId }
-                                                generationRunSelected = false
-                                                selectedGenerationId = null
-                                                batchMode = selectedRun?.isBatch ?: true
-                                                if (batchMode) {
-                                                    batchDrafts = listOf(BatchAssetDraft(UUID.randomUUID().toString(), "Asset 1", ""))
-                                                } else {
-                                                    script = selectedRun?.script.orEmpty()
-                                                }
-                                                screen = ForgeScreen.SCRIPT
-                                                errorMessage = null
-                                            },
-                                        )
-                                    } else {
-                                        GenerateScreen(
-                                            progress = progress,
-                                            stage = stage,
-                                            busy = busy,
-                                            errorMessage = errorMessage,
-                                            jobId = jobId,
-                                            onEditScript = { screen = ForgeScreen.SCRIPT; errorMessage = null },
-                                            onRetry = startGeneration,
-                                        )
+                                    ForgeScreen.SCRIPT -> ScriptScreen(
+                                        script = script,
+                                        engineVersion = engineVersion,
+                                        textureMode = textureMode,
+                                        textureCount = textureItems.size,
+                                        onTextureModeChange = changeTextureMode,
+                                        errorMessage = errorMessage,
+                                        onScriptChange = { script = it; errorMessage = null },
+                                        onClear = { script = ""; errorMessage = null },
+                                        onGenerate = startGeneration,
+                                    )
+                                    ForgeScreen.GENERATING -> {
+                                        val selectedRun = generationRuns.firstOrNull { it.jobId == selectedGenerationId }
+                                        if (selectedRun != null) {
+                                            GenerateScreen(
+                                                progress = selectedRun.progress,
+                                                stage = selectedRun.stage,
+                                                busy = selectedRun.status in listOf("Submitting", "Queued", "Running", "Saving"),
+                                                errorMessage = selectedRun.error,
+                                                jobId = selectedRun.jobId,
+                                                onEditScript = {
+                                                    script = selectedRun.script
+                                                    selectedGenerationId = null
+                                                    screen = ForgeScreen.SCRIPT
+                                                },
+                                                onRetry = {
+                                                    script = selectedRun.script
+                                                    selectedGenerationId = null
+                                                    screen = ForgeScreen.SCRIPT
+                                                    startGeneration()
+                                                },
+                                            )
+                                        } else {
+                                            GenerateScreen(
+                                                progress = progress, stage = stage, busy = busy,
+                                                errorMessage = errorMessage, jobId = jobId,
+                                                onEditScript = { screen = ForgeScreen.SCRIPT },
+                                                onRetry = startGeneration,
+                                            )
+                                        }
                                     }
                                     ForgeScreen.FAILURE -> ScriptFailureScreen(
                                         error = scriptError ?: "The generation worker reported an unknown script error.",
@@ -1075,8 +1009,6 @@ private fun HallsForgeApp() {
                         selectedGenerationId = selectedGenerationId,
                         onGenerationRun = { run ->
                             selectedGenerationId = run.jobId
-                            generationRunSelected = true
-                            batchMode = run.isBatch
                             screen = ForgeScreen.GENERATING
                             highestScreen = maxOf(highestScreen, ForgeScreen.GENERATING.ordinal)
                             showAssets = false
@@ -1471,9 +1403,6 @@ private fun ScriptScreen(
     onScriptChange: (String) -> Unit,
     onClear: () -> Unit,
     onGenerate: () -> Unit,
-    activeBatchCount: Int,
-    onViewRuns: () -> Unit,
-    onBatchMode: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -1482,27 +1411,7 @@ private fun ScriptScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text("Python source", color = Bright, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (activeBatchCount > 0) {
-                    Text(
-                        "RUNNING · " + activeBatchCount,
-                        color = Warning,
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable(onClick = onViewRuns).padding(horizontal = 4.dp, vertical = 5.dp),
-                    )
-                }
-                Text(
-                    "BATCH · UP TO 10",
-                    color = AccentSoft,
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onBatchMode)
-                        .padding(horizontal = 6.dp, vertical = 5.dp),
-                )
-                Text("ENGINE $engineVersion", color = Muted, fontSize = 8.sp, letterSpacing = 0.35.sp)
-            }
+            Text("ENGINE $engineVersion", color = Muted, fontSize = 8.sp, letterSpacing = 0.35.sp)
         }
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth()
