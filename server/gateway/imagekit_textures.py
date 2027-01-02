@@ -132,8 +132,11 @@ async def texture_upload_complete(payload: TextureCompletion):
     if verified.status_code != 200:
         raise HTTPException(422, "ImageKit could not verify the uploaded file.")
     file_data = verified.json()
-    if file_data.get("url") != payload.url or int(file_data.get("size") or 0) != payload.size_bytes:
-        raise HTTPException(422, "ImageKit file details do not match the local texture record.")
+    expected_name = payload.id + { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" }[payload.mime_type]
+    expected_path = "/HallsForge/Textures/" + expected_name
+    if (file_data.get("url") != payload.url or int(file_data.get("size") or 0) != payload.size_bytes
+            or file_data.get("name") != expected_name or file_data.get("filePath") != expected_path):
+        raise HTTPException(422, "ImageKit file details do not match the expected texture ID, path or local record.")
     record = {
         "id": payload.id,
         "name": payload.name,
@@ -154,6 +157,7 @@ async def texture_upload_complete(payload: TextureCompletion):
     # Re-read on conflict so concurrent uploads do not overwrite one another.
     for attempt in range(4):
         catalogue, sha = await _github_catalogue()
+        catalogue["url_endpoint"] = endpoint
         records = catalogue["textures"]
         existing = next((item for item in records if item.get("id") == payload.id), None)
         if existing:
