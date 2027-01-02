@@ -181,24 +181,6 @@
       "file_id": "6b391802ead997d09ac86077",
       "url": "https://ik.imagekit.io/y65axlzrt/HallsForge/Textures/METAL/b597ffc7dbf54db185b702e4eb4c7785.jpg",
       "updated_at": "2027-01-02T15:30:10.679585+00:00"
-    },
-    {
-      "id": "14e4e1ac49a7498dbe7579af2d615a02",
-      "name": "1Roughness3",
-      "file_name": "texture.jpg",
-      "mime_type": "image/jpeg",
-      "size_bytes": 256603,
-      "width_px": 901,
-      "height_px": 901,
-      "sha256": "0edf5b23d7f4bcda9cf2f61b06cc8ef979b87cae49612b1491fe346845fdc32c",
-      "folder_name": "WOOD",
-      "map_group": "WOOD",
-      "map_type": "Roughness",
-      "enabled_for_use": true,
-      "provider": "imagekit",
-      "file_id": "6b391bdcead997d09ae6f808",
-      "url": "https://ik.imagekit.io/y65axlzrt/HallsForge/Textures/WOOD/14e4e1ac49a7498dbe7579af2d615a02.jpg",
-      "updated_at": "2027-01-02T15:46:37.905795+00:00"
     }
   ],
   "url_endpoint": "https://ik.imagekit.io/y65axlzrt"
