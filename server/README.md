@@ -7,7 +7,7 @@ The Android client talks to the FastAPI service in `gateway/`. The gateway keeps
 Use the existing Render Web Service with Docker, Dockerfile `server/gateway/Dockerfile`, repository-root build context, and health check `/health`.
 
 Required environment variables:
-- `HALLSFORGE_GITHUB_TOKEN`: fine-grained GitHub token restricted to this repository with **Actions read/write** and **Contents read/write**. The gateway stores each submitted Python source as an unreferenced Git blob (so 1 MB scripts do not exceed GitHub's workflow-dispatch input limit), then dispatches the workflow using that blob SHA. The workflow token only needs Contents read.
+- `HALLSFORGE_GITHUB_TOKEN`: fine-grained GitHub token restricted to this repository with **Actions read/write**. Scripts up to 48 KB continue through the direct workflow-dispatch input. For larger scripts (up to 1 MB), add **Contents read/write** so the gateway can store the source as a Git blob and dispatch only its SHA. The workflow token needs Contents read to retrieve blob-backed scripts.
 - `HALLSFORGE_REPOSITORY`: `jaydencyril67/HallsForge`.
 - Existing `HALLSFORGE_*_LIMIT` values as needed.
 
