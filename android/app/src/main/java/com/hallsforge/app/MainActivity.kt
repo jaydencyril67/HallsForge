@@ -1116,6 +1116,33 @@ private fun HallsForgeApp() {
                                     ForgeScreen.PREVIEW -> PreviewScreen(
                                         previewFile = previewFile,
                                         revision = jobId ?: "preview",
+                                        captureThumbnail = assetId?.let { selectedId ->
+                                            savedAssets.firstOrNull { it.id == selectedId }?.thumbnailFile?.isFile != true
+                                        } ?: false,
+                                        onThumbnailCaptured = { thumbnail ->
+                                            val selectedId = assetId
+                                            if (selectedId != null) {
+                                                scope.launch {
+                                                    try {
+                                                        val refreshed = withContext(Dispatchers.IO) {
+                                                            HallsForgeAssetStore.saveThumbnail(context, selectedId, thumbnail)
+                                                            HallsForgeAssetStore.list(context)
+                                                        }
+                                                        savedAssets = refreshed
+                                                    } catch (exception: Exception) {
+                                                        android.util.Log.w(
+                                                            "HallsForge",
+                                                            "Model thumbnail could not be saved",
+                                                            exception,
+                                                        )
+                                                    } finally {
+                                                        thumbnail.recycle()
+                                                    }
+                                                }
+                                            } else {
+                                                thumbnail.recycle()
+                                            }
+                                        },
                                         onContinue = {
                                             highestScreen = ForgeScreen.EXPORT.ordinal
                                             screen = ForgeScreen.EXPORT
@@ -2064,6 +2091,8 @@ private fun ScriptFailureScreen(
 private fun PreviewScreen(
     previewFile: File?,
     revision: String,
+    captureThumbnail: Boolean,
+    onThumbnailCaptured: (android.graphics.Bitmap) -> Unit,
     onContinue: () -> Unit,
 ) {
     val sizeLabel = previewFile?.let {
@@ -2099,9 +2128,7 @@ private fun PreviewScreen(
                 ModelPreview(
                     revision = "$revision-$retryKey",
                     previewFile = previewFile,
-                    captureThumbnail = assetId?.let { selectedId ->
-                        savedAssets.firstOrNull { it.id == selectedId }?.thumbnailFile?.isFile != true
-                    } ?: false,
+                    captureThumbnail = captureThumbnail,
                     onPreviewError = { message ->
                         previewError = message.takeIf { it.isNotBlank() }
                         if (message.isBlank()) previewReady = false
@@ -2109,30 +2136,7 @@ private fun PreviewScreen(
                     onPreviewReady = { thumbnail ->
                         previewReady = true
                         recordDebug("Android: viewer reported MODEL_LOAD ready")
-                        if (thumbnail != null) {
-                            val selectedId = assetId
-                            if (selectedId != null) {
-                                scope.launch {
-                                    try {
-                                        val refreshed = withContext(Dispatchers.IO) {
-                                            HallsForgeAssetStore.saveThumbnail(context, selectedId, thumbnail)
-                                            HallsForgeAssetStore.list(context)
-                                        }
-                                        savedAssets = refreshed
-                                        recordDebug("Android: rendered model thumbnail saved for asset " + selectedId)
-                                    } catch (exception: Exception) {
-                                        recordDebug(
-                                            "Android: model thumbnail could not be saved · " +
-                                                (exception.message ?: "unknown error")
-                                        )
-                                    } finally {
-                                        thumbnail.recycle()
-                                    }
-                                }
-                            } else {
-                                thumbnail.recycle()
-                            }
-                        }
+                        if (thumbnail != null) onThumbnailCaptured(thumbnail)
                     },
                     onDebug = ::recordDebug,
                 )
