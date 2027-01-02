@@ -71,7 +71,7 @@ internal object HallsForgeTextureSync {
             val endpoint = gatewayUrl.trimEnd('/')
             require(endpoint.startsWith("https://")) { "A secure HallsForge gateway URL is required to delete uploaded textures." }
             requestJson(
-                "DELETE",
+                "POST",
                 endpoint + "/v1/textures/delete",
                 JSONObject()
                     .put("id", texture.id)
