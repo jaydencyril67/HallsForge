@@ -835,7 +835,7 @@ private fun TextureFolderCard(
                 .background(TextureInner).border(1.dp, TextureLine, RoundedCornerShape(9.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Text("▰", color = TextureAccent, fontSize = 42.sp, fontWeight = FontWeight.Light)
+            Text(folder.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?", color = TextureAccent, fontSize = 42.sp, fontWeight = FontWeight.SemiBold)
         }
         Text(folder, color = TextureBright, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
         Text("$textureCount " + if (textureCount == 1) "TEXTURE" else "TEXTURES",
