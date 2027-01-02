@@ -28,7 +28,6 @@ def _bundle(*, filename="textures/" + "a" * 32 + "/texture.png", image=None, ext
             "sha256": hashlib.sha256(image).hexdigest(),
             "map_group": "Oak",
             "map_type": map_type,
-            "normal_y": "opengl",
             "enabled": True,
         }],
     }
