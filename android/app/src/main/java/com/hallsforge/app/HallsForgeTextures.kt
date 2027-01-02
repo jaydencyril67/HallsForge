@@ -1,5 +1,7 @@
 package com.hallsforge.app
 
+import android.widget.Toast
+
 import android.Manifest
 import android.content.ContentUris
 import android.content.Context
@@ -577,6 +579,11 @@ internal fun HallsForgeTexturesScreen(
     var details by remember { mutableStateOf<HallsForgeTexture?>(null) }
     var deleting by remember { mutableStateOf<HallsForgeTexture?>(null) }
     var filePickerFolder by remember { mutableStateOf<String?>(null) }
+    val toastContext = LocalContext.current
+
+    LaunchedEffect(folderNameError) {
+        folderNameError?.let { Toast.makeText(toastContext, it, Toast.LENGTH_SHORT).show() }
+    }
 
     val folderTextures = remember(textures, openFolder) {
         textures.filter { openFolder != null && it.folderName.equals(openFolder, ignoreCase = true) }
