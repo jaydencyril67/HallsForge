@@ -201,24 +201,6 @@
       "updated_at": "2027-01-02T15:46:37.783035+00:00"
     },
     {
-      "id": "ede8ec5e0a074a89961f945cd9e27d90",
-      "name": "1Albedo4",
-      "file_name": "texture.jpg",
-      "mime_type": "image/jpeg",
-      "size_bytes": 246629,
-      "width_px": 1024,
-      "height_px": 1024,
-      "sha256": "0e5bdcbe91b0d82903262d82e07817477c4a27630138a5a8da3cf7b6ecf305bb",
-      "folder_name": "WOOD",
-      "map_group": "WOOD",
-      "map_type": "Albedo/Base Color",
-      "enabled_for_use": true,
-      "provider": "imagekit",
-      "file_id": "6b391bdcead997d09ae6f7c3",
-      "url": "https://ik.imagekit.io/y65axlzrt/HallsForge/Textures/WOOD/ede8ec5e0a074a89961f945cd9e27d90.jpg",
-      "updated_at": "2027-01-02T15:46:37.982985+00:00"
-    },
-    {
       "id": "14e4e1ac49a7498dbe7579af2d615a02",
       "name": "1Roughness3",
       "file_name": "texture.jpg",
