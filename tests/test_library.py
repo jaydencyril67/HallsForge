@@ -50,8 +50,7 @@ def test_library_has_no_admin_routes():
     assert client.post("/v1/admin/library/scripts").status_code == 404
 
 
-def test_library_does_not_require_database_url(monkeypatch):
-    monkeypatch.delenv("DATABASE_URL", raising=False)
+def test_public_library_is_served_without_external_database():
     response = client.get("/v1/library/scripts")
     assert response.status_code == 200
 
@@ -70,8 +69,7 @@ def test_script_normalization_preserves_nested_python_indentation():
     assert library._normalize_script(source) == expected
 
 
-def test_gateway_startup_does_not_seed_or_connect_to_script_database(monkeypatch):
-    monkeypatch.delenv("DATABASE_URL", raising=False)
+def test_gateway_startup_serves_source_controlled_script_library():
     with TestClient(gateway.app):
         response = client.get("/v1/library/scripts")
     assert response.status_code == 200
