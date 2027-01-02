@@ -112,13 +112,13 @@ internal object HallsForgeLibraryClient {
     }
 }
 
-private val LibraryInk = Color(0xFF030304)
-private val LibraryPanel = Color(0xFF101114)
-private val LibraryInner = Color(0xFF090A0C)
-private val LibraryAccent = Color(0xFFF4F6F8)
-private val LibraryMuted = Color(0xFF9B9DA5)
-private val LibraryBright = Color(0xFFF3F4F6)
-private val LibraryHairline = Color(0xFF292B31)
+private val LibraryInk = Color(0xFF000000)
+private val LibraryPanel = Color(0xFF1B1914)
+private val LibraryInner = Color(0xFF100E0A)
+private val LibraryAccent = Color(0xFFFFC36B)
+private val LibraryMuted = Color(0xFFAAA397)
+private val LibraryBright = Color(0xFFFFF7E8)
+private val LibraryHairline = Color(0xFF3A3325)
 
 @Composable
 internal fun HallsForgeLibraryScreen(
