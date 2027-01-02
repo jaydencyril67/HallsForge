@@ -27,11 +27,20 @@ The six shipped starter entries are Forge Door, Ornate Panel Door, Framed Window
 
 The former Admin Studio, administrator sign-in, administrator tokens and `/v1/admin/...` routes have been removed. The public Script Library is read-only. Ordinary Create → Generate remains unchanged and still sends the user's entered script to `POST /v1/jobs`, which dispatches the existing GitHub Actions generation workflow.
 
-## Temporary Texture Bundle Storage
+## ImageKit Texture Library
 
-Supabase PostgreSQL remains in use only for the temporary texture-bundle delivery path at this stage. The gateway uses the server-side `DATABASE_URL` connection string to store short-lived uploaded ZIP bundles for generation jobs. Texture bundle capability tokens are not stored in the Android app beyond the active request and the texture bundle expires automatically.
+Original JPG, PNG and WebP files are uploaded directly from Android to ImageKit. Render issues short-lived upload signatures and verifies completed uploads, then synchronizes the catalogue at `server/gateway/default_scripts/textures/catalogue.json` in GitHub. The private ImageKit key is never sent to Android or committed to this repository.
 
-Do not remove `DATABASE_URL` or the texture-bundle table until the separate ImageKit.io texture-storage migration is implemented and verified. The old script-library table is no longer read or written by the gateway; existing rows are left untouched as a migration safety measure.
+Configure these Render environment variables when ImageKit is ready:
+
+- `IMAGEKIT_PUBLIC_KEY`: ImageKit public key.
+- `IMAGEKIT_PRIVATE_KEY`: ImageKit private key (server-only secret).
+- `IMAGEKIT_URL_ENDPOINT`: HTTPS ImageKit URL endpoint.
+- `HALLSFORGE_GITHUB_TOKEN`: fine-grained token with Actions read/write and Contents read/write on this repository.
+
+The Android app imports locally first, then uses persistent WorkManager jobs to upload originals in the background. Jobs wait for connectivity, retry with backoff, and resume after ordinary process death or device reboot. Android force-stop pauses scheduled work until the app is opened again. Texture metadata and sync state remain local; the GitHub catalogue stores stable ImageKit file IDs, URLs, map roles, dimensions and SHA-256 checksums.
+
+Textured generation sends selected synced texture IDs to the gateway. GitHub Actions reads the catalogue, downloads the original ImageKit files directly, verifies SHA-256 and size limits, and mounts them read-only into the isolated worker. No texture image bytes pass through Render or Supabase.
 
 ## Generation flow
 
