@@ -451,7 +451,6 @@ private fun HallsForgeApp() {
                                     progress = 100, status = "Failed", stage = "Generation failed", error = scriptError,
                                 ) }
                                 stage = "Generation error"
-                                if (selectedGenerationId == id) screen = ForgeScreen.FAILURE
                                 finished = true
                             } else {
                                 stage = "Downloading generated GLB"
