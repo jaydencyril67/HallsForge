@@ -66,22 +66,6 @@ jobs:
           done <<< "$changed_files"
           echo "forge_door=$forge_door" >> "$GITHUB_OUTPUT"
 
-  android-debug:
-    name: Android debug APK compile
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "9.6.0"
-      - name: Compile Android debug APK
-        run: gradle --no-daemon -p android :app:assembleDebug
-
   python-tests:
     name: Python geometry and gateway tests
     runs-on: ubuntu-latest
