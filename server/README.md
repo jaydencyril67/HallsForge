@@ -29,7 +29,7 @@ The former Admin Studio, administrator sign-in, administrator tokens and `/v1/ad
 
 ## ImageKit Texture Library
 
-Original JPG, PNG and WebP files are uploaded directly from Android to ImageKit. Render issues short-lived upload signatures and verifies completed uploads, then synchronizes the catalogue at `server/gateway/default_scripts/textures/catalogue.json` in GitHub. The private ImageKit key is never sent to Android or committed to this repository.
+Original JPG, PNG and WebP files are uploaded directly from Android to ImageKit. The Texture Library is folder-first: create a uniquely named folder in the app (folder names are normalized to uppercase), open it, then upload textures into it. Each original is stored at `/HallsForge/Textures/<FOLDER>/<texture-id>.<extension>`. Render issues short-lived upload signatures, verifies the uploaded file's exact folder path and metadata, then synchronizes the folder-aware catalogue at `server/gateway/default_scripts/textures/catalogue.json` in GitHub. The private ImageKit key is never sent to Android or committed to this repository.
 
 Configure these Render environment variables when ImageKit is ready:
 
@@ -38,7 +38,7 @@ Configure these Render environment variables when ImageKit is ready:
 - `IMAGEKIT_URL_ENDPOINT`: HTTPS ImageKit URL endpoint.
 - `HALLSFORGE_GITHUB_TOKEN`: fine-grained token with Actions read/write and Contents read/write on this repository.
 
-The Android app imports locally first, then uses persistent WorkManager jobs to upload originals in the background. Jobs wait for connectivity, retry with backoff, and resume after ordinary process death or device reboot. Android force-stop pauses scheduled work until the app is opened again. Texture metadata and sync state remain local; the GitHub catalogue stores stable ImageKit file IDs, URLs, map roles, dimensions and SHA-256 checksums.
+The Android app imports locally into the folder currently open, then uses persistent WorkManager jobs to upload originals in the background. Jobs wait for connectivity, retry with backoff, and resume after ordinary process death or device reboot. Android force-stop pauses scheduled work until the app is opened again. Folder membership is derived only from the selected folder; the filename is used only for automatic PBR map-role classification. The GitHub catalogue stores folder names, stable ImageKit file IDs, URLs, map roles, dimensions and SHA-256 checksums.
 
 Textured generation sends selected synced texture IDs to the gateway. GitHub Actions reads the catalogue, downloads the original ImageKit files directly, verifies SHA-256 and size limits, and mounts them read-only into the isolated worker. Texture image bytes are transferred directly between Android, ImageKit and the GitHub Actions worker; Render handles only authentication and catalogue synchronization.
 
