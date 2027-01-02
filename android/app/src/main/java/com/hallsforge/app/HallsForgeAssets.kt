@@ -268,13 +268,13 @@ internal object HallsForgeAssetStore {
     }
 }
 
-private val AssetsInk = Color(0xFF030304)
-private val AssetsPanel = Color(0xFF101114)
-private val AssetsInner = Color(0xFF090A0C)
-private val AssetsBright = Color(0xFFF3F4F6)
-private val AssetsMuted = Color(0xFF9B9DA5)
-private val AssetsLine = Color(0xFF292B31)
-private val AssetsAccent = Color(0xFFD9DDE3)
+private val AssetsInk = Color(0xFF000000)
+private val AssetsPanel = Color(0xFF1A1721)
+private val AssetsInner = Color(0xFF100D17)
+private val AssetsBright = Color(0xFFF6F1FC)
+private val AssetsMuted = Color(0xFFA9A1B5)
+private val AssetsLine = Color(0xFF393044)
+private val AssetsAccent = Color(0xFFC39BFF)
 
 @Composable
 internal fun HallsForgeAssetsScreen(
