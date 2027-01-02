@@ -128,7 +128,7 @@ def test_texture_library_groups_maps_and_builds_reusable_material(tmp_path):
     assets = []
     for index, (name, file, map_type) in enumerate((
         ("Oak Base", base, "Base Color"),
-        ("Oak Normal", normal, "Normal (DirectX -Y)"),
+        ("Oak Normal", normal, "Normal"),
         ("Oak Rough", rough, "Roughness"),
     )):
         texture_id = f"{index + 1:032x}"
@@ -155,6 +155,26 @@ def test_texture_library_groups_maps_and_builds_reusable_material(tmp_path):
     assert material.normal_texture.normal_y == "directx"
     assert material.roughness_texture.path == rough
 
+
+
+@pytest.mark.parametrize("map_type", ["ORM", "Emissive", "Opacity / Alpha", "Other"])
+def test_texture_library_rejects_map_roles_outside_the_six_supported_groups(tmp_path, map_type):
+    image = _write_image(tmp_path / "map.png", (80, 90, 100))
+    record = {
+        "id": "a" * 32,
+        "name": "Unsupported map",
+        "file_name": image.name,
+        "mime_type": "image/png",
+        "sha256": hashlib.sha256(image.read_bytes()).hexdigest(),
+        "map_group": "Oak",
+        "map_type": map_type,
+        "enabled": True,
+    }
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"schema_version": 1, "textures": [record]}), encoding="utf-8"
+    )
+    with pytest.raises(GeometryError, match="Unsupported texture map type"):
+        TextureLibrary.from_directory(tmp_path)
 
 def test_texture_library_rejects_path_traversal_and_bad_checksums(tmp_path):
     path = _write_image(tmp_path / "safe.png", (1, 2, 3))
