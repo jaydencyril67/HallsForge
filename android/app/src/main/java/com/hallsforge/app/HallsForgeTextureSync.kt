@@ -1,0 +1,248 @@
+package com.hallsforge.app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.ServiceInfo
+import android.os.Build
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.io.FileInputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+internal object HallsForgeTextureSync {
+    private const val PREFS = "hallsforge_settings"
+    private const val GATEWAY_KEY = "hallsforge_gateway_url"
+
+    fun enqueue(context: Context, textureId: String, gatewayUrl: String? = null) {
+        val endpoint = gatewayUrl?.takeIf { it.isNotBlank() }
+            ?: context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(GATEWAY_KEY, "https://hallsforge-gateway.onrender.com").orEmpty()
+        if (endpoint.isBlank()) return
+        val request = OneTimeWorkRequestBuilder<HallsForgeTextureUploadWorker>()
+            .setInputData(Data.Builder().putString("texture_id", textureId).putString("gateway_url", endpoint.trimEnd('/')).build())
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .addTag("hallsforge-texture-upload")
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "hallsforge-texture-" + textureId,
+            ExistingWorkPolicy.KEEP,
+            request,
+        )
+    }
+
+    fun enqueuePending(context: Context, gatewayUrl: String? = null) {
+        HallsForgeTextureStore.list(context).filter {
+            it.cloudStatus != "SYNCED" && it.cloudStatus != "SYNCING_CATALOGUE"
+        }.forEach { enqueue(context, it.id, gatewayUrl) }
+    }
+}
+
+internal class HallsForgeTextureUploadWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+    private val textureId = inputData.getString("texture_id").orEmpty()
+    private val gateway = inputData.getString("gateway_url").orEmpty().trimEnd('/')
+
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        if (textureId.isBlank() || gateway.isBlank()) return@withContext Result.failure()
+        val texture = HallsForgeTextureStore.list(applicationContext).firstOrNull { it.id == textureId }
+            ?: return@withContext Result.failure()
+        if (texture.cloudStatus == "SYNCED") return@withContext Result.success()
+        try {
+            HallsForgeTextureStore.setCloudSyncState(applicationContext, textureId, "UPLOADING", 0)
+            setForeground(createForeground("Preparing " + texture.name, 0))
+            val auth = requestJson("GET", gateway + "/v1/textures/upload-auth", null)
+            val token = auth.getString("token")
+            val signature = auth.getString("signature")
+            val expire = auth.getLong("expire")
+            val publicKey = auth.getString("publicKey")
+            val upload = uploadToImageKit(texture, token, signature, expire, publicKey)
+            HallsForgeTextureStore.setCloudSyncState(
+                applicationContext, textureId, "SYNCING_CATALOGUE", 100,
+                fileId = upload.getString("fileId"), url = upload.getString("url"),
+            )
+            val completion = JSONObject()
+                .put("id", texture.id)
+                .put("name", texture.name)
+                .put("file_name", texture.file.name)
+                .put("mime_type", texture.mimeType)
+                .put("size_bytes", texture.sizeBytes)
+                .put("width_px", texture.widthPx)
+                .put("height_px", texture.heightPx)
+                .put("sha256", texture.sha256)
+                .put("map_group", texture.mapGroup)
+                .put("map_type", texture.mapType)
+                .put("enabled_for_use", texture.enabledForUse)
+                .put("file_id", upload.getString("fileId"))
+                .put("url", upload.getString("url"))
+            requestJson("POST", gateway + "/v1/textures/complete", completion)
+            HallsForgeTextureStore.setCloudSyncState(
+                applicationContext, textureId, "SYNCED", 100,
+                fileId = upload.getString("fileId"), url = upload.getString("url"),
+            )
+            setProgress(Data.Builder().putInt("progress", 100).putString("status", "SYNCED").build())
+            Result.success()
+        } catch (error: Exception) {
+            val message = error.message ?: "ImageKit upload failed."
+            HallsForgeTextureStore.setCloudSyncState(
+                applicationContext, textureId,
+                if (runAttemptCount < 1) "WAITING_NETWORK" else "FAILED",
+                texture.uploadProgress,
+                message,
+            )
+            if (runAttemptCount < 8) Result.retry() else Result.failure(
+                Data.Builder().putString("error", message.take(400)).build()
+            )
+        }
+    }
+
+    private fun uploadToImageKit(
+        texture: HallsForgeTexture,
+        token: String,
+        signature: String,
+        expire: Long,
+        publicKey: String,
+    ): JSONObject {
+        val boundary = "----HallsForge" + UUID.randomUUID().toString().replace("-", "")
+        val connection = (URL("https://upload.imagekit.io/api/v1/files/upload").openConnection() as HttpURLConnection)
+        connection.requestMethod = "POST"
+        connection.doOutput = true
+        connection.connectTimeout = 20_000
+        connection.readTimeout = 120_000
+        connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary)
+        connection.setRequestProperty("Accept", "application/json")
+        connection.setChunkedStreamingMode(64 * 1024)
+        try {
+            connection.outputStream.use { output ->
+                fun field(name: String, value: String) {
+                    output.write(("--" + boundary + "\r\n").toByteArray())
+                    output.write(("Content-Disposition: form-data; name=\"" + name + "\"\r\n\r\n").toByteArray())
+                    output.write(value.toByteArray(Charsets.UTF_8))
+                    output.write("\r\n".toByteArray())
+                }
+                field("fileName", texture.id + "." + texture.file.extension)
+                field("token", token)
+                field("signature", signature)
+                field("expire", expire.toString())
+                field("publicKey", publicKey)
+                field("folder", "/HallsForge/Textures")
+                field("useUniqueFileName", "false")
+                field("overwriteFile", "true")
+                output.write(("--" + boundary + "\r\n").toByteArray())
+                output.write(("Content-Disposition: form-data; name=\"file\"; filename=\"" + texture.id + "." + texture.file.extension + "\"\r\n").toByteArray())
+                output.write(("Content-Type: " + texture.mimeType + "\r\n\r\n").toByteArray())
+                FileInputStream(texture.file).use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    var sent = 0L
+                    var lastProgress = -1
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        sent += count
+                        val percent = ((sent * 100) / texture.sizeBytes).toInt().coerceIn(0, 100)
+                        if (percent != lastProgress && (percent % 2 == 0 || percent == 100)) {
+                            lastProgress = percent
+                            HallsForgeTextureStore.setCloudSyncState(applicationContext, texture.id, "UPLOADING", percent)
+                            setProgressAsync(Data.Builder().putInt("progress", percent).putString("status", "UPLOADING").build())
+                        }
+                    }
+                    if (sent != texture.sizeBytes) throw IllegalStateException("Texture file changed during upload.")
+                }
+                output.write("\r\n--".toByteArray())
+                output.write(boundary.toByteArray())
+                output.write("--\r\n".toByteArray())
+            }
+            val code = connection.responseCode
+            val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                val detail = runCatching { JSONObject(body).optString("message") }.getOrNull().orEmpty()
+                throw IllegalStateException(detail.ifBlank { "ImageKit upload failed (" + code + ")." })
+            }
+            val result = JSONObject(body)
+            if (result.optString("fileId").isBlank() || result.optString("url").isBlank()) {
+                throw IllegalStateException("ImageKit returned an incomplete upload result.")
+            }
+            return result
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun requestJson(method: String, endpoint: String, body: JSONObject?): JSONObject {
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection)
+        connection.requestMethod = method
+        connection.connectTimeout = 20_000
+        connection.readTimeout = 30_000
+        connection.setRequestProperty("Accept", "application/json")
+        if (body != null) {
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        }
+        try {
+            val code = connection.responseCode
+            val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                val detail = runCatching { JSONObject(response).optString("detail") }.getOrNull().orEmpty()
+                throw IllegalStateException(detail.ifBlank { "Texture gateway request failed (" + code + ")." })
+            }
+            return JSONObject(response)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun createForeground(title: String, progress: Int): ForegroundInfo {
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channelId = "hallsforge_texture_uploads"
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(
+                NotificationChannel(channelId, "Texture uploads", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val notification = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(applicationContext, channelId)
+                .setSmallIcon(android.R.drawable.stat_sys_upload)
+                .setContentTitle("HallsForge texture library")
+                .setContentText(title)
+                .setProgress(100, progress, progress == 0)
+                .setOngoing(true)
+                .build()
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(applicationContext)
+                .setSmallIcon(android.R.drawable.stat_sys_upload)
+                .setContentTitle("HallsForge texture library")
+                .setContentText(title)
+                .setOngoing(true)
+                .build()
+        }
+        return if (Build.VERSION.SDK_INT >= 29) {
+            ForegroundInfo(6107, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(6107, notification)
+        }
+    }
+}
