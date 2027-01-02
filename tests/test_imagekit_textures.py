@@ -81,3 +81,72 @@ def test_texture_completion_rejects_unsafe_folder_names(monkeypatch):
         "url": "https://ik.imagekit.io/test_account/HallsForge/Textures/../OAK/" + "c" * 32 + ".png",
     })
     assert response.status_code == 422
+
+
+
+def test_texture_completion_verifies_and_catalogues_the_selected_folder(monkeypatch):
+    from server.gateway import imagekit_textures
+
+    texture_id = "e" * 32
+    file_name = texture_id + ".png"
+    image_url = "https://ik.imagekit.io/test_account/HallsForge/Textures/OAK/" + file_name
+    captured = {}
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return {
+                "url": image_url,
+                "size": 100,
+                "name": file_name,
+                "filePath": "/HallsForge/Textures/OAK/" + file_name,
+            }
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, traceback):
+            return False
+
+        async def get(self, url):
+            assert url.endswith("/files/imagekit-file-id")
+            return FakeResponse()
+
+    async def fake_catalogue():
+        return {"schema_version": 1, "provider": "imagekit", "textures": []}, None
+
+    async def fake_save(catalogue, sha):
+        captured["catalogue"] = catalogue
+
+    monkeypatch.setenv("IMAGEKIT_PUBLIC_KEY", "public_test_key")
+    monkeypatch.setenv("IMAGEKIT_PRIVATE_KEY", "private_test_key")
+    monkeypatch.setenv("IMAGEKIT_URL_ENDPOINT", "https://ik.imagekit.io/test_account")
+    monkeypatch.setattr(imagekit_textures.httpx, "AsyncClient", FakeAsyncClient)
+    monkeypatch.setattr(imagekit_textures, "_github_catalogue", fake_catalogue)
+    monkeypatch.setattr(imagekit_textures, "_save_catalogue", fake_save)
+
+    response = client.post("/v1/textures/complete", json={
+        "id": texture_id,
+        "name": "Oak Albedo",
+        "file_name": "texture.png",
+        "mime_type": "image/png",
+        "size_bytes": 100,
+        "width_px": 10,
+        "height_px": 10,
+        "sha256": "f" * 64,
+        "folder_name": "OAK",
+        "map_type": "Albedo/Base Color",
+        "enabled_for_use": True,
+        "file_id": "imagekit-file-id",
+        "url": image_url,
+    })
+
+    assert response.status_code == 200
+    record = captured["catalogue"]["textures"][0]
+    assert record["folder_name"] == "OAK"
+    assert record["map_group"] == "OAK"
