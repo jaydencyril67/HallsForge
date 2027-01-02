@@ -60,7 +60,7 @@ class TextureCompletion(BaseModel):
     width_px: int = Field(gt=0, le=16384)
     height_px: int = Field(gt=0, le=16384)
     sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
-    folder_name: str = Field(min_length=1, max_length=60, pattern=r"^[A-Z0-9][A-Z0-9 _-]*$")
+    folder_name: str = Field(min_length=1, max_length=60, pattern=r"^[A-Z0-9][A-Z0-9_-]*$")
     map_type: str
     enabled_for_use: bool = True
     file_id: str = Field(min_length=1, max_length=200)
