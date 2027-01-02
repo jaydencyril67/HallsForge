@@ -13,8 +13,6 @@ from .materials import Material, TextureMap
 
 _MAP_ALIASES = {
     "normal": "normal",
-    "normal (opengl +y)": "normal",
-    "normal (directx -y)": "normal",
     "displacement": "height",
     "height / displacement": "height",
     "height": "height",
@@ -64,7 +62,6 @@ class TextureAsset:
     path: Path
     mime_type: str
     sha256: str
-    normal_y: str = "opengl"
 
     @property
     def role(self) -> str:
@@ -73,7 +70,7 @@ class TextureAsset:
         return _role(self.map_type)
 
     def as_map(self) -> TextureMap:
-        return TextureMap(self.path, self.role, self.normal_y)
+        return TextureMap(self.path, self.role)
 
 
 class TextureLibrary:
@@ -177,9 +174,6 @@ class TextureLibrary:
                 "roughness": "Roughness",
                 "occlusion": "Ambient Occlusion/AO",
             }[role]
-            normal_y = str(record.get("normal_y", "opengl")).lower()
-            if normal_y not in {"opengl", "directx"}:
-                raise GeometryError("Normal map convention must be opengl or directx.")
             assets.append(TextureAsset(
                 id=texture_id,
                 name=str(record.get("name", path.stem))[:80],
@@ -188,7 +182,6 @@ class TextureLibrary:
                 path=path,
                 mime_type=mime,
                 sha256=expected_hash,
-                normal_y=normal_y,
             ))
         return cls(assets, root=root)
 
