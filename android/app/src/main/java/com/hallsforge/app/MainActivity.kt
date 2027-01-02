@@ -152,6 +152,7 @@ private data class BatchAssetUiState(
     val status: String = "Preparing",
     val stage: String = "Waiting to submit",
     val error: String? = null,
+    val isBatch: Boolean = false,
 )
 
 class MainActivity : ComponentActivity() {
@@ -565,6 +566,7 @@ private fun HallsForgeApp() {
                         stage = if (accepted) "Sending an independent generation job" else "Not submitted — capacity reached",
                         error = if (accepted) null else
                             "HallsForge allows 10 active generations. This asset was not submitted; wait for a running generation to finish, then submit it again.",
+                        isBatch = true,
                     )
                 }
                 batchRunActive = true
@@ -1309,7 +1311,7 @@ private fun HallsForgeApp() {
                         onGenerationRun = { run ->
                             selectedRunJobId = run.jobId
                             batchRunActive = true
-                            batchMode = true
+                            batchMode = run.isBatch
                             screen = ForgeScreen.GENERATING
                             highestScreen = maxOf(highestScreen, ForgeScreen.GENERATING.ordinal)
                             showAssets = false
