@@ -366,7 +366,7 @@ async def job_error(run_id: int, job_id: str):
                     if found:
                         lines = log.splitlines()
                         marker_line = next((i for i, line in enumerate(lines) if "GENERATION_ERROR:" in line), 0)
-                        excerpt = "\\n".join(lines[max(0, marker_line - 8):min(len(lines), marker_line + 24)])
+                        excerpt = "\n".join(lines[max(0, marker_line - 8):min(len(lines), marker_line + 24)])
                         result.update({
                             "error": found.group(1).strip(),
                             "category": "SCRIPT_OR_ENGINE_ERROR",
@@ -381,7 +381,7 @@ async def job_error(run_id: int, job_id: str):
                         result.update({
                             "category": "WORKFLOW_STEP_ERROR",
                             "log_file": filename,
-                            "log_excerpt": "\\n".join(useful[-35:])[-12000:],
+                            "log_excerpt": "\n".join(useful[-35:])[-12000:],
                         })
                         break
         except zipfile.BadZipFile as exc:
