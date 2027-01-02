@@ -114,7 +114,7 @@ def test_texture_completion_verifies_and_catalogues_the_selected_folder(monkeypa
             return False
 
         async def get(self, url):
-            assert url.endswith("/files/imagekit-file-id")
+            assert url.endswith("/files/imagekit-file-id/details")
             return FakeResponse()
 
     async def fake_catalogue():
@@ -181,7 +181,7 @@ def test_texture_delete_removes_owned_imagekit_file_and_catalogue_record(monkeyp
             return False
 
         async def get(self, url):
-            assert url.endswith("/files/" + file_id)
+            assert url.endswith("/files/" + file_id + "/details")
             return FakeResponse()
 
         async def delete(self, url):
