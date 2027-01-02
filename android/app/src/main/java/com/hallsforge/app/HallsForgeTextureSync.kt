@@ -31,7 +31,7 @@ internal object HallsForgeTextureSync {
     private const val PREFS = "hallsforge_settings"
     private const val GATEWAY_KEY = "hallsforge_gateway_url"
 
-    fun enqueue(context: Context, textureId: String, gatewayUrl: String? = null) {
+    fun enqueue(context: Context, textureId: String, gatewayUrl: String? = null, append: Boolean = false) {
         val endpoint = gatewayUrl?.takeIf { it.isNotBlank() }
             ?: context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(GATEWAY_KEY, "https://hallsforge-gateway.onrender.com").orEmpty()
@@ -44,7 +44,7 @@ internal object HallsForgeTextureSync {
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             "hallsforge-texture-" + textureId,
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            if (append) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP,
             request,
         )
     }
