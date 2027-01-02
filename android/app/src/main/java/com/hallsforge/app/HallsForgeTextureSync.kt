@@ -164,6 +164,7 @@ internal class HallsForgeTextureUploadWorker(
                             lastProgress = percent
                             HallsForgeTextureStore.setCloudSyncState(applicationContext, texture.id, "UPLOADING", percent)
                             setProgressAsync(Data.Builder().putInt("progress", percent).putString("status", "UPLOADING").build())
+                            setForegroundAsync(createForeground(texture, "Uploading " + texture.name, percent))
                         }
                     }
                     if (sent != texture.sizeBytes) throw IllegalStateException("Texture file changed during upload.")
@@ -214,7 +215,7 @@ internal class HallsForgeTextureUploadWorker(
         }
     }
 
-    private fun createForeground(title: String, progress: Int): ForegroundInfo {
+    private fun createForeground(texture: HallsForgeTexture, title: String, progress: Int): ForegroundInfo {
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channelId = "hallsforge_texture_uploads"
         if (Build.VERSION.SDK_INT >= 26) {
@@ -240,9 +241,9 @@ internal class HallsForgeTextureUploadWorker(
                 .build()
         }
         return if (Build.VERSION.SDK_INT >= 29) {
-            ForegroundInfo(6107, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            ForegroundInfo(6107 + (texture.id.hashCode() and 0x0fff), notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
-            ForegroundInfo(6107, notification)
+            ForegroundInfo(6107 + (texture.id.hashCode() and 0x0fff), notification)
         }
     }
 }
