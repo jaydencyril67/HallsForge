@@ -127,6 +127,24 @@
       "file_id": "6b391801ead997d09ac85e63",
       "url": "https://ik.imagekit.io/y65axlzrt/HallsForge/Textures/METAL/433bc32a9a754bc5b283d372b8b2f4c3.jpg",
       "updated_at": "2027-01-02T15:30:10.472985+00:00"
+    },
+    {
+      "id": "2793985c52b746b1ade5ef86f6b05924",
+      "name": "1Ao",
+      "file_name": "texture.jpg",
+      "mime_type": "image/jpeg",
+      "size_bytes": 260952,
+      "width_px": 962,
+      "height_px": 962,
+      "sha256": "1889d62a68bcafccd81f13a3b4dc146d1a61133ef02f2eb4acd0cff6d6181603",
+      "folder_name": "METAL",
+      "map_group": "METAL",
+      "map_type": "Ambient Occlusion/AO",
+      "enabled_for_use": true,
+      "provider": "imagekit",
+      "file_id": "6b391802ead997d09ac861ab",
+      "url": "https://ik.imagekit.io/y65axlzrt/HallsForge/Textures/METAL/2793985c52b746b1ade5ef86f6b05924.jpg",
+      "updated_at": "2027-01-02T15:30:11.122998+00:00"
     }
   ],
   "url_endpoint": "https://ik.imagekit.io/y65axlzrt"
