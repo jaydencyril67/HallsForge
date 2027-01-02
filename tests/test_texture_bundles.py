@@ -15,7 +15,7 @@ def _png_bytes(color=(140, 90, 45)):
     return output.getvalue()
 
 
-def _bundle(*, filename="textures/" + "a" * 32 + "/texture.png", image=None, extra=None):
+def _bundle(*, filename="textures/" + "a" * 32 + "/texture.png", image=None, extra=None, map_type="Albedo / Base Color"):
     image = image if image is not None else _png_bytes()
     texture_id = "a" * 32
     manifest = {
@@ -27,7 +27,7 @@ def _bundle(*, filename="textures/" + "a" * 32 + "/texture.png", image=None, ext
             "mime_type": "image/png",
             "sha256": hashlib.sha256(image).hexdigest(),
             "map_group": "Oak",
-            "map_type": "Base Color",
+            "map_type": map_type,
             "normal_y": "opengl",
             "enabled": True,
         }],
@@ -54,6 +54,11 @@ def test_gateway_validates_short_lived_texture_bundle_and_manifest():
     "textures/" + "b" * 32 + "/texture.png",
     "textures/" + "a" * 32 + "/../texture.png",
 ])
+
+def test_gateway_rejects_texture_map_types_outside_the_six_supported_groups():
+    with pytest.raises(ValueError, match="Unsupported texture map type"):
+        validate_texture_bundle(_bundle(map_type="ORM"))
+
 def test_gateway_rejects_unsafe_or_mismatched_texture_paths(filename):
     with pytest.raises(ValueError):
         validate_texture_bundle(_bundle(filename=filename))
