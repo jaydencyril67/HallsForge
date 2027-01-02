@@ -44,7 +44,12 @@ def main() -> int:
         print(f"HALLSFORGE_OUTPUT_BYTES: {output.stat().st_size}", flush=True)
         return 0
     except Exception as exc:
+        import traceback
+
         print(f"GENERATION_ERROR: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+        print("GENERATION_TRACEBACK_BEGIN", file=sys.stderr, flush=True)
+        traceback.print_exc(file=sys.stderr)
+        print("GENERATION_TRACEBACK_END", file=sys.stderr, flush=True)
         return 1
 
 
