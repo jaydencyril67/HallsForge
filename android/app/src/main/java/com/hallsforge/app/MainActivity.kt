@@ -643,8 +643,6 @@ private fun HallsForgeApp() {
                                 loading = assetsLoading,
                                 error = assetsError,
                                 notice = assetsNotice,
-                                onRefresh = refreshAssets,
-                                onBack = { showAssets = false },
                                 onCreate = {
                                     showAssets = false
                                     screen = ForgeScreen.SCRIPT
