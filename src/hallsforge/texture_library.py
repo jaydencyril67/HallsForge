@@ -234,10 +234,9 @@ class TextureLibrary:
         if not label:
             raise GeometryError("A material group name is required.")
         maps = {role: self._one(label, role) for role in (
-            "normal", "displacement", "base_color", "metallic", "roughness", "occlusion",
+            "normal", "height", "base_color", "metallic", "roughness", "occlusion",
         )}
-        # Displacement is the library-facing name for the engine's height-map fallback.
-        maps["height"] = maps.pop("displacement")
+        # The library calls this map Displacement; the engine consumes it as height.
         if not any(maps.values()):
             raise GeometryError(f"Material group {label!r} contains no enabled texture maps.")
         color_map = maps["base_color"]
