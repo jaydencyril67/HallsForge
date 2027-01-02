@@ -82,37 +82,6 @@ def test_rate_key_is_keyed_and_does_not_expose_the_client_ip():
     assert gateway._rate_key_from_run(_run("a" * 32, rate_key)) == rate_key
 
 
-def _valid_texture_zip():
-    import hashlib
-    import json
-    from zipfile import ZIP_DEFLATED, ZipFile
-    from PIL import Image
-
-    image_stream = io.BytesIO()
-    Image.new("RGB", (8, 8), (135, 80, 35)).save(image_stream, format="PNG")
-    image = image_stream.getvalue()
-    texture_id = "a" * 32
-    filename = f"textures/{texture_id}/texture.png"
-    manifest = {
-        "schema_version": 1,
-        "textures": [{
-            "id": texture_id,
-            "name": "Oak base",
-            "file_name": filename,
-            "mime_type": "image/png",
-            "sha256": hashlib.sha256(image).hexdigest(),
-            "map_group": "Oak",
-            "map_type": "Albedo/Base Color",
-            "enabled": True,
-        }],
-    }
-    stream = io.BytesIO()
-    with ZipFile(stream, "w", compression=ZIP_DEFLATED) as archive:
-        archive.writestr(filename, image)
-        archive.writestr("manifest.json", json.dumps(manifest))
-    return stream.getvalue()
-
-
 def test_job_submission_dispatches_and_returns_matching_run(monkeypatch):
     job_id = "a" * 32
     rate_key = _client_key()
