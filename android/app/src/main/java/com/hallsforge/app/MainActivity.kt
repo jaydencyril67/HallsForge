@@ -456,7 +456,10 @@ private fun HallsForgeApp() {
                             } else {
                                 stage = "Downloading generated GLB"
                                 progress = 97
-                                val file = File(context.cacheDir, "preview.glb")
+                                updateGenerationRun(id) { it.copy(
+                                    progress = 97, status = "Saving", stage = "Saving generated asset to My Assets",
+                                ) }
+                                val file = File(context.cacheDir, "preview-" + id + ".glb")
                                 val storedResult = withContext(Dispatchers.IO) {
                                     HallsForgeGatewayClient.downloadGeneratedAsset(endpoint, runId, id, file)
                                     val inspection = runCatching { GlbInspector.inspect(file) }.getOrElse { inspectionError ->
@@ -506,7 +509,7 @@ private fun HallsForgeApp() {
                     generationId?.let { failedId ->
                         updateGenerationRun(failedId) { it.copy(
                             status = "Failed", stage = "Generation failed",
-                            progress = progress.coerceAtMost(96), error = errorMessage,
+                            error = errorMessage,
                         ) }
                         if (selectedGenerationId == failedId) screen = ForgeScreen.GENERATING
                     }
