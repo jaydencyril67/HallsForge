@@ -1167,7 +1167,8 @@ private fun HallsForgeApp() {
                                     }
                                     ForgeScreen.GENERATING -> if (batchRunActive) {
                                         BatchGenerationScreen(
-                                            jobs = batchJobs,
+                                            jobs = selectedRunJobId?.let { selected -> batchJobs.filter { it.jobId == selected } }
+                                                ?.takeIf { it.isNotEmpty() } ?: batchJobs,
                                             busy = batchJobs.any { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" || it.status == "Saving" },
                                             onMyAssets = {
                                                 showAssets = true
@@ -1300,6 +1301,19 @@ private fun HallsForgeApp() {
                         texturesSelected = showTextures,
                         unlockedThrough = highestScreen,
                         busy = busy,
+                        generationRuns = batchJobs.filter { it.status != "Saved" },
+                        selectedRunJobId = selectedRunJobId,
+                        onGenerationRun = { run ->
+                            selectedRunJobId = run.jobId
+                            batchRunActive = true
+                            batchMode = true
+                            screen = ForgeScreen.GENERATING
+                            highestScreen = maxOf(highestScreen, ForgeScreen.GENERATING.ordinal)
+                            showAssets = false
+                            showTextures = false
+                            showLibrary = false
+                            showSidebar = false
+                        },
                         onNavigate = { index ->
                             showAssets = false
                             showTextures = false
@@ -1418,6 +1432,9 @@ private fun ForgeSidebar(
     texturesSelected: Boolean,
     unlockedThrough: Int,
     busy: Boolean,
+    generationRuns: List<BatchAssetUiState>,
+    selectedRunJobId: String?,
+    onGenerationRun: (BatchAssetUiState) -> Unit,
     onNavigate: (Int) -> Unit,
     onAssets: () -> Unit,
     onLibrary: () -> Unit,
@@ -1471,18 +1488,76 @@ private fun ForgeSidebar(
         Spacer(Modifier.height(27.dp))
         Text("WORKSPACE", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
         Spacer(Modifier.height(9.dp))
-        ForgeNavItem("01", "CREATE", !librarySelected && !assetsSelected && !texturesSelected && active == ForgeScreen.SCRIPT, !busy) { onNavigate(0) }
-        ForgeNavItem("AST", "MY ASSETS", assetsSelected, true, onAssets)
-        ForgeNavItem("TEX", "TEXTURE LIBRARY", texturesSelected, true, onTextures)
-        ForgeNavItem("LIB", "SCRIPT LIBRARY", librarySelected, true, onLibrary)
-        ForgeNavItem("02", "RUN", !librarySelected && !assetsSelected && !texturesSelected && runSelected, !busy && unlockedThrough >= 1) { onNavigate(1) }
-        ForgeNavItem("03", "VIEW", !librarySelected && !assetsSelected && !texturesSelected && active == ForgeScreen.PREVIEW, !busy && unlockedThrough >= 2) { onNavigate(2) }
-        ForgeNavItem("04", "EXPORT", !librarySelected && !assetsSelected && !texturesSelected && active == ForgeScreen.EXPORT, !busy && unlockedThrough >= 3) { onNavigate(3) }
-        Spacer(Modifier.weight(1f))
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            ForgeNavItem("01", "CREATE", !librarySelected && !assetsSelected && !texturesSelected && active == ForgeScreen.SCRIPT, true) { onNavigate(0) }
+            ForgeNavItem("AST", "MY ASSETS", assetsSelected, true, onAssets)
+            ForgeNavItem("TEX", "TEXTURE LIBRARY", texturesSelected, true, onTextures)
+            ForgeNavItem("LIB", "SCRIPT LIBRARY", librarySelected, true, onLibrary)
+            if (generationRuns.isNotEmpty()) {
+                Spacer(Modifier.height(13.dp))
+                Text(
+                    "GENERATIONS", color = Muted, fontSize = 8.sp,
+                    fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 5.dp),
+                )
+                generationRuns.forEach { run ->
+                    ForgeGenerationNavItem(
+                        run = run,
+                        selected = selectedRunJobId == run.jobId && active == ForgeScreen.GENERATING && !librarySelected && !assetsSelected && !texturesSelected,
+                        onClick = { onGenerationRun(run) },
+                    )
+                }
+            }
+        }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
         Spacer(Modifier.height(12.dp))
         ForgeNavItem("SET", "SETTINGS", false, true, onSettings)
         Spacer(Modifier.height(5.dp))
+    }
+}
+
+
+@Composable
+private fun ForgeGenerationNavItem(
+    run: BatchAssetUiState,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val failed = run.status == "Failed"
+    val indicator = if (failed) Failure else Warning
+    val shape = RoundedCornerShape(11.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
+            .clip(shape)
+            .background(if (selected) Color(0xFF1D2026) else Color.Transparent)
+            .border(1.dp, if (selected) Color(0xFF3A3F49) else Color.Transparent, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(8.dp).background(indicator, CircleShape))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                run.name.ifBlank { "Asset generation" },
+                color = if (selected) Bright else Muted,
+                fontSize = 10.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                if (failed) "FAILED" else run.status.uppercase() + " · " + run.progress.coerceIn(0, 100) + "%",
+                color = indicator,
+                fontSize = 8.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.25.sp,
+            )
+        }
+        if (selected) Box(Modifier.size(5.dp).background(AccentSoft, CircleShape))
     }
 }
 
