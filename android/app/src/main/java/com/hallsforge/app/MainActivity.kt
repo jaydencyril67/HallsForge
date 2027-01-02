@@ -509,9 +509,8 @@ private fun HallsForgeApp() {
             batchDrafts.isEmpty() || batchDrafts.size > 10 -> {
                 errorMessage = "A batch must contain between 1 and 10 assets."
             }
-            batchJobs.count { it.status != "Saved" && it.status != "Failed" } + batchDrafts.size > 10 -> {
-                val active = batchJobs.count { it.status != "Saved" && it.status != "Failed" }
-                errorMessage = "You already have " + active + " active generations. HallsForge allows 10 at once; wait for one to finish before starting another batch."
+            batchJobs.count { it.status != "Saved" && it.status != "Failed" } >= 10 -> {
+                errorMessage = "All 10 generation slots are occupied. Wait for one to finish before submitting another asset."
             }
             batchDrafts.any { it.script.isBlank() } -> {
                 errorMessage = "Add a Python script to every asset, or remove the empty slot."
@@ -524,19 +523,25 @@ private fun HallsForgeApp() {
             else -> {
                 val endpoint = gatewayUrl
                 val generationTextureMode = textureMode
+                val availableSlots = (10 - batchJobs.count {
+                    it.status != "Saved" && it.status != "Failed"
+                }).coerceAtLeast(0)
                 val submitted = batchDrafts.mapIndexed { index, draft ->
+                    val accepted = index < availableSlots
                     BatchAssetUiState(
                         draftId = draft.id,
                         jobId = UUID.randomUUID().toString().replace("-", ""),
                         name = draft.name.trim().take(80).ifBlank { "Asset " + (index + 1) },
                         script = draft.script,
-                        status = "Submitting",
-                        stage = "Sending an independent generation job",
+                        status = if (accepted) "Submitting" else "Failed",
+                        stage = if (accepted) "Sending an independent generation job" else "Not submitted — capacity reached",
+                        error = if (accepted) null else
+                            "HallsForge allows 10 active generations. This asset was not submitted; wait for a running generation to finish, then submit it again.",
                     )
                 }
                 batchRunActive = true
                 batchJobs = batchJobs + submitted
-                busy = true
+                busy = submitted.any { it.status == "Submitting" }
                 screen = ForgeScreen.GENERATING
                 highestScreen = maxOf(highestScreen, ForgeScreen.GENERATING.ordinal)
                 errorMessage = null
@@ -557,7 +562,7 @@ private fun HallsForgeApp() {
                         // Each request gets its own id and workflow. The gateway serializes
                         // quota checks while GitHub runs the accepted jobs independently.
                         val dispatchResults = coroutineScope {
-                            submitted.map { pending ->
+                            submitted.filter { it.status == "Submitting" }.map { pending ->
                                 async(Dispatchers.IO) {
                                     try {
                                         val id = HallsForgeGatewayClient.dispatchGeneration(
