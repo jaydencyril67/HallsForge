@@ -296,48 +296,6 @@ internal object HallsForgeTextureStore {
         writeMetadata(File(root(context), id), metadata)
     }
 
-    fun rename(context: Context, id: String, name: String): HallsForgeTexture {
-        val metadata = metadataFor(context, id)
-        metadata.put("name", cleanName(name))
-        markCloudMetadataDirty(metadata)
-        writeMetadata(File(root(context), id), metadata)
-        return readTexture(File(root(context), id))
-            ?: throw IllegalStateException("The texture could not be reopened after renaming.")
-    }
-
-    fun organize(
-        context: Context,        id: String,
-        group: String,
-        mapType: String,
-    ): HallsForgeTexture {
-        require(mapType in HallsForgeTextureMapTypes) { "Choose a supported texture map type." }
-        val metadata = metadataFor(context, id)
-        metadata.put("map_group", cleanGroup(group))
-        metadata.put("map_type", mapType)
-        markCloudMetadataDirty(metadata)
-        writeMetadata(File(root(context), id), metadata)
-        return readTexture(File(root(context), id))
-            ?: throw IllegalStateException("The texture could not be reopened after organizing.")
-    }
-
-    fun updateDetails(
-        context: Context,
-        id: String,
-        name: String,
-        group: String,
-        mapType: String,
-    ): HallsForgeTexture {
-        require(mapType in HallsForgeTextureMapTypes) { "Choose a supported texture map type." }
-        val metadata = metadataFor(context, id)
-        metadata.put("name", cleanName(name))
-        metadata.put("map_group", cleanGroup(group))
-        metadata.put("map_type", mapType)
-        markCloudMetadataDirty(metadata)
-        writeMetadata(File(root(context), id), metadata)
-        return readTexture(File(root(context), id))
-            ?: throw IllegalStateException("The texture could not be reopened after updating its details.")
-    }
-
     fun setEnabled(context: Context, id: String, enabled: Boolean): HallsForgeTexture {
         val metadata = metadataFor(context, id)
         metadata.put("enabled_for_use", enabled)
