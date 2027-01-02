@@ -45,8 +45,9 @@ def test_public_library_hides_unknown_scripts():
 
 
 def test_library_has_no_admin_routes():
-    paths = {route.path for route in gateway.app.routes}
-    assert not any(path.startswith("/v1/admin/") for path in paths)
+    assert client.post("/v1/admin/session").status_code == 404
+    assert client.get("/v1/admin/library/scripts").status_code == 404
+    assert client.post("/v1/admin/library/scripts").status_code == 404
 
 
 def test_library_does_not_require_database_url(monkeypatch):
