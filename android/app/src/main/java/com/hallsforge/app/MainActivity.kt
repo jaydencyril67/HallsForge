@@ -288,59 +288,6 @@ private fun HallsForgeApp() {
         }
     }
 
-    val texturePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments(),
-    ) { selectedUris ->
-        if (selectedUris.isNotEmpty()) {
-            val folderForUpload = activeTextureFolder
-            textureLoading = true
-            textureError = null
-            textureNotice = null
-            scope.launch {
-                try {
-                    val outcomes = withContext(Dispatchers.IO) {
-                        selectedUris.map { uri ->
-                            runCatching { HallsForgeTextureStore.importTexture(context, uri, folderForUpload) }
-                        }
-                    }
-                    val snapshot = withContext(Dispatchers.IO) {
-                        HallsForgeTextureStore.list(context) to HallsForgeTextureStore.listFolders(context)
-                    }
-                    textureItems = snapshot.first
-                    textureFolders = snapshot.second
-                    val imported = outcomes.mapNotNull { it.getOrNull() }
-                    imported.filter { it.texture.cloudStatus != "SYNCED" }.forEach {
-                        HallsForgeTextureSync.enqueue(context, it.texture.id, gatewayUrl)
-                    }
-                    val failures = outcomes.mapNotNull { it.exceptionOrNull() }
-                    val addedCount = imported.count { !it.duplicate }
-                    val duplicateCount = imported.count { it.duplicate }
-                    textureNotice = buildString {
-                        append("Imported ")
-                        append(addedCount)
-                        append(if (addedCount == 1) " new texture" else " new textures")
-                        if (duplicateCount > 0) {
-                            append(" · ")
-                            append(duplicateCount)
-                            append(" duplicate")
-                            if (duplicateCount != 1) append("s")
-                            append(" skipped")
-                        }
-                        append(".")
-                    }
-                    if (failures.isNotEmpty()) {
-                        textureError = failures.take(3).joinToString(" · ") {
-                            it.message ?: "One selected image could not be imported."
-                        }
-                    }
-                } catch (exception: Exception) {
-                    textureError = exception.message ?: "Texture import failed."
-                } finally {
-                    textureLoading = false
-                }
-            }
-        }
-    }
 
     LaunchedEffect(Unit) {
         textureLoading = true
@@ -955,9 +902,56 @@ private fun HallsForgeApp() {
                                 loading = textureLoading,
                                 error = textureError,
                                 notice = textureNotice,
-                                onImport = { folder ->
+                                onImport = { folder, selectedUris ->
                                     activeTextureFolder = folder
-                                    texturePicker.launch(arrayOf("image/jpeg", "image/png", "image/webp"))
+                                    if (selectedUris.isNotEmpty()) {
+                                        textureLoading = true
+                                        textureError = null
+                                        textureNotice = null
+                                        scope.launch {
+                                            try {
+                                                val outcomes = withContext(Dispatchers.IO) {
+                                                    selectedUris.map { uri ->
+                                                        runCatching { HallsForgeTextureStore.importTexture(context, uri, folder) }
+                                                    }
+                                                }
+                                                val snapshot = withContext(Dispatchers.IO) {
+                                                    HallsForgeTextureStore.list(context) to HallsForgeTextureStore.listFolders(context)
+                                                }
+                                                textureItems = snapshot.first
+                                                textureFolders = snapshot.second
+                                                val imported = outcomes.mapNotNull { it.getOrNull() }
+                                                imported.filter { it.texture.cloudStatus != "SYNCED" }.forEach {
+                                                    HallsForgeTextureSync.enqueue(context, it.texture.id, gatewayUrl)
+                                                }
+                                                val failures = outcomes.mapNotNull { it.exceptionOrNull() }
+                                                val addedCount = imported.count { !it.duplicate }
+                                                val duplicateCount = imported.count { it.duplicate }
+                                                textureNotice = buildString {
+                                                    append("Imported ")
+                                                    append(addedCount)
+                                                    append(if (addedCount == 1) " new texture" else " new textures")
+                                                    if (duplicateCount > 0) {
+                                                        append(" · ")
+                                                        append(duplicateCount)
+                                                        append(" duplicate")
+                                                        if (duplicateCount != 1) append("s")
+                                                        append(" skipped")
+                                                    }
+                                                    append(".")
+                                                }
+                                                if (failures.isNotEmpty()) {
+                                                    textureError = failures.take(3).joinToString(" · ") {
+                                                        it.message ?: "One selected image could not be imported."
+                                                    }
+                                                }
+                                            } catch (exception: Exception) {
+                                                textureError = exception.message ?: "Texture import failed."
+                                            } finally {
+                                                textureLoading = false
+                                            }
+                                        }
+                                    }
                                 },
                                 onCreateFolder = { folderName ->
                                     scope.launch {
