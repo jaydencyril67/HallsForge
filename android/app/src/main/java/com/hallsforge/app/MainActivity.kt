@@ -461,15 +461,17 @@ private fun HallsForgeApp() {
                                 val excerpt = diagnostic.optString("log_excerpt").takeIf { it.isNotBlank() }
                                 scriptError = buildString {
                                     append(primary)
-                                    append("\\n\\nFailure type: ").append(category.replace('_', ' '))
-                                    failedJob?.let { append("\\nFailed job: ").append(it) }
-                                    failedStep?.let { append("\\nFailed step: ").append(it) }
-                                    append("\\nWorkflow run: ").append(runId)
-                                    excerpt?.let { append("\\n\\nRelevant runner output:\\n").append(it) }
+                                    append("\n\nFailure type: ").append(category.replace('_', ' '))
+                                    failedJob?.let { append("\nFailed job: ").append(it) }
+                                    failedStep?.let { append("\nFailed step: ").append(it) }
+                                    append("\nWorkflow run: ").append(runId)
+                                    excerpt?.let { append("\n\nRelevant runner output:\n").append(it) }
                                 }
                                 errorMessage = null
                                 updateGenerationRun(id) { it.copy(
                                     progress = 100, status = "Failed", stage = "Generation failed", error = scriptError,
+                                    failureCategory = category, failureJob = failedJob,
+                                    failureStep = failedStep, failureLogExcerpt = excerpt, failureRunId = runId,
                                 ) }
                                 stage = "Generation error"
                                 finished = true
