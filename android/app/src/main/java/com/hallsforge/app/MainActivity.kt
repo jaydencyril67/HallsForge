@@ -903,7 +903,22 @@ private fun HallsForgeApp() {
                                     )
                                     ForgeScreen.GENERATING -> {
                                         val selectedRun = generationRuns.firstOrNull { it.jobId == selectedGenerationId }
-                                        if (selectedRun != null) {
+                                        if (selectedRun != null && selectedRun.status == "Failed") {
+                                            ScriptFailureScreen(
+                                                error = selectedRun.error ?: "Generation failed without a diagnostic message.",
+                                                onEditScript = {
+                                                    script = selectedRun.script
+                                                    selectedGenerationId = null
+                                                    screen = ForgeScreen.SCRIPT
+                                                },
+                                                onRetry = {
+                                                    script = selectedRun.script
+                                                    selectedGenerationId = null
+                                                    screen = ForgeScreen.SCRIPT
+                                                    startGeneration()
+                                                },
+                                            )
+                                        } else if (selectedRun != null) {
                                             GenerateScreen(
                                                 progress = selectedRun.progress,
                                                 stage = selectedRun.stage,
