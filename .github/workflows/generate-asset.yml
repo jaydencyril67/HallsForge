@@ -24,16 +24,8 @@ on:
         options:
           - TEXTURELESS
           - TEXTURED
-      texture_bundle_id:
-        description: Short-lived texture bundle identifier
-        required: false
-        type: string
-      texture_token:
-        description: One-time texture bundle capability token
-        required: false
-        type: string
-      texture_gateway_url:
-        description: HTTPS gateway URL hosting the short-lived texture bundle
+      texture_ids:
+        description: JSON array of ImageKit texture IDs selected for this generation
         required: false
         type: string
 
@@ -63,12 +55,11 @@ jobs:
           HALLSFORGE_SCRIPT: ${{ inputs.script }}
           HALLSFORGE_RATE_KEY: ${{ inputs.rate_key }}
           HALLSFORGE_TEXTURE_MODE: ${{ inputs.texture_mode || 'TEXTURELESS' }}
-          HALLSFORGE_TEXTURE_BUNDLE_ID: ${{ inputs.texture_bundle_id }}
-          HALLSFORGE_TEXTURE_TOKEN: ${{ inputs.texture_token }}
-          HALLSFORGE_TEXTURE_GATEWAY_URL: ${{ inputs.texture_gateway_url }}
+          HALLSFORGE_TEXTURE_IDS: ${{ inputs.texture_ids }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
+          import json
           import os
           import re
           from pathlib import Path
@@ -87,17 +78,21 @@ jobs:
           texture_mode = os.environ.get("HALLSFORGE_TEXTURE_MODE", "TEXTURELESS").strip().upper()
           if texture_mode not in {"TEXTURED", "TEXTURELESS"}:
               raise SystemExit("Invalid texture mode.")
-          bundle_id = os.environ.get("HALLSFORGE_TEXTURE_BUNDLE_ID", "").strip()
-          token = os.environ.get("HALLSFORGE_TEXTURE_TOKEN", "").strip()
-          gateway_url = os.environ.get("HALLSFORGE_TEXTURE_GATEWAY_URL", "").strip()
-          if bool(bundle_id or token or gateway_url) and not (
-              texture_mode == "TEXTURED" and
-              re.fullmatch(r"[0-9a-f]{32}", bundle_id) and
-              len(token) >= 32 and gateway_url.startswith("https://")
-          ):
-              raise SystemExit("Texture bundle inputs are incomplete or invalid.")
-          if token:
-              print("::add-mask::" + token)
+          texture_ids_raw = os.environ.get("HALLSFORGE_TEXTURE_IDS", "[]").strip() or "[]"
+          try:
+              texture_ids = json.loads(texture_ids_raw)
+          except json.JSONDecodeError as exc:
+              raise SystemExit("Texture IDs must be a JSON array.") from exc
+          if not isinstance(texture_ids, list) or len(texture_ids) > 128:
+              raise SystemExit("Texture IDs must be an array of at most 128 items.")
+          if any(not isinstance(item, str) or not re.fullmatch(r"[0-9a-f]{32}", item) for item in texture_ids):
+              raise SystemExit("Texture IDs contain an invalid identifier.")
+          if texture_mode == "TEXTURED" and not texture_ids:
+              raise SystemExit("TEXTURED generation requires at least one ImageKit texture ID.")
+          if texture_mode == "TEXTURELESS" and texture_ids:
+              raise SystemExit("TEXTURELESS generation cannot include texture IDs.")
+          if len(set(texture_ids)) != len(texture_ids):
+              raise SystemExit("Texture IDs must be unique.")
 
           runner_temp = Path(os.environ["RUNNER_TEMP"])
           job_dir = runner_temp / ("hallsforge-" + job_id)
@@ -117,105 +112,74 @@ jobs:
           print("Generation request validated.")
           PY
 
-      - name: Download and verify reusable texture maps
-        if: inputs.texture_mode == 'TEXTURED' && inputs.texture_bundle_id != ''
+      - name: Download and verify ImageKit texture maps
+        if: inputs.texture_mode == 'TEXTURED'
         env:
-          TEXTURE_BUNDLE_ID: ${{ inputs.texture_bundle_id }}
-          TEXTURE_BUNDLE_TOKEN: ${{ inputs.texture_token }}
-          TEXTURE_GATEWAY_URL: ${{ inputs.texture_gateway_url }}
+          TEXTURE_IDS: ${{ inputs.texture_ids }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
           import hashlib
           import json
           import os
-          from pathlib import Path, PurePosixPath
+          from pathlib import Path
           import re
           import urllib.parse
           import urllib.request
-          import zipfile
-          import io
 
-          bundle_id = os.environ["TEXTURE_BUNDLE_ID"].strip()
-          token = os.environ["TEXTURE_BUNDLE_TOKEN"].strip()
-          gateway = os.environ["TEXTURE_GATEWAY_URL"].strip().rstrip("/")
-          parsed = urllib.parse.urlparse(gateway)
-          if (not re.fullmatch(r"[0-9a-f]{32}", bundle_id) or len(token) < 32 or
-              parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password):
-              raise SystemExit("Texture bundle download configuration is invalid.")
+          selected = json.loads(os.environ.get("TEXTURE_IDS", "[]"))
+          catalogue_path = Path("server/gateway/default_scripts/textures/catalogue.json")
+          catalogue = json.loads(catalogue_path.read_text(encoding="utf-8"))
+          if catalogue.get("schema_version") != 1 or catalogue.get("provider") != "imagekit":
+              raise SystemExit("Unsupported ImageKit texture catalogue.")
+          records = catalogue.get("textures")
+          if not isinstance(records, list):
+              raise SystemExit("Texture catalogue records are invalid.")
+          by_id = {item.get("id"): item for item in records if isinstance(item, dict)}
+          if len(selected) != len(set(selected)) or not selected:
+              raise SystemExit("Texture selection is empty or contains duplicates.")
 
-          url = gateway + "/v1/texture-bundles/" + bundle_id
-          request = urllib.request.Request(
-              url,
-              headers={"Authorization": "Bearer " + token, "Accept": "application/zip"},
-          )
-
-          class RefuseRedirects(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self, req, fp, code, msg, headers, newurl):
-                  return None
-
-          opener = urllib.request.build_opener(RefuseRedirects)
-          with opener.open(request, timeout=45) as response:
-              final = urllib.parse.urlparse(response.geturl())
-              if final.scheme != "https" or final.hostname != parsed.hostname:
-                  raise SystemExit("Texture bundle redirected outside the configured gateway.")
-              payload = response.read(40 * 1024 * 1024 + 1)
-          if not payload or len(payload) > 40 * 1024 * 1024:
-              raise SystemExit("Texture bundle is empty or exceeds 40 MB.")
-
-          with zipfile.ZipFile(io.BytesIO(payload), "r") as archive:
-              files = [item for item in archive.infolist() if not item.is_dir()]
-              names = [item.filename for item in files]
-              if len(files) > 129 or len(names) != len(set(names)) or "manifest.json" not in names:
-                  raise SystemExit("Texture ZIP has duplicate paths, too many files or no manifest.")
-              for item in files:
-                  path = PurePosixPath(item.filename)
-                  if (path.is_absolute() or not path.parts or
-                      any(part in {"", ".", ".."} for part in path.parts) or
-                      "\\\\" in item.filename or item.flag_bits & 1):
-                      raise SystemExit("Texture ZIP contains an unsafe or encrypted path.")
-              manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
-              if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
-                  raise SystemExit("Unsupported texture library manifest.")
-              maps = manifest.get("textures")
-              if not isinstance(maps, list) or not 1 <= len(maps) <= 128:
-                  raise SystemExit("Texture ZIP must contain between 1 and 128 maps.")
-              expected_names = {"manifest.json"}
-              root = Path(os.environ["HALLSFORGE_JOB_DIR"]) / "textures"
-              root.mkdir(parents=True, exist_ok=False)
-              total = 0
-              seen = set()
-              for record in maps:
-                  if not isinstance(record, dict):
-                      raise SystemExit("Texture ZIP contains an invalid map record.")
-                  texture_id = str(record.get("id", ""))
-                  if not re.fullmatch(r"[0-9a-f]{32}", texture_id) or texture_id in seen:
-                      raise SystemExit("Texture ZIP contains an invalid or duplicate map ID.")
-                  seen.add(texture_id)
-                  mime = str(record.get("mime_type", "")).lower()
-                  extension = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}.get(mime)
-                  name = str(record.get("file_name", ""))
-                  expected = f"textures/{texture_id}/texture{extension}" if extension else ""
-                  if name != expected or name not in names:
-                      raise SystemExit("Texture ZIP has an unsafe or unsupported image path.")
-                  expected_names.add(name)
-                  data = archive.read(name)
-                  total += len(data)
-                  if not data or len(data) > 25 * 1024 * 1024 or total > 100 * 1024 * 1024:
-                      raise SystemExit("Texture image storage exceeds its safety limit.")
-                  if hashlib.sha256(data).hexdigest() != str(record.get("sha256", "")).lower():
-                      raise SystemExit("Texture image checksum verification failed.")
-                  target = root / texture_id / ("texture" + extension)
-                  target.parent.mkdir(parents=True, exist_ok=True)
-                  target.write_bytes(data)
-              if set(names) != expected_names:
-                  raise SystemExit("Texture ZIP contains unreferenced files.")
-              (root / "manifest.json").write_text(
-                  json.dumps(manifest, separators=(",", ":")), encoding="utf-8"
-              )
-
-          print("Texture bundle verified and staged into a read-only worker mount.")
-          print("Texture bundle verified and staged for the isolated worker.")
+          root = Path(os.environ["HALLSFORGE_JOB_DIR"]) / "textures"
+          root.mkdir(parents=True, exist_ok=False)
+          manifest = {"schema_version": 1, "provider": "imagekit", "textures": []}
+          total = 0
+          pixels = 0
+          for texture_id in selected:
+              record = by_id.get(texture_id)
+              if not record or record.get("provider") != "imagekit" or not record.get("enabled_for_use", True):
+                  raise SystemExit("A selected texture is missing or disabled in the catalogue.")
+              url = record.get("url", "")
+              parsed = urllib.parse.urlparse(url)
+              if parsed.scheme != "https" or not parsed.hostname or not parsed.hostname.endswith("ik.imagekit.io") or parsed.username or parsed.password:
+                  raise SystemExit("Texture catalogue contains an invalid ImageKit URL.")
+              digest = record.get("sha256", "")
+              mime = record.get("mime_type", "")
+              extension = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}.get(mime)
+              if not extension or not re.fullmatch(r"[0-9a-f]{64}", digest):
+                  raise SystemExit("Texture catalogue has invalid image metadata.")
+              request = urllib.request.Request(url, headers={"User-Agent": "HallsForge-Worker/1"})
+              with urllib.request.urlopen(request, timeout=45) as response:
+                  final = urllib.parse.urlparse(response.geturl())
+                  if final.scheme != "https" or final.hostname != parsed.hostname:
+                      raise SystemExit("ImageKit redirected a texture outside its original host.")
+                  data = response.read(25 * 1024 * 1024 + 1)
+              if not data or len(data) > 25 * 1024 * 1024 or hashlib.sha256(data).hexdigest() != digest:
+                  raise SystemExit("Texture download failed its size or SHA-256 verification.")
+              total += len(data)
+              pixels += int(record.get("width_px", 0)) * int(record.get("height_px", 0))
+              if total > 100 * 1024 * 1024 or pixels > 64_000_000:
+                  raise SystemExit("Selected textures exceed the worker safety budget.")
+              target = root / texture_id / ("texture" + extension)
+              target.parent.mkdir(parents=True, exist_ok=True)
+              target.write_bytes(data)
+              manifest["textures"].append({
+                  key: record[key] for key in (
+                      "id", "name", "mime_type", "sha256", "width_px", "height_px",
+                      "map_group", "map_type", "enabled_for_use", "file_id", "url"
+                  ) if key in record
+              } | {"file_name": "textures/" + texture_id + "/texture" + extension})
+          (root / "manifest.json").write_text(json.dumps(manifest, separators=(",", ":")), encoding="utf-8")
+          print("ImageKit texture maps downloaded and SHA-256 verified.")
           PY
 
       - name: Build the isolated HallsForge worker image
