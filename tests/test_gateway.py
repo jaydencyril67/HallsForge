@@ -76,6 +76,8 @@ def test_job_submission_dispatches_and_returns_matching_run(monkeypatch):
     async def fake_github(method, path, **kwargs):
         nonlocal run_list_calls
         calls.append((method, path, kwargs))
+        if method == "POST" and path == "/git/blobs":
+            return FakeResponse(201, {"sha": "a" * 40})
         if method == "POST":
             assert path.endswith("/actions/workflows/generate-asset.yml/dispatches")
             return FakeResponse(204, {})
@@ -106,6 +108,8 @@ def test_textured_job_dispatches_only_validated_imagekit_ids(monkeypatch):
         assert ids == [texture_id]
 
     async def fake_github(method, path, **kwargs):
+        if method == "POST" and path == "/git/blobs":
+            return FakeResponse(201, {"sha": "b" * 40})
         captured.update(method=method, path=path, kwargs=kwargs)
         return FakeResponse(204, {})
 
@@ -172,7 +176,7 @@ def test_retried_job_submission_returns_existing_run_without_dispatch(monkeypatc
     assert len(calls) == 1  # same job ID is recovered; no second dispatch
 
 
-def test_generation_is_not_blocked_by_previous_usage(monkeypatch):
+def test_generation_is_rejected_when_ten_or_more_runs_are_active(monkeypatch):
     recent_runs = [_run(f"{index:032x}", run_id=30000 + index) for index in range(150)]
 
     async def fake_github(method, path, **kwargs):
@@ -190,8 +194,8 @@ def test_generation_is_not_blocked_by_previous_usage(monkeypatch):
         "/v1/jobs",
         json={"job_id": "c" * 32, "script": "print('unlimited')"},
     )
-    assert response.status_code == 200
-    assert response.json()["run_id"] == 98765
+    assert response.status_code == 429
+    assert "All 10 generation slots are occupied" in response.json()["detail"]
 
 
 def test_utf8_byte_limit_is_enforced_after_json_parsing():
