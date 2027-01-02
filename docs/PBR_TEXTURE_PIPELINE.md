@@ -20,7 +20,7 @@ Blender references:
 
 ## 2. Texture library, folders and ImageKit transfer
 
-The Android Texture Library behaves like a file manager. Create a folder first, with a unique uppercase name, then open that folder and upload JPG, PNG or WebP originals into it. The selected folder is the only source of texture grouping; there is no manually editable material-group field. Repeated image bytes are treated as duplicates within the same folder, while the same image may be stored in another folder.
+The Android Texture Library behaves like a file manager. Create a folder first, with a unique uppercase name (spaces are converted to underscores for ImageKit compatibility), then open that folder and upload JPG, PNG or WebP originals into it. The selected folder is the only source of texture grouping; there is no manually editable material-group field. Repeated image bytes are treated as duplicates within the same folder, while the same image may be stored in another folder.
 
 Original images are retained unchanged in app-private storage and uploaded directly to ImageKit using short-lived credentials issued by Render. The remote path is:
 
