@@ -273,12 +273,16 @@ private fun HallsForgeApp() {
         scope.launch {
             try {
                 val snapshot = withContext(Dispatchers.IO) {
-                    HallsForgeTextureStore.list(context) to HallsForgeTextureStore.listFolders(context)
+                    val cloud = HallsForgeTextureCloudClient.list(gatewayUrl)
+                    val pending = HallsForgeTextureStore.list(context).filter { it.cloudStatus != "SYNCED" }
+                    (cloud.first + pending.filterNot { local -> cloud.first.any { it.id == local.id } })
+                        .sortedByDescending { it.createdAtMillis } to
+                        (cloud.second + HallsForgeTextureStore.listFolders(context)).distinct().sorted()
                 }
                 textureItems = snapshot.first
                 textureFolders = snapshot.second
             } catch (exception: Exception) {
-                textureError = exception.message ?: "Could not load the texture library."
+                textureError = exception.message ?: "Could not load the shared texture library."
             } finally {
                 textureLoading = false
             }
@@ -286,28 +290,38 @@ private fun HallsForgeApp() {
     }
 
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(gatewayUrl) {
         textureLoading = true
         try {
             val snapshot = withContext(Dispatchers.IO) {
-                HallsForgeTextureStore.list(context) to HallsForgeTextureStore.listFolders(context)
+                val cloud = HallsForgeTextureCloudClient.list(gatewayUrl)
+                val pending = HallsForgeTextureStore.list(context).filter { it.cloudStatus != "SYNCED" }
+                (cloud.first + pending.filterNot { local -> cloud.first.any { it.id == local.id } })
+                    .sortedByDescending { it.createdAtMillis } to
+                    (cloud.second + HallsForgeTextureStore.listFolders(context)).distinct().sorted()
             }
             textureItems = snapshot.first
             textureFolders = snapshot.second
             HallsForgeTextureSync.enqueuePending(context, gatewayUrl)
         } catch (exception: Exception) {
-            textureError = exception.message ?: "Could not load the texture library."
+            textureError = exception.message ?: "Could not load the shared texture library."
+            textureItems = HallsForgeTextureStore.list(context)
+            textureFolders = HallsForgeTextureStore.listFolders(context)
         } finally {
             textureLoading = false
         }
     }
 
-    LaunchedEffect(showTextures) {
+    LaunchedEffect(showTextures, gatewayUrl) {
         while (showTextures) {
-            delay(1200)
+            delay(5000)
             runCatching {
                 val snapshot = withContext(Dispatchers.IO) {
-                    HallsForgeTextureStore.list(context) to HallsForgeTextureStore.listFolders(context)
+                    val cloud = HallsForgeTextureCloudClient.list(gatewayUrl)
+                    val pending = HallsForgeTextureStore.list(context).filter { it.cloudStatus != "SYNCED" }
+                    (cloud.first + pending.filterNot { local -> cloud.first.any { it.id == local.id } })
+                        .sortedByDescending { it.createdAtMillis } to
+                        (cloud.second + HallsForgeTextureStore.listFolders(context)).distinct().sorted()
                 }
                 textureItems = snapshot.first
                 textureFolders = snapshot.second
@@ -389,8 +403,8 @@ private fun HallsForgeApp() {
                     jobId = id
                     val runId = withContext(Dispatchers.IO) {
                         val textureIds = if (submittedTextureMode == "TEXTURED") {
-                            HallsForgeTextureStore.list(context)
-                                .filter { it.enabledForUse && it.cloudStatus == "SYNCED" }
+                            HallsForgeTextureCloudClient.list(endpoint).first
+                                .filter { it.enabledForUse }
                                 .map { it.id }
                         } else emptyList()
                         HallsForgeGatewayClient.dispatchGeneration(
@@ -530,8 +544,8 @@ private fun HallsForgeApp() {
                     try {
                         val textureIds = if (generationTextureMode == "TEXTURED") {
                             withContext(Dispatchers.IO) {
-                                HallsForgeTextureStore.list(context)
-                                    .filter { it.enabledForUse && it.cloudStatus == "SYNCED" }
+                                HallsForgeTextureCloudClient.list(endpoint).first
+                                    .filter { it.enabledForUse }
                                     .map { it.id }
                             }
                         } else emptyList()
@@ -912,7 +926,11 @@ private fun HallsForgeApp() {
                                                     }
                                                 }
                                                 val snapshot = withContext(Dispatchers.IO) {
-                                                    HallsForgeTextureStore.list(context) to HallsForgeTextureStore.listFolders(context)
+                                                    val cloud = HallsForgeTextureCloudClient.list(gatewayUrl)
+                                                    val pending = HallsForgeTextureStore.list(context).filter { it.cloudStatus != "SYNCED" }
+                                                    (cloud.first + pending.filterNot { local -> cloud.first.any { it.id == local.id } })
+                                                        .sortedByDescending { it.createdAtMillis } to
+                                                        (cloud.second + HallsForgeTextureStore.listFolders(context)).distinct().sorted()
                                                 }
                                                 textureItems = snapshot.first
                                                 textureFolders = snapshot.second
@@ -956,7 +974,7 @@ private fun HallsForgeApp() {
                                                 HallsForgeTextureStore.createFolder(context, folderName)
                                             }
                                             textureFolders = withContext(Dispatchers.IO) {
-                                                HallsForgeTextureStore.listFolders(context)
+                                                (HallsForgeTextureCloudClient.list(gatewayUrl).second + HallsForgeTextureStore.listFolders(context)).distinct().sorted()
                                             }
                                             textureNotice = "Created folder " + created + "."
                                             textureError = null
