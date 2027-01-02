@@ -1,5 +1,25 @@
 {
   "schema_version": 1,
   "provider": "imagekit",
-  "textures": []
+  "textures": [
+    {
+      "id": "e900f32cbe4b4bbea955109912ca3145",
+      "name": "1Displacement 4",
+      "file_name": "texture.jpg",
+      "mime_type": "image/jpeg",
+      "size_bytes": 268476,
+      "width_px": 1024,
+      "height_px": 1024,
+      "sha256": "1e26b8afd54adaa9ee5040fa6e33f7274d453416291c9ce6fe0a6ea101e5f951",
+      "folder_name": "WOOD",
+      "map_group": "WOOD",
+      "map_type": "Displacement",
+      "enabled_for_use": true,
+      "provider": "imagekit",
+      "file_id": "6b3916b4ead997d09ac38ca2",
+      "url": "https://ik.imagekit.io/y65axlzrt/HallsForge/Textures/WOOD/e900f32cbe4b4bbea955109912ca3145.jpg",
+      "updated_at": "2027-01-02T15:24:38.826780+00:00"
+    }
+  ],
+  "url_endpoint": "https://ik.imagekit.io/y65axlzrt"
 }
