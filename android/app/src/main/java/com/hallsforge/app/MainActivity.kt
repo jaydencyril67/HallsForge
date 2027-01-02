@@ -1561,13 +1561,13 @@ private fun ScriptScreen(
                 textureMode = textureMode,
                 textureCount = textureCount,
                 onTextureModeChange = onTextureModeChange,
-                modifier = Modifier.weight(1.15f),
+                modifier = Modifier.weight(1f),
             )
             GlassActionButton(
                 text = "Generate",
                 enabled = script.isNotBlank(),
                 onClick = onGenerate,
-                modifier = Modifier.weight(0.85f),
+                modifier = Modifier.weight(1f),
             )
         }
     }
@@ -1583,11 +1583,11 @@ private fun TextureGenerationOption(
 ) {
     val enabled = textureMode == "TEXTURED"
     Row(
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth().height(48.dp)
             .clip(RoundedCornerShape(11.dp))
             .background(Panel)
             .border(1.dp, Hairline, RoundedCornerShape(11.dp))
-            .padding(horizontal = 11.dp, vertical = 8.dp),
+            .padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
