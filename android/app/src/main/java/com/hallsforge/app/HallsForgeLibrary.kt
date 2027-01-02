@@ -13,7 +13,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -130,30 +136,74 @@ internal fun HallsForgeLibraryScreen(
     onSelect: (LibraryScriptSummary) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
+    var pageMenuExpanded by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf("All") }
     val categories = remember(scripts) { listOf("All") + scripts.map { it.category }.distinct().sorted() }
-    val filtered = scripts.filter {
-        (selectedCategory == "All" || it.category == selectedCategory) &&
-            (query.isBlank() || it.name.contains(query, true) || it.description.contains(query, true) || it.category.contains(query, true))
+    val filtered = remember(scripts, query, selectedCategory) {
+        scripts.filter {
+            (selectedCategory == "All" || it.category == selectedCategory) &&
+                (query.isBlank() || it.name.contains(query, true) ||
+                    it.description.contains(query, true) || it.category.contains(query, true))
+        }
     }
 
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(31.dp),
+            modifier = Modifier.fillMaxWidth().height(34.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("Script library", color = LibraryBright, fontSize = 18.sp, fontWeight = FontWeight.Medium)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Back", color = LibraryMuted, fontSize = 10.sp, modifier = Modifier.clickable(onClick = onBack).padding(4.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("Script library", color = LibraryBright, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                 Text(
-                    if (loading) "Loading…" else "Refresh",
-                    color = if (loading) Color(0xFFB7BFCA) else LibraryAccent,
-                    fontSize = 10.sp,
-                    modifier = Modifier.clickable(enabled = !loading, onClick = onRefresh).padding(4.dp),
+                    scripts.size.toString() + if (scripts.size == 1) " available script" else " available scripts",
+                    color = LibraryMuted,
+                    fontSize = 9.sp,
                 )
             }
+            Box {
+                Box(
+                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
+                        .background(LibraryInner).border(1.dp, LibraryHairline, RoundedCornerShape(10.dp))
+                        .clickable { pageMenuExpanded = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("⋮", color = LibraryBright, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                }
+                DropdownMenu(
+                    expanded = pageMenuExpanded,
+                    onDismissRequest = { pageMenuExpanded = false },
+                    modifier = Modifier.background(LibraryPanel),
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("All categories", color = LibraryBright, fontSize = 12.sp) },
+                        onClick = { selectedCategory = "All"; pageMenuExpanded = false },
+                    )
+                    categories.filter { it != "All" }.forEach { category ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    (if (selectedCategory == category) "✓  " else "") + category,
+                                    color = if (selectedCategory == category) LibraryAccent else LibraryBright,
+                                    fontSize = 12.sp,
+                                )
+                            },
+                            onClick = { selectedCategory = category; pageMenuExpanded = false },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(if (loading) "Refreshing…" else "Refresh library", color = LibraryBright, fontSize = 12.sp) },
+                        enabled = !loading,
+                        onClick = { pageMenuExpanded = false; onRefresh() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Back", color = LibraryBright, fontSize = 12.sp) },
+                        onClick = { pageMenuExpanded = false; onBack() },
+                    )
+                }
+            }
         }
+
         Box(
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(LibraryInner)
                 .border(1.dp, LibraryHairline, RoundedCornerShape(10.dp))
@@ -166,69 +216,140 @@ internal fun HallsForgeLibraryScreen(
                 singleLine = true,
                 textStyle = androidx.compose.ui.text.TextStyle(color = LibraryBright, fontSize = 12.sp),
                 decorationBox = { inner ->
-                    if (query.isBlank()) Text("Search library", color = LibraryMuted, fontSize = 11.sp)
+                    if (query.isBlank()) Text("Search scripts", color = LibraryMuted, fontSize = 11.sp)
                     inner()
                 },
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            categories.forEach { category ->
-                val selected = category == selectedCategory
-                Box(
-                    modifier = Modifier.clip(CircleShape)
-                        .background(if (selected) LibraryAccent else LibraryPanel)
-                        .border(1.dp, if (selected) LibraryAccent else LibraryHairline, CircleShape)
-                        .clickable { selectedCategory = category }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                ) {
-                    Text(category, color = if (selected) LibraryInk else LibraryMuted, fontSize = 9.sp, fontWeight = FontWeight.Medium)
-                }
+
+        if (selectedCategory != "All") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("CATEGORY  ·  " + selectedCategory.uppercase(), color = LibraryAccent,
+                    fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text("CLEAR", color = LibraryMuted, fontSize = 8.sp,
+                    modifier = Modifier.clickable { selectedCategory = "All" }.padding(4.dp))
             }
         }
+
         if (error != null) {
             Column(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))
-                    .background(Color(0xFF160D0D)).border(1.dp, Color(0xFF462222), RoundedCornerShape(11.dp))
-                    .padding(11.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF160D0D)).border(1.dp, Color(0xFF462222), RoundedCornerShape(10.dp))
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Text("Library unavailable", color = Color(0xFFFF9A9A), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                Text(error, color = LibraryMuted, fontSize = 10.sp, lineHeight = 14.sp)
-                Text("Retry", color = LibraryAccent, fontSize = 10.sp, modifier = Modifier.clickable(onClick = onRefresh).padding(vertical = 3.dp))
+                Text("Script library issue", color = Color(0xFFFF9A9A), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(error, color = LibraryMuted, fontSize = 9.sp, lineHeight = 13.sp)
+                Text("Retry", color = LibraryAccent, fontSize = 9.sp,
+                    modifier = Modifier.clickable(onClick = onRefresh).padding(vertical = 3.dp))
             }
         }
-        Column(
-            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (loading && scripts.isEmpty()) {
-                Text("Loading scripts…", color = Color(0xFFB7BFCA), fontSize = 10.sp)
-            } else if (filtered.isEmpty() && error == null) {
-                Text(if (scripts.isEmpty()) "No published scripts." else "No matching scripts.", color = LibraryMuted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 10.dp))
-            }
-            filtered.forEach { item ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                        .background(LibraryPanel).border(1.dp, LibraryHairline, RoundedCornerShape(12.dp))
-                        .clickable(enabled = !loading) { onSelect(item) }
-                        .padding(horizontal = 11.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(item.name, color = LibraryBright, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                item(span = { GridItemSpan(2) }) {
+                    Text("Loading scripts…", color = LibraryMuted, fontSize = 10.sp)
+                }
+            } else if (filtered.isEmpty()) {
+                item(span = { GridItemSpan(2) }) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                            .background(LibraryPanel).border(1.dp, LibraryHairline, RoundedCornerShape(13.dp))
+                            .padding(horizontal = 16.dp, vertical = 22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
                         Text(
-                            "${item.category.uppercase()}  ·  v${item.version}  ·  Engine ${item.engineVersion}",
-                            color = LibraryMuted,
-                            fontSize = 8.sp,
+                            if (scripts.isEmpty()) "Your script library is ready." else "No matching scripts.",
+                            color = LibraryBright, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            if (scripts.isEmpty()) "Published generation scripts will appear here automatically."
+                            else "Try another search or choose a different category from the menu.",
+                            color = LibraryMuted, fontSize = 10.sp, lineHeight = 15.sp,
                         )
                     }
-                    Text(if (loading) "…" else "Use", color = LibraryAccent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                }
+            } else {
+                items(filtered, key = { it.slug }) { item ->
+                    ScriptLibraryCard(
+                        item = item,
+                        enabled = !loading,
+                        onSelect = { onSelect(item) },
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ScriptLibraryCard(
+    item: LibraryScriptSummary,
+    enabled: Boolean,
+    onSelect: () -> Unit,
+) {
+    var menuExpanded by remember(item.slug) { mutableStateOf(false) }
+    Column(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .background(LibraryPanel).border(1.dp, LibraryHairline, RoundedCornerShape(12.dp))
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier.fillMaxWidth().aspectRatio(1.08f).clip(RoundedCornerShape(8.dp))
+                    .background(LibraryInner).border(1.dp, LibraryHairline, RoundedCornerShape(8.dp))
+                    .clickable(enabled = enabled, onClick = onSelect),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text("{ }", color = LibraryAccent, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+                    Text("GENERATION SCRIPT", color = LibraryMuted, fontSize = 7.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Box(modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+                Box(
+                    modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xCC08090B)).clickable { menuExpanded = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("⋮", color = LibraryBright, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    modifier = Modifier.background(LibraryPanel),
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Use script", color = if (enabled) LibraryAccent else LibraryMuted, fontSize = 12.sp) },
+                        enabled = enabled,
+                        onClick = { menuExpanded = false; onSelect() },
+                    )
+                }
+            }
+        }
+        Text(item.name, color = LibraryBright, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+            maxLines = 2, lineHeight = 14.sp)
+        Text(item.category.uppercase(), color = LibraryAccent, fontSize = 7.sp,
+            fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text("v" + item.version + "  ·  Engine " + item.engineVersion,
+            color = LibraryMuted, fontSize = 7.sp, maxLines = 1)
+        if (item.description.isNotBlank()) {
+            Text(item.description, color = LibraryMuted, fontSize = 8.sp, lineHeight = 11.sp, maxLines = 3)
         }
     }
 }
