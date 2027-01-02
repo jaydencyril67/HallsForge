@@ -1,6 +1,12 @@
 package com.hallsforge.app
 
+import android.Manifest
+import android.content.ContentUris
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.MediaStore
+import android.util.Size
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -24,6 +30,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -36,8 +51,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -510,7 +527,7 @@ internal fun HallsForgeTexturesScreen(
     loading: Boolean,
     error: String?,
     notice: String?,
-    onImport: (String) -> Unit,
+    onImport: (String, List<Uri>) -> Unit,
     onCreateFolder: (String) -> Unit,
     onRefresh: () -> Unit,
     onBack: () -> Unit,
@@ -525,6 +542,7 @@ internal fun HallsForgeTexturesScreen(
     var folderNameError by remember { mutableStateOf<String?>(null) }
     var details by remember { mutableStateOf<HallsForgeTexture?>(null) }
     var deleting by remember { mutableStateOf<HallsForgeTexture?>(null) }
+    var filePickerFolder by remember { mutableStateOf<String?>(null) }
 
     val folderTextures = remember(textures, openFolder) {
         textures.filter { openFolder != null && it.folderName.equals(openFolder, ignoreCase = true) }
@@ -586,7 +604,7 @@ internal fun HallsForgeTexturesScreen(
                             folderNameError = null
                             showCreateFolder = true
                         } else {
-                            onImport(folder)
+                            filePickerFolder = folder
                         }
                     },
                 contentAlignment = Alignment.Center,
@@ -707,7 +725,7 @@ internal fun HallsForgeTexturesScreen(
                                 fontWeight = FontWeight.Medium)
                             Text("Upload JPG, PNG or WebP images here. Every image uploaded here automatically belongs to this folder.",
                                 color = TextureMuted, fontSize = 10.sp, lineHeight = 15.sp)
-                            TextureTextAction("UPLOAD TEXTURES", onClick = { onImport(openFolder!!) }, block = true)
+                            TextureTextAction("UPLOAD TEXTURES", onClick = { filePickerFolder = openFolder }, block = true)
                         }
                     }
                 } else {
@@ -770,6 +788,17 @@ internal fun HallsForgeTexturesScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showCreateFolder = false }) { Text("CANCEL", color = TextureMuted) }
+            },
+        )
+    }
+
+    filePickerFolder?.let { folder ->
+        TextureSourceFilePickerDialog(
+            folderName = folder,
+            onDismiss = { filePickerFolder = null },
+            onImport = { selected ->
+                filePickerFolder = null
+                onImport(folder, selected)
             },
         )
     }
@@ -1066,4 +1095,270 @@ private fun formatTextureBytes(bytes: Long): String = when {
     bytes >= 1024L * 1024L -> String.format(Locale.ROOT, "%.2f MB", bytes / (1024.0 * 1024.0))
     bytes >= 1024L -> String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0)
     else -> bytes.toString() + " B"
+}
+
+private data class TextureSourceImage(
+    val uri: Uri,
+    val name: String,
+    val sizeBytes: Long,
+    val folderPath: String,
+    val dateAdded: Long,
+)
+
+private fun textureImageReadPermissions(): Array<String> = when {
+    Build.VERSION.SDK_INT >= 34 -> arrayOf(
+        Manifest.permission.READ_MEDIA_IMAGES,
+        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+    )
+    Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+}
+
+private fun hasTextureImageAccess(context: Context): Boolean = when {
+    Build.VERSION.SDK_INT >= 34 ->
+        context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED ||
+            context.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
+    Build.VERSION.SDK_INT >= 33 ->
+        context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+    else -> context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+}
+
+private suspend fun queryTextureSourceImages(context: Context): List<TextureSourceImage> =
+    withContext(Dispatchers.IO) {
+        val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val projection = arrayOf(
+            MediaStore.Images.Media._ID,
+            MediaStore.Images.Media.DISPLAY_NAME,
+            MediaStore.Images.Media.SIZE,
+            MediaStore.Images.Media.MIME_TYPE,
+            MediaStore.Images.Media.RELATIVE_PATH,
+            MediaStore.Images.Media.DATE_ADDED,
+        )
+        val selection = "${MediaStore.Images.Media.MIME_TYPE} IN (?, ?, ?)"
+        val args = arrayOf("image/jpeg", "image/png", "image/webp")
+        val results = mutableListOf<TextureSourceImage>()
+        context.contentResolver.query(
+            collection, projection, selection, args,
+            "${MediaStore.Images.Media.DATE_ADDED} DESC",
+        )?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+            val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
+            val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.SIZE)
+            val pathColumn = cursor.getColumnIndex(MediaStore.Images.Media.RELATIVE_PATH)
+            val dateColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(idColumn)
+                results += TextureSourceImage(
+                    uri = ContentUris.withAppendedId(collection, id),
+                    name = cursor.getString(nameColumn) ?: "Texture image",
+                    sizeBytes = cursor.getLong(sizeColumn),
+                    folderPath = if (pathColumn >= 0) cursor.getString(pathColumn).orEmpty().trimEnd('/') else "Device images",
+                    dateAdded = cursor.getLong(dateColumn),
+                )
+            }
+        }
+        results
+    }
+
+@Composable
+private fun TextureSourceFilePickerDialog(
+    folderName: String,
+    onDismiss: () -> Unit,
+    onImport: (List<Uri>) -> Unit,
+) {
+    val context = LocalContext.current
+    var hasAccess by remember { mutableStateOf(hasTextureImageAccess(context)) }
+    var images by remember { mutableStateOf<List<TextureSourceImage>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var search by remember { mutableStateOf("") }
+    var location by remember { mutableStateOf("All folders") }
+    var locationMenu by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<Set<Uri>>(emptySet()) }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        hasAccess = grants.values.any { it } || hasTextureImageAccess(context)
+    }
+
+    LaunchedEffect(Unit) {
+        if (!hasAccess) permissionLauncher.launch(textureImageReadPermissions())
+    }
+    LaunchedEffect(hasAccess) {
+        if (hasAccess) {
+            loading = true
+            loadError = null
+            try {
+                images = queryTextureSourceImages(context)
+            } catch (exception: Exception) {
+                loadError = exception.message ?: "Could not read images on this device."
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    val locations = remember(images) {
+        listOf("All folders") + images.map { it.folderPath.ifBlank { "Device images" } }
+            .distinct().sorted()
+    }
+    val visible = remember(images, search, location) {
+        images.filter { image ->
+            (location == "All folders" || image.folderPath.ifBlank { "Device images" } == location) &&
+                (search.isBlank() || image.name.contains(search, ignoreCase = true))
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = TexturePanel,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Choose textures", color = TextureBright, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text("HALLSFORGE FILE PICKER  ·  $folderName", color = TextureAccent, fontSize = 8.sp)
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().height(440.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (!hasAccess) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text("Allow image access", color = TextureBright, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "HallsForge needs permission to show your JPG, PNG and WebP files in its own picker. Android will only show a permission prompt, not the device gallery.",
+                            color = TextureMuted, fontSize = 9.sp, lineHeight = 14.sp,
+                        )
+                        TextureTextAction("GRANT IMAGE ACCESS", block = true) {
+                            permissionLauncher.launch(textureImageReadPermissions())
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                                .background(TextureInner).border(1.dp, TextureLine, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 9.dp, vertical = 9.dp),
+                        ) {
+                            BasicTextField(
+                                value = search,
+                                onValueChange = { search = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                textStyle = androidx.compose.ui.text.TextStyle(color = TextureBright, fontSize = 10.sp),
+                                decorationBox = { inner ->
+                                    if (search.isBlank()) Text("Search image files", color = TextureMuted, fontSize = 9.sp)
+                                    inner()
+                                },
+                            )
+                        }
+                        Box {
+                            TextureFilterChip(if (location == "All folders") "FOLDERS" else location.substringAfterLast('/').take(12),
+                                location != "All folders") { locationMenu = true }
+                            DropdownMenu(
+                                expanded = locationMenu,
+                                onDismissRequest = { locationMenu = false },
+                                modifier = Modifier.background(TexturePanel),
+                            ) {
+                                locations.forEach { path ->
+                                    DropdownMenuItem(
+                                        text = { Text(if (path == "All folders") path else path.substringAfterLast('/'), color = TextureBright, fontSize = 10.sp) },
+                                        onClick = { location = path; locationMenu = false },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        if (selected.isEmpty()) "${visible.size} image files available"
+                        else "${selected.size} selected · ${visible.size} shown",
+                        color = TextureMuted, fontSize = 8.sp,
+                    )
+                    when {
+                        loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                            Text("Scanning image folders…", color = TextureMuted, fontSize = 10.sp)
+                        }
+                        loadError != null -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                            Text(loadError!!, color = Color(0xFFFF9A9A), fontSize = 9.sp)
+                        }
+                        visible.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                            Text("No JPG, PNG or WebP images found here.", color = TextureMuted, fontSize = 10.sp)
+                        }
+                        else -> LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            items(visible, key = { it.uri.toString() }) { image ->
+                                val isSelected = image.uri in selected
+                                Column(
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                                        .background(if (isSelected) Color(0xFF252033) else TextureInner)
+                                        .border(1.dp, if (isSelected) TextureAccent else TextureLine, RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            selected = if (isSelected) selected - image.uri else selected + image.uri
+                                        }.padding(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    TextureSourceThumbnail(
+                                        uri = image.uri,
+                                        modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(5.dp)),
+                                    )
+                                    Text(image.name, color = TextureBright, fontSize = 7.sp, maxLines = 2, lineHeight = 9.sp)
+                                    Text(formatTextureBytes(image.sizeBytes), color = TextureMuted, fontSize = 6.sp, maxLines = 1)
+                                    if (isSelected) Text("SELECTED", color = TextureAccent, fontSize = 6.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = selected.isNotEmpty() && hasAccess,
+                onClick = { onImport(selected.toList()) },
+            ) { Text("ADD ${selected.size} TO LIBRARY", color = TextureAccent) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("CANCEL", color = TextureMuted) }
+        },
+    )
+}
+
+@Composable
+private fun TextureSourceThumbnail(uri: Uri, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        initialValue = null,
+        key1 = uri,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.loadThumbnail(uri, Size(256, 256), null).asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    Box(modifier.background(TextureInner), contentAlignment = Alignment.Center) {
+        if (bitmap != null) {
+            androidx.compose.foundation.Image(
+                bitmap = bitmap!!,
+                contentDescription = "Texture file preview",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            )
+        } else {
+            Text("IMG", color = TextureMuted, fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
 }
