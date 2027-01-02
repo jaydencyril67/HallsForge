@@ -9,7 +9,7 @@ import re
 import secrets
 import time
 from datetime import datetime, timezone
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlparse, urlsplit, unquote
 
 import httpx
 from fastapi import APIRouter, HTTPException
@@ -145,8 +145,22 @@ async def texture_upload_complete(payload: TextureCompletion):
     expected_name = payload.id + { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" }[payload.mime_type]
     expected_path = "/HallsForge/Textures/" + payload.folder_name + "/" + expected_name
     mismatches = []
-    if file_data.get("url") != payload.url:
-        mismatches.append("URL")
+    # ImageKit may normalize the CDN URL between the upload response and
+    # file-details response (for example, escaping or a trailing slash).
+    # Compare the actual CDN origin and decoded path, not query/fragment text.
+    verified_url = str(file_data.get("url") or "")
+    try:
+        uploaded_parts = urlsplit(payload.url)
+        verified_parts = urlsplit(verified_url)
+        same_url = (
+            uploaded_parts.scheme.lower() == verified_parts.scheme.lower()
+            and uploaded_parts.netloc.lower() == verified_parts.netloc.lower()
+            and unquote(uploaded_parts.path).rstrip("/") == unquote(verified_parts.path).rstrip("/")
+        )
+    except Exception:
+        same_url = False
+    if not same_url:
+        mismatches.append("URL origin/path")
     try:
         remote_size = int(file_data.get("size") or 0)
     except (TypeError, ValueError):
