@@ -146,7 +146,6 @@ private data class GenerationRunUiState(
     val status: String = "Preparing",
     val stage: String = "Waiting to submit",
     val error: String? = null,
-    val isBatch: Boolean = false,
 )
 
 class MainActivity : ComponentActivity() {
@@ -168,7 +167,7 @@ private fun HallsForgeApp() {
     var showSettings by remember { mutableStateOf(false) }
     var script by remember { mutableStateOf("") }
     var generationRunSelected by remember { mutableStateOf(false) }
-    var generationRuns by remember { mutableStateOf<List<BatchAssetUiState>>(emptyList()) }
+    var generationRuns by remember { mutableStateOf<List<GenerationRunUiState>>(emptyList()) }
     var screen by remember { mutableStateOf(ForgeScreen.SCRIPT) }
     var highestScreen by remember { mutableStateOf(ForgeScreen.SCRIPT.ordinal) }
     var busy by remember { mutableStateOf(false) }
@@ -358,8 +357,8 @@ private fun HallsForgeApp() {
         }
     }
 
-    fun updateGenerationRun(jobId: String, transform: (BatchAssetUiState) -> BatchAssetUiState) {
-        batchJobs = batchJobs.map { current ->
+    fun updateGenerationRun(jobId: String, transform: (GenerationRunUiState) -> GenerationRunUiState) {
+        generationRuns = generationRuns.map { current ->
             if (current.jobId == jobId) transform(current) else current
         }
     }
@@ -367,7 +366,7 @@ private fun HallsForgeApp() {
     val startGeneration: () -> Unit = {
         if (gatewayUrl.isBlank()) {
             showSettings = true
-        } else if (batchJobs.count { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" } >= 10) {
+        } else if (generationRuns.count { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" } >= 10) {
             errorMessage = "All 10 generation slots are occupied. Wait for one to finish before starting another."
             screen = ForgeScreen.SCRIPT
         } else if (script.isBlank()) {
@@ -382,7 +381,7 @@ private fun HallsForgeApp() {
         } else {
             val submittedScript = script
             val submittedTextureMode = textureMode
-            batchRunActive = false
+            generationRunSelected = false
             val endpoint = gatewayUrl
             busy = true
             screen = ForgeScreen.GENERATING
@@ -403,11 +402,11 @@ private fun HallsForgeApp() {
                 try {
                     val id = UUID.randomUUID().toString().replace("-", "")
                     jobId = id
-                    batchJobs = batchJobs + BatchAssetUiState(
+                    generationRuns = generationRuns + GenerationRunUiState(
                         draftId = id, jobId = id, name = "Asset generation", script = submittedScript,
                         status = "Submitting", stage = "Sending generation request",
                     )
-                    selectedRunJobId = id
+                    selectedGenerationId = id
                     val runId = withContext(Dispatchers.IO) {
                         val textureIds = if (submittedTextureMode == "TEXTURED") {
                             HallsForgeTextureCloudClient.list(endpoint).first
@@ -420,7 +419,7 @@ private fun HallsForgeApp() {
                     }
                     stage = "Waiting for a HallsForge runner"
                     progress = 5
-                    updateBatchJob(id) { it.copy(runId = runId, status = "Queued", progress = 5, stage = stage) }
+                    updateGenerationRun(id) { it.copy(runId = runId, status = "Queued", progress = 5, stage = stage) }
 
                     var finished = false
                     var attempts = 0
@@ -431,7 +430,7 @@ private fun HallsForgeApp() {
                         }
                         progress = update.progress.coerceIn(2, 96)
                         stage = update.stage
-                        updateBatchJob(id) { it.copy(
+                        updateGenerationRun(id) { it.copy(
                             progress = update.progress.coerceIn(2, 96),
                             status = if (update.status == "queued") "Queued" else "Running",
                             stage = update.stage,
@@ -452,7 +451,7 @@ private fun HallsForgeApp() {
                                     ?: "Generation failed, but the worker did not provide a script error. " +
                                         "Check the workflow run " + runId + " for the failing step."
                                 errorMessage = null
-                                updateBatchJob(id) { it.copy(
+                                updateGenerationRun(id) { it.copy(
                                     progress = 100, status = "Failed", stage = "Generation failed", error = scriptError,
                                 ) }
                                 stage = "Generation error"
@@ -479,7 +478,7 @@ private fun HallsForgeApp() {
                                     Triple(saved, inspection, HallsForgeAssetStore.list(context))
                                 }
                                 val savedAsset = storedResult.first
-                                updateBatchJob(id) { it.copy(
+                                updateGenerationRun(id) { it.copy(
                                     progress = 100, status = "Saved", stage = "Saved to My Assets", error = null,
                                 ) }
                                 previewFile = savedAsset.file
@@ -507,7 +506,7 @@ private fun HallsForgeApp() {
                     stage = "Generation failed"
                     progress = progress.coerceAtMost(96)
                     jobId?.let { failedId ->
-                        updateBatchJob(failedId) { it.copy(
+                        updateGenerationRun(failedId) { it.copy(
                             status = "Failed", stage = "Generation failed",
                             progress = progress.coerceAtMost(96), error = errorMessage,
                         ) }
@@ -868,9 +867,9 @@ private fun HallsForgeApp() {
                                             textureCount = textureItems.size,
                                             onTextureModeChange = changeTextureMode,
                                             errorMessage = errorMessage,
-                                            activeBatchCount = batchJobs.count { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" },
+                                            activeBatchCount = generationRuns.count { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" },
                                             onViewRuns = {
-                                                batchRunActive = true
+                                                generationRunSelected = true
                                                 screen = ForgeScreen.GENERATING
                                             },
                                             onDraftChange = { updated ->
@@ -911,9 +910,9 @@ private fun HallsForgeApp() {
                                             onScriptChange = { script = it; errorMessage = null },
                                             onClear = { script = ""; errorMessage = null },
                                             onGenerate = startGeneration,
-                                            activeBatchCount = batchJobs.count { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" },
+                                            activeBatchCount = generationRuns.count { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" },
                                             onViewRuns = {
-                                                batchRunActive = true
+                                                generationRunSelected = true
                                                 batchMode = true
                                                 screen = ForgeScreen.GENERATING
                                             },
@@ -930,20 +929,20 @@ private fun HallsForgeApp() {
                                             },
                                         )
                                     }
-                                    ForgeScreen.GENERATING -> if (batchRunActive) {
+                                    ForgeScreen.GENERATING -> if (generationRunSelected) {
                                         BatchGenerationScreen(
-                                            jobs = selectedRunJobId?.let { selected -> batchJobs.filter { it.jobId == selected } }
-                                                ?.takeIf { it.isNotEmpty() } ?: batchJobs,
-                                            busy = batchJobs.any { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" || it.status == "Saving" },
+                                            jobs = selectedGenerationId?.let { selected -> generationRuns.filter { it.jobId == selected } }
+                                                ?.takeIf { it.isNotEmpty() } ?: generationRuns,
+                                            busy = generationRuns.any { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" || it.status == "Saving" },
                                             onMyAssets = {
                                                 showAssets = true
                                                 showLibrary = false
                                                 refreshAssets()
                                             },
                                             onNewBatch = {
-                                                val selectedRun = batchJobs.firstOrNull { it.jobId == selectedRunJobId }
-                                                batchRunActive = false
-                                                selectedRunJobId = null
+                                                val selectedRun = generationRuns.firstOrNull { it.jobId == selectedGenerationId }
+                                                generationRunSelected = false
+                                                selectedGenerationId = null
                                                 batchMode = selectedRun?.isBatch ?: true
                                                 if (batchMode) {
                                                     batchDrafts = listOf(BatchAssetDraft(UUID.randomUUID().toString(), "Asset 1", ""))
@@ -1072,11 +1071,11 @@ private fun HallsForgeApp() {
                         texturesSelected = showTextures,
                         unlockedThrough = highestScreen,
                         busy = busy,
-                        generationRuns = batchJobs.filter { it.status != "Saved" },
-                        selectedRunJobId = selectedRunJobId,
+                        generationRuns = generationRuns.filter { it.status != "Saved" },
+                        selectedGenerationId = selectedGenerationId,
                         onGenerationRun = { run ->
-                            selectedRunJobId = run.jobId
-                            batchRunActive = true
+                            selectedGenerationId = run.jobId
+                            generationRunSelected = true
                             batchMode = run.isBatch
                             screen = ForgeScreen.GENERATING
                             highestScreen = maxOf(highestScreen, ForgeScreen.GENERATING.ordinal)
@@ -1203,9 +1202,9 @@ private fun ForgeSidebar(
     texturesSelected: Boolean,
     unlockedThrough: Int,
     busy: Boolean,
-    generationRuns: List<BatchAssetUiState>,
-    selectedRunJobId: String?,
-    onGenerationRun: (BatchAssetUiState) -> Unit,
+    generationRuns: List<GenerationRunUiState>,
+    selectedGenerationId: String?,
+    onGenerationRun: (GenerationRunUiState) -> Unit,
     onNavigate: (Int) -> Unit,
     onAssets: () -> Unit,
     onLibrary: () -> Unit,
@@ -1277,7 +1276,7 @@ private fun ForgeSidebar(
                 generationRuns.forEach { run ->
                     ForgeGenerationNavItem(
                         run = run,
-                        selected = selectedRunJobId == run.jobId && active == ForgeScreen.GENERATING && !librarySelected && !assetsSelected && !texturesSelected,
+                        selected = selectedGenerationId == run.jobId && active == ForgeScreen.GENERATING && !librarySelected && !assetsSelected && !texturesSelected,
                         onClick = { onGenerationRun(run) },
                     )
                 }
@@ -1293,7 +1292,7 @@ private fun ForgeSidebar(
 
 @Composable
 private fun ForgeGenerationNavItem(
-    run: BatchAssetUiState,
+    run: GenerationRunUiState,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
