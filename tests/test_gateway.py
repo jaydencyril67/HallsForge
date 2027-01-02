@@ -102,7 +102,7 @@ def _valid_texture_zip():
             "mime_type": "image/png",
             "sha256": hashlib.sha256(image).hexdigest(),
             "map_group": "Oak",
-            "map_type": "Base Color",
+            "map_type": "Albedo/Base Color",
             "normal_y": "opengl",
             "enabled": True,
         }],
