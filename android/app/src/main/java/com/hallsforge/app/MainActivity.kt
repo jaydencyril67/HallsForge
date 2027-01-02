@@ -18,8 +18,6 @@ import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -209,7 +207,6 @@ private fun HallsForgeApp() {
     }
     var textureItems by remember { mutableStateOf<List<HallsForgeTexture>>(emptyList()) }
     var textureFolders by remember { mutableStateOf<List<String>>(emptyList()) }
-    var activeTextureFolder by remember { mutableStateOf("") }
     var textureLoading by remember { mutableStateOf(false) }
     var textureError by remember { mutableStateOf<String?>(null) }
     var textureNotice by remember { mutableStateOf<String?>(null) }
@@ -903,7 +900,6 @@ private fun HallsForgeApp() {
                                 error = textureError,
                                 notice = textureNotice,
                                 onImport = { folder, selectedUris ->
-                                    activeTextureFolder = folder
                                     if (selectedUris.isNotEmpty()) {
                                         textureLoading = true
                                         textureError = null
