@@ -1180,10 +1180,15 @@ private fun HallsForgeApp() {
                                                 refreshAssets()
                                             },
                                             onNewBatch = {
+                                                val selectedRun = batchJobs.firstOrNull { it.jobId == selectedRunJobId }
                                                 batchRunActive = false
                                                 selectedRunJobId = null
-                                                batchMode = true
-                                                batchDrafts = listOf(BatchAssetDraft(UUID.randomUUID().toString(), "Asset 1", ""))
+                                                batchMode = selectedRun?.isBatch ?: true
+                                                if (batchMode) {
+                                                    batchDrafts = listOf(BatchAssetDraft(UUID.randomUUID().toString(), "Asset 1", ""))
+                                                } else {
+                                                    script = selectedRun?.script.orEmpty()
+                                                }
                                                 screen = ForgeScreen.SCRIPT
                                                 errorMessage = null
                                             },
