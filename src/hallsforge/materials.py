@@ -17,15 +17,10 @@ _TEXTURE_ROLES = {
 
 @dataclass(frozen=True, slots=True)
 class TextureMap:
-    """Reusable image reference for one PBR channel.
-
-    normal_y accepts opengl (positive Y, glTF convention) or directx
-    (negative Y). DirectX maps are converted on an export copy only.
-    """
+    """Reusable image reference for one PBR channel using OpenGL +Y normals."""
 
     path: str | Path
     role: str = "base_color"
-    normal_y: str = "opengl"
 
     def __post_init__(self):
         if not isinstance(self.path, (str, Path)) or not str(self.path).strip():
@@ -41,9 +36,6 @@ class TextureMap:
         role = aliases.get(role, role)
         if role not in _TEXTURE_ROLES:
             raise GeometryError(f"Unsupported texture map role {self.role!r}.")
-        normal_y = str(self.normal_y).strip().lower()
-        if normal_y not in {"opengl", "directx"}:
-            raise GeometryError("normal_y must be 'opengl' or 'directx'.")
         object.__setattr__(self, "path", Path(self.path).expanduser())
         object.__setattr__(self, "role", role)
         object.__setattr__(self, "normal_y", normal_y)
@@ -54,7 +46,7 @@ class TextureMap:
             path = self.path.resolve()
         except OSError:
             path = self.path
-        return (str(path), self.role, self.normal_y)
+        return (str(path), self.role)
 
     def load_image(self, image_cache=None):
         """Decode a private PIL image, optionally shared across materials."""
@@ -87,11 +79,6 @@ class TextureMap:
                     image = image.convert("RGBA" if "A" in image.getbands() else "RGB")
                 image = image.copy()
                 image.format = "JPEG" if source.format == "JPEG" and image.mode in {"RGB", "L"} else "PNG"
-            if self.role == "normal" and self.normal_y == "directx":
-                channels = np.asarray(image, dtype=np.uint8).copy()
-                channels[..., 1] = 255 - channels[..., 1]
-                image = Image.fromarray(channels, mode="RGB")
-                image.format = "PNG"
         except GeometryError:
             raise
         except Exception as exc:
