@@ -15,7 +15,7 @@ def _png_bytes(color=(140, 90, 45)):
     return output.getvalue()
 
 
-def _bundle(*, filename="textures/" + "a" * 32 + "/texture.png", image=None, extra=None, map_type="Albedo / Base Color"):
+def _bundle(*, filename="textures/" + "a" * 32 + "/texture.png", image=None, extra=None, map_type="Albedo/Base Color"):
     image = image if image is not None else _png_bytes()
     texture_id = "a" * 32
     manifest = {
