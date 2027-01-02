@@ -18,7 +18,7 @@ ROOT = Path(__file__).with_name("default_scripts")
 
 
 def _normalize_script(script: str) -> str:
-    return textwrap.dedent(script).lstrip("\\r\\n")
+    return textwrap.dedent(script).lstrip("\r\n")
 
 
 def _catalogue() -> list[dict[str, Any]]:
