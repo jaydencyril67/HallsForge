@@ -175,17 +175,20 @@ jobs:
               pixels += int(record.get("width_px", 0)) * int(record.get("height_px", 0))
               if total > 100 * 1024 * 1024 or pixels > 64_000_000:
                   raise SystemExit("Selected textures exceed the worker safety budget.")
-              target = image_root / texture_id / ("texture" + extension)
+              folder_name = record.get("folder_name", "")
+              if not isinstance(folder_name, str) or not re.fullmatch(r"[A-Z0-9][A-Z0-9 _-]{0,59}", folder_name):
+                  raise SystemExit("Texture catalogue contains an invalid folder name.")
+              target = image_root / folder_name / texture_id / ("texture" + extension)
               target.parent.mkdir(parents=True, exist_ok=True)
               target.write_bytes(data)
               manifest["textures"].append({
                   key: record[key] for key in (
                       "id", "name", "mime_type", "sha256", "width_px", "height_px",
-                      "map_group", "map_type", "file_id", "url"
+                      "folder_name", "map_group", "map_type", "file_id", "url"
                   ) if key in record
               } | {
                   "enabled": True,
-                  "file_name": "textures/" + texture_id + "/texture" + extension,
+                  "file_name": "textures/" + folder_name + "/" + texture_id + "/texture" + extension,
               })
           (root / "manifest.json").write_text(json.dumps(manifest, separators=(",", ":")), encoding="utf-8")
           print("ImageKit texture maps downloaded and SHA-256 verified.")
