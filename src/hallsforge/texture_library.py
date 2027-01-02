@@ -167,8 +167,16 @@ class TextureLibrary:
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
             if digest != expected_hash:
                 raise GeometryError(f"Texture checksum failed for {path.name!r}.")
-            map_type = str(record.get("map_type", "Base Color"))
-            _role(map_type)
+            raw_map_type = str(record.get("map_type", "Albedo/Base Color"))
+            role = _role(raw_map_type)
+            map_type = {
+                "normal": "Normal",
+                "height": "Displacement",
+                "base_color": "Albedo/Base Color",
+                "metallic": "Metallic",
+                "roughness": "Roughness",
+                "occlusion": "Ambient Occlusion/AO",
+            }[role]
             normal_y = str(record.get("normal_y", "opengl")).lower()
             if normal_y not in {"opengl", "directx"}:
                 raise GeometryError("Normal map convention must be opengl or directx.")
