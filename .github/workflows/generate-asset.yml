@@ -139,8 +139,8 @@ jobs:
           if len(selected) != len(set(selected)) or not selected:
               raise SystemExit("Texture selection is empty or contains duplicates.")
 
-          root = Path(os.environ["HALLSFORGE_JOB_DIR"]) / "textures"
-          root.mkdir(parents=True, exist_ok=False)
+          root = Path(os.environ["HALLSFORGE_TEXTURE_STAGE_DIR"])
+          root.mkdir(parents=True, exist_ok=True)
           manifest = {"schema_version": 1, "provider": "imagekit", "textures": []}
           total = 0
           pixels = 0
