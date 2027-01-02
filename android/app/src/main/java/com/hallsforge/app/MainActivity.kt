@@ -958,8 +958,9 @@ private fun HallsForgeApp() {
                                                     context, selected.id, updatedName, group, mapType
                                                 )
                                             }
+                                            HallsForgeTextureSync.enqueue(context, selected.id, gatewayUrl)
                                             refreshTextures()
-                                            textureNotice = "Updated " + updatedName + " and its material map assignment."
+                                            textureNotice = "Updated " + updatedName + "; cloud catalogue sync queued."
                                         } catch (exception: Exception) {
                                             textureError = exception.message ?: "Could not update this texture."
                                         }
