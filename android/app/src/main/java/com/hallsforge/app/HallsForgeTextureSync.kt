@@ -242,6 +242,15 @@ internal class HallsForgeTextureUploadWorker(
                 applicationContext, textureId, "SYNCED", 100,
                 fileId = upload.getString("fileId"), url = upload.getString("url"),
             )
+            // The gateway has confirmed the catalogue entry and ImageKit receipt.
+            // Remove the private upload staging copy; the shared cloud catalogue
+            // is now the source of truth for this texture on every device.
+            val finalized = HallsForgeTextureStore.list(applicationContext)
+                .firstOrNull { it.id == textureId }
+            if (finalized?.cloudStatus == "SYNCED" &&
+                finalized.imageKitFileId == upload.getString("fileId")) {
+                HallsForgeTextureStore.delete(applicationContext, textureId)
+            }
             setProgress(Data.Builder().putInt("progress", 100).putString("status", "SYNCED").build())
             Result.success()
         } catch (error: Exception) {
