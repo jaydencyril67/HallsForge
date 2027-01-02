@@ -528,6 +528,12 @@ internal fun HallsForgeTexturesScreen(
                     color = TextureMuted,
                     fontSize = 9.sp,
                 )
+                Text(
+                    textures.count { it.cloudStatus == "SYNCED" }.toString() + " cloud synced  ·  " +
+                        textures.count { it.cloudStatus != "SYNCED" }.toString() + " pending",
+                    color = TextureAccent,
+                    fontSize = 8.sp,
+                )
             }
             Box(
                 modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
