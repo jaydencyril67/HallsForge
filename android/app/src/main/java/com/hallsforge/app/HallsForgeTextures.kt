@@ -106,6 +106,41 @@ internal data class HallsForgeTexture(
     val imageKitUrl: String? = null,
 )
 
+internal object HallsForgeTextureCloudClient {
+    fun list(baseUrl: String): Pair<List<HallsForgeTexture>, List<String>> {
+        val root = baseUrl.trim().trimEnd('/')
+        val parsed = java.net.URL(root)
+        val localHttp = parsed.protocol == "http" && parsed.host in setOf("localhost", "127.0.0.1", "10.0.2.2")
+        require(parsed.protocol == "https" || localHttp) { "HallsForge gateway must use HTTPS." }
+        val connection = (java.net.URL(root + "/v1/textures/catalogue").openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "GET"; connectTimeout = 15000; readTimeout = 25000
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "HallsForge-Android")
+        }
+        try {
+            val code = connection.responseCode
+            val body = (if (code in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                val detail = runCatching { JSONObject(body).optString("detail") }.getOrNull().orEmpty()
+                throw IllegalStateException(detail.ifBlank { "Texture Library request failed ($code)." })
+            }
+            val records = JSONObject(body).optJSONArray("textures") ?: org.json.JSONArray()
+            val textures = buildList {
+                for (index in 0 until records.length()) {
+                    val item = records.optJSONObject(index) ?: continue
+                    val id = item.optString("id"); val url = item.optString("url")
+                    val folder = item.optString("folder_name").uppercase(Locale.ROOT)
+                    val name = item.optString("name")
+                    if (!id.matches(Regex("^[a-f0-9]{32}$")) || name.isBlank() || !url.startsWith("https://") || !url.contains("ik.imagekit.io/") || folder.isBlank()) continue
+                    val timestamp = runCatching { java.time.Instant.parse(item.optString("updated_at")).toEpochMilli() }.getOrDefault(0L)
+                    add(HallsForgeTexture(id, name, File(""), item.optString("mime_type", "image/jpeg"), item.optLong("size_bytes"), item.optInt("width_px"), item.optInt("height_px"), timestamp, item.optString("sha256"), folder, item.optString("map_type", "Albedo/Base Color"), item.optBoolean("enabled_for_use", true), "SYNCED", imageKitFileId = item.optString("file_id").takeIf { it.isNotBlank() }, imageKitUrl = url))
+                }
+            }.sortedWith(compareBy<HallsForgeTexture> { it.folderName }.thenBy { it.name.lowercase(Locale.ROOT) })
+            val folders = (0 until records.length()).mapNotNull { records.optJSONObject(it)?.optString("folder_name")?.takeIf { it.isNotBlank() } }.map { it.uppercase(Locale.ROOT) }.distinct().sorted()
+            return textures to folders
+        } finally { connection.disconnect() }
+    }
+}
 internal data class HallsForgeTextureImportResult(
     val texture: HallsForgeTexture,
     val duplicate: Boolean,
@@ -866,7 +901,7 @@ private fun TextureCard(
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             TextureImage(
-                texture.file,
+                texture,
                 Modifier.fillMaxWidth().aspectRatio(1.08f).clip(RoundedCornerShape(8.dp)),
             )
             Box(modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)) {
@@ -932,14 +967,14 @@ private fun TextureCard(
 }
 
 @Composable
-private fun TextureImage(file: File, modifier: Modifier, large: Boolean = false) {
+private fun TextureImage(texture: HallsForgeTexture, modifier: Modifier, large: Boolean = false) {
     val bitmap by produceState<ImageBitmap?>(
         initialValue = null,
-        key1 = file.absolutePath,
-        key2 = file.length(),
+        key1 = texture.id,
+        key2 = texture.imageKitUrl,
     ) {
         value = withContext(Dispatchers.IO) {
-            decodeTexturePreview(file, if (large) 768 else 256)
+            if (!texture.imageKitUrl.isNullOrBlank()) decodeRemoteTexturePreview(texture.imageKitUrl!!, if (large) 768 else 256) else decodeTexturePreview(texture.file, if (large) 768 else 256)
         }
     }
     Box(
@@ -959,6 +994,21 @@ private fun TextureImage(file: File, modifier: Modifier, large: Boolean = false)
     }
 }
 
+private fun decodeRemoteTexturePreview(imageUrl: String, maximumSide: Int): ImageBitmap? {
+    val parsed = runCatching { java.net.URL(imageUrl) }.getOrNull() ?: return null
+    if (parsed.protocol != "https" || !parsed.host.endsWith("imagekit.io")) return null
+    val connection = (parsed.openConnection() as java.net.HttpURLConnection).apply { connectTimeout = 12000; readTimeout = 20000; instanceFollowRedirects = true }
+    return try {
+        if (connection.responseCode !in 200..299) return null
+        val bytes = connection.inputStream.use { it.readBytes() }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / sample > maximumSide || bounds.outHeight / sample > maximumSide) sample *= 2
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888; inDither = true })?.asImageBitmap()
+    } catch (_: Exception) { null } finally { connection.disconnect() }
+}
 private fun decodeTexturePreview(file: File, maximumSide: Int): ImageBitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.absolutePath, bounds)
@@ -987,7 +1037,7 @@ private fun TextureDetailsDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextureImage(
-                    texture.file,
+                    texture,
                     Modifier.fillMaxWidth().aspectRatio(1.45f).clip(RoundedCornerShape(10.dp)),
                     large = true,
                 )
