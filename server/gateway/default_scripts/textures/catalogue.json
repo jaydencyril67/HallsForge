@@ -73,6 +73,24 @@
       "file_id": "6b3916b8ead997d09ac3984f",
       "url": "https://ik.imagekit.io/y65axlzrt/HallsForge/Textures/WOOD/2e8ebb7976b54ba9bf3f2825a3f1ce2f.jpg",
       "updated_at": "2027-01-02T15:24:41.973653+00:00"
+    },
+    {
+      "id": "3b9adde16e9e4a329b9bcf2666432c16",
+      "name": "1Ao4",
+      "file_name": "texture.jpg",
+      "mime_type": "image/jpeg",
+      "size_bytes": 243310,
+      "width_px": 993,
+      "height_px": 993,
+      "sha256": "72aca1fe40703c23433ab70de003ada4ec256dc3261bc3672cbf21dff6791824",
+      "folder_name": "WOOD",
+      "map_group": "WOOD",
+      "map_type": "Ambient Occlusion/AO",
+      "enabled_for_use": true,
+      "provider": "imagekit",
+      "file_id": "6b3916b7ead997d09ac394ef",
+      "url": "https://ik.imagekit.io/y65axlzrt/HallsForge/Textures/WOOD/3b9adde16e9e4a329b9bcf2666432c16.jpg",
+      "updated_at": "2027-01-02T15:24:40.299611+00:00"
     }
   ],
   "url_endpoint": "https://ik.imagekit.io/y65axlzrt"
