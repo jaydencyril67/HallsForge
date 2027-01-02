@@ -9,6 +9,7 @@ import re
 import secrets
 import time
 from datetime import datetime, timezone
+from urllib.parse import quote, urlparse
 
 import httpx
 from fastapi import APIRouter, HTTPException
@@ -30,7 +31,9 @@ def _config() -> tuple[str, str, str]:
     public = os.getenv("IMAGEKIT_PUBLIC_KEY", "").strip()
     private = os.getenv("IMAGEKIT_PRIVATE_KEY", "").strip()
     endpoint = os.getenv("IMAGEKIT_URL_ENDPOINT", "").strip().rstrip("/")
-    if not public or not private or not endpoint.startswith("https://"):
+    parsed = urlparse(endpoint)
+    if (not public or not private or parsed.scheme != "https" or not parsed.hostname
+            or parsed.username or parsed.password or parsed.query or parsed.fragment):
         raise HTTPException(503, "ImageKit is not configured on the HallsForge gateway yet.")
     return public, private, endpoint
 
@@ -128,7 +131,7 @@ async def texture_upload_complete(payload: TextureCompletion):
     # Verify the returned file ID against ImageKit using the server-only private key.
     auth = (private, "")
     async with httpx.AsyncClient(timeout=20, auth=auth) as client:
-        verified = await client.get(f"{IMAGEKIT_API}/files/{payload.file_id}")
+        verified = await client.get(f"{IMAGEKIT_API}/files/{quote(payload.file_id, safe='')}")
     if verified.status_code != 200:
         raise HTTPException(422, "ImageKit could not verify the uploaded file.")
     file_data = verified.json()
