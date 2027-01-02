@@ -40,7 +40,7 @@ Configure these Render environment variables when ImageKit is ready:
 
 The Android app imports locally first, then uses persistent WorkManager jobs to upload originals in the background. Jobs wait for connectivity, retry with backoff, and resume after ordinary process death or device reboot. Android force-stop pauses scheduled work until the app is opened again. Texture metadata and sync state remain local; the GitHub catalogue stores stable ImageKit file IDs, URLs, map roles, dimensions and SHA-256 checksums.
 
-Textured generation sends selected synced texture IDs to the gateway. GitHub Actions reads the catalogue, downloads the original ImageKit files directly, verifies SHA-256 and size limits, and mounts them read-only into the isolated worker. No texture image bytes pass through Render or Supabase.
+Textured generation sends selected synced texture IDs to the gateway. GitHub Actions reads the catalogue, downloads the original ImageKit files directly, verifies SHA-256 and size limits, and mounts them read-only into the isolated worker. Texture image bytes are transferred directly between Android, ImageKit and the GitHub Actions worker; Render handles only authentication and catalogue synchronization.
 
 ## Generation flow
 
