@@ -60,11 +60,13 @@ internal object HallsForgeTextureSync {
      * uploading observes DELETING after its upload and removes that late file.
      */
     fun deleteTexture(context: Context, texture: HallsForgeTexture, gatewayUrl: String): Boolean {
+        val beforeDelete = HallsForgeTextureStore.list(context).firstOrNull { it.id == texture.id }
+        val uploadInFlight = beforeDelete?.cloudStatus == "UPLOADING" &&
+            beforeDelete.imageKitFileId.isNullOrBlank()
         HallsForgeTextureStore.setCloudSyncState(context, texture.id, "DELETING")
         val current = HallsForgeTextureStore.list(context).firstOrNull { it.id == texture.id }
         val fileId = current?.imageKitFileId ?: texture.imageKitFileId
         val hasRemoteFile = !fileId.isNullOrBlank()
-        val uploadInFlight = current?.cloudStatus == "UPLOADING" && !hasRemoteFile
         if (hasRemoteFile) {
             val endpoint = gatewayUrl.trimEnd('/')
             require(endpoint.startsWith("https://")) { "A secure HallsForge gateway URL is required to delete uploaded textures." }
