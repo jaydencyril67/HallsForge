@@ -155,10 +155,24 @@ internal class HallsForgeTextureUploadWorker(
             }
             // Persist the ImageKit receipt before continuing. DELETING is
             // preserved by the store, so a concurrent removal can clean this file.
-            HallsForgeTextureStore.setCloudSyncState(
-                applicationContext, textureId, "SYNCING_CATALOGUE", 100,
-                fileId = upload.getString("fileId"), url = upload.getString("url"),
-            )
+            try {
+                HallsForgeTextureStore.setCloudSyncState(
+                    applicationContext, textureId, "SYNCING_CATALOGUE", 100,
+                    fileId = upload.getString("fileId"), url = upload.getString("url"),
+                )
+            } catch (_: Exception) {
+                // The user may have removed the local record between the check
+                // above and receipt persistence. Do not leave its upload orphaned.
+                requestJson(
+                    "DELETE",
+                    gateway + "/v1/textures/delete",
+                    JSONObject()
+                        .put("id", texture.id)
+                        .put("folder_name", texture.folderName)
+                        .put("file_id", upload.getString("fileId")),
+                )
+                return@withContext Result.success()
+            }
             val afterReceipt = HallsForgeTextureStore.list(applicationContext).firstOrNull { it.id == textureId }
             if (afterReceipt == null || afterReceipt.cloudStatus == "DELETING") {
                 requestJson(
