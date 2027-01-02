@@ -61,6 +61,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -1202,18 +1204,27 @@ private fun TextureSourceFilePickerDialog(
         }
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = TexturePanel,
-        title = {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Choose textures", color = TextureBright, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text("HALLSFORGE FILE PICKER  ·  $folderName", color = TextureAccent, fontSize = 8.sp)
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().background(TexturePanel).padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Choose textures", color = TextureBright, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                    Text("HALLSFORGE FILE PICKER  ·  $folderName", color = TextureAccent, fontSize = 9.sp)
+                }
+                TextButton(onClick = onDismiss) { Text("CLOSE", color = TextureMuted) }
             }
-        },
-        text = {
             Column(
-                modifier = Modifier.fillMaxWidth().height(440.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (!hasAccess) {
@@ -1316,19 +1327,24 @@ private fun TextureSourceFilePickerDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = selected.isNotEmpty() && hasAccess,
-                onClick = { onImport(selected.toList()) },
-            ) { Text("ADD ${selected.size} TO LIBRARY", color = TextureAccent) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("CANCEL", color = TextureMuted) }
-        },
-    )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    Text("CANCEL", color = TextureMuted)
+                }
+                TextButton(
+                    enabled = selected.isNotEmpty() && hasAccess,
+                    onClick = { onImport(selected.toList()) },
+                    modifier = Modifier.weight(1f),
+                ) { Text("ADD ${selected.size} TO LIBRARY", color = TextureAccent) }
+            }
+        }
+    }
 }
-
 @Composable
 private fun TextureSourceThumbnail(uri: Uri, modifier: Modifier = Modifier) {
     val context = LocalContext.current
