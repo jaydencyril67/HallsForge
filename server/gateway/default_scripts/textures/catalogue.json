@@ -201,24 +201,6 @@
       "updated_at": "2027-01-02T15:45:23.528499+00:00"
     },
     {
-      "id": "d3793be046fc42be82950103c5e7a0a1",
-      "name": "1Ao",
-      "file_name": "texture.jpg",
-      "mime_type": "image/jpeg",
-      "size_bytes": 260952,
-      "width_px": 962,
-      "height_px": 962,
-      "sha256": "1889d62a68bcafccd81f13a3b4dc146d1a61133ef02f2eb4acd0cff6d6181603",
-      "folder_name": "METAL",
-      "map_group": "METAL",
-      "map_type": "Ambient Occlusion/AO",
-      "enabled_for_use": true,
-      "provider": "imagekit",
-      "file_id": "6b391b92ead997d09ae60a1c",
-      "url": "https://ik.imagekit.io/y65axlzrt/HallsForge/Textures/METAL/d3793be046fc42be82950103c5e7a0a1.jpg",
-      "updated_at": "2027-01-02T15:45:23.638402+00:00"
-    },
-    {
       "id": "18f22ea55e5f4fc7bd8546f9b318e1cd",
       "name": "1Displacement",
       "file_name": "texture.jpg",
