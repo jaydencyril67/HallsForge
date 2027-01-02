@@ -144,9 +144,25 @@ async def texture_upload_complete(payload: TextureCompletion):
     file_data = verified.json()
     expected_name = payload.id + { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" }[payload.mime_type]
     expected_path = "/HallsForge/Textures/" + payload.folder_name + "/" + expected_name
-    if (file_data.get("url") != payload.url or int(file_data.get("size") or 0) != payload.size_bytes
-            or file_data.get("name") != expected_name or file_data.get("filePath") != expected_path):
-        raise HTTPException(422, "ImageKit file details do not match the expected texture ID, path or local record.")
+    mismatches = []
+    if file_data.get("url") != payload.url:
+        mismatches.append("URL")
+    try:
+        remote_size = int(file_data.get("size") or 0)
+    except (TypeError, ValueError):
+        remote_size = -1
+    if remote_size != payload.size_bytes:
+        mismatches.append("file size")
+    if file_data.get("name") != expected_name:
+        mismatches.append("uploaded filename")
+    if file_data.get("filePath") != expected_path:
+        mismatches.append("folder path")
+    if mismatches:
+        raise HTTPException(
+            422,
+            "ImageKit verification mismatch: " + ", ".join(mismatches)
+            + ". Expected filename " + expected_name + " in " + expected_path + ".",
+        )
     record = {
         "id": payload.id,
         "name": payload.name,
