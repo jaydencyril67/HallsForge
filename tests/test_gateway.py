@@ -144,6 +144,59 @@ def test_job_submission_dispatches_and_returns_matching_run(monkeypatch):
     assert any(method == "POST" for method, _, _ in calls)
 
 
+def test_textured_job_dispatches_only_validated_imagekit_ids(monkeypatch):
+    job_id = "c" * 32
+    texture_id = "d" * 32
+    captured = {}
+
+    async def fake_validate(ids):
+        assert ids == [texture_id]
+
+    async def fake_github(method, path, **kwargs):
+        captured.update(method=method, path=path, kwargs=kwargs)
+        return FakeResponse(204, {})
+
+    async def fake_limits(rate_key, received_job_id):
+        return None
+
+    async def fake_find(received_job_id, rate_key):
+        return 76543
+
+    monkeypatch.setattr(gateway, "validate_texture_selection", fake_validate)
+    monkeypatch.setattr(gateway, "_github", fake_github)
+    monkeypatch.setattr(gateway, "_enforce_submission_limits", fake_limits)
+    monkeypatch.setattr(gateway, "_find_run", fake_find)
+    response = client.post(
+        "/v1/jobs",
+        json={
+            "job_id": job_id,
+            "script": "print('textured')",
+            "texture_mode": "TEXTURED",
+            "texture_ids": [texture_id],
+        },
+        headers={"CF-Connecting-IP": "203.0.113.8"},
+    )
+    assert response.status_code == 200
+    assert response.json()["run_id"] == 76543
+    inputs = captured["kwargs"]["json"]["inputs"]
+    assert inputs["texture_mode"] == "TEXTURED"
+    assert inputs["texture_ids"] == '["' + texture_id + '"]'
+
+
+def test_textured_job_requires_at_least_one_imagekit_texture_id():
+    response = client.post(
+        "/v1/jobs",
+        json={
+            "job_id": "e" * 32,
+            "script": "print('missing textures')",
+            "texture_mode": "TEXTURED",
+            "texture_ids": [],
+        },
+        headers={"CF-Connecting-IP": "203.0.113.8"},
+    )
+    assert response.status_code == 422
+
+
 def test_retried_job_submission_returns_existing_run_without_dispatch(monkeypatch):
     job_id = "9" * 32
     recent_runs = [_run(job_id, _client_key(), run_id=45678)]
