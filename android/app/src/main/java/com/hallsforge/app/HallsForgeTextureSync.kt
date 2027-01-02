@@ -54,6 +54,56 @@ internal object HallsForgeTextureSync {
             it.cloudStatus != "SYNCED"
         }.forEach { enqueue(context, it.id, gatewayUrl) }
     }
+
+    /**
+     * Mark first, then remove the remote file and local bytes. A worker already
+     * uploading observes DELETING after its upload and removes that late file.
+     */
+    fun deleteTexture(context: Context, texture: HallsForgeTexture, gatewayUrl: String): Boolean {
+        HallsForgeTextureStore.setCloudSyncState(context, texture.id, "DELETING")
+        val current = HallsForgeTextureStore.list(context).firstOrNull { it.id == texture.id }
+        val fileId = current?.imageKitFileId ?: texture.imageKitFileId
+        val hasRemoteFile = !fileId.isNullOrBlank()
+        if (hasRemoteFile) {
+            val endpoint = gatewayUrl.trimEnd('/')
+            require(endpoint.startsWith("https://")) { "A secure HallsForge gateway URL is required to delete uploaded textures." }
+            requestJson(
+                "DELETE",
+                endpoint + "/v1/textures/delete",
+                JSONObject()
+                    .put("id", texture.id)
+                    .put("folder_name", texture.folderName)
+                    .put("file_id", fileId),
+            )
+        }
+        HallsForgeTextureStore.delete(context, texture.id)
+        return hasRemoteFile
+    }
+
+    private fun requestJson(method: String, endpoint: String, body: JSONObject?): JSONObject {
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection)
+        connection.requestMethod = method
+        connection.connectTimeout = 20_000
+        connection.readTimeout = 30_000
+        connection.setRequestProperty("Accept", "application/json")
+        if (body != null) {
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        }
+        try {
+            val code = connection.responseCode
+            val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                val detail = runCatching { JSONObject(response).optString("detail") }.getOrNull().orEmpty()
+                throw IllegalStateException(detail.ifBlank { "ImageKit texture deletion failed (" + code + ")." })
+            }
+            return if (response.isBlank()) JSONObject() else JSONObject(response)
+        } finally {
+            connection.disconnect()
+        }
+    }
 }
 
 internal class HallsForgeTextureUploadWorker(
@@ -66,7 +116,8 @@ internal class HallsForgeTextureUploadWorker(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         if (textureId.isBlank() || gateway.isBlank()) return@withContext Result.failure()
         val texture = HallsForgeTextureStore.list(applicationContext).firstOrNull { it.id == textureId }
-            ?: return@withContext Result.failure()
+            ?: return@withContext Result.success()
+        if (texture.cloudStatus == "DELETING") return@withContext Result.success()
         if (texture.cloudStatus == "SYNCED") return@withContext Result.success()
         try {
             HallsForgeTextureStore.setCloudSyncState(applicationContext, textureId, "UPLOADING", 0)
@@ -84,6 +135,18 @@ internal class HallsForgeTextureUploadWorker(
                     auth.getLong("expire"),
                     auth.getString("publicKey"),
                 )
+            }
+            val latest = HallsForgeTextureStore.list(applicationContext).firstOrNull { it.id == textureId }
+            if (latest == null || latest.cloudStatus == "DELETING") {
+                requestJson(
+                    "DELETE",
+                    gateway + "/v1/textures/delete",
+                    JSONObject()
+                        .put("id", texture.id)
+                        .put("folder_name", texture.folderName)
+                        .put("file_id", upload.getString("fileId")),
+                )
+                return@withContext Result.success()
             }
             HallsForgeTextureStore.setCloudSyncState(
                 applicationContext, textureId, "SYNCING_CATALOGUE", 100,
