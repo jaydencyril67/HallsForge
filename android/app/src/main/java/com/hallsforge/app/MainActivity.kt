@@ -399,8 +399,11 @@ private fun HallsForgeApp() {
                     generationId = id
                     jobId = id
                     generationRuns = generationRuns + GenerationRunUiState(
-                        jobId = id, name = "Asset generation", script = submittedScript,
-                        status = "Submitting", stage = "Sending generation request",
+                        jobId = id,
+                        name = "Generation " + (generationRuns.size + 1).toString().padStart(2, '0'),
+                        script = submittedScript,
+                        status = "Submitting",
+                        stage = "Sending generation request",
                     )
                     selectedGenerationId = id
                     val runId = withContext(Dispatchers.IO) {
@@ -1213,7 +1216,7 @@ private fun ForgeSidebar(
                     fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
                     modifier = Modifier.padding(start = 4.dp, bottom = 5.dp),
                 )
-                generationRuns.forEach { run ->
+                generationRuns.asReversed().forEach { run ->
                     ForgeGenerationNavItem(
                         run = run,
                         selected = selectedGenerationId == run.jobId && active == ForgeScreen.GENERATING && !librarySelected && !assetsSelected && !texturesSelected,
