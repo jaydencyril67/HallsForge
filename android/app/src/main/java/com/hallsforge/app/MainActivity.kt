@@ -1988,14 +1988,17 @@ private fun ExportScreen(
         exportMessage?.let {
             Text(it, color = if (exported) Success else Failure, fontSize = 10.sp, lineHeight = 14.sp)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             GlassActionButton(
                 text = when { exporting -> "Saving…"; exported -> "Saved"; else -> "Save GLB" },
-                modifier = Modifier.weight(1.2f),
+                modifier = Modifier.weight(1f),
                 enabled = !exporting && !exported && previewFile?.isFile == true && assetName.isNotBlank(),
                 onClick = onDownload,
             )
-            GhostActionButton("New asset", Modifier.weight(0.8f), onNewAsset)
+            GhostActionButton("New asset", Modifier.weight(1f), onNewAsset)
         }
     }
 }
