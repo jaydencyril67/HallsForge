@@ -33,6 +33,7 @@ REPOSITORY = os.getenv("HALLSFORGE_REPOSITORY", "jaydencyril67/HallsForge")
 WORKFLOW = "generate-asset.yml"
 MAX_SCRIPT_BYTES = 1024 * 1024
 MAX_ACTIVE_GENERATIONS = 10
+DIRECT_DISPATCH_SCRIPT_BYTES = 48 * 1024
 MAX_GLB_BYTES = 50 * 1024 * 1024
 MAX_ARTIFACT_ARCHIVE_BYTES = 100 * 1024 * 1024
 MAX_LOG_ARCHIVE_BYTES = 25 * 1024 * 1024
@@ -180,18 +181,24 @@ async def create_job(payload: JobRequest, request: Request):
                     "All 10 generation slots are occupied. Wait for one or more generations to finish, then try again.",
                 )
 
-            # workflow_dispatch inputs are too small for a 1 MB source script.
-            # Store the UTF-8 source as a Git blob and dispatch only its SHA.
-            blob = await _github(
-                "POST", "/git/blobs",
-                json={
-                    "content": base64.b64encode(payload.script.encode("utf-8")).decode("ascii"),
-                    "encoding": "base64",
-                },
-            )
-            script_blob_sha = str(blob.json().get("sha", ""))
-            if not re.fullmatch(r"[0-9a-f]{40}", script_blob_sha):
-                raise HTTPException(502, "GitHub did not return a valid source-script reference.")
+            # Keep small scripts on the original dispatch path. Larger sources use
+            # a Git blob because workflow_dispatch inputs cannot carry a 1 MB script.
+            script_input = {}
+            script_bytes = payload.script.encode("utf-8")
+            if len(script_bytes) <= DIRECT_DISPATCH_SCRIPT_BYTES:
+                script_input["script"] = payload.script
+            else:
+                blob = await _github(
+                    "POST", "/git/blobs",
+                    json={
+                        "content": base64.b64encode(script_bytes).decode("ascii"),
+                        "encoding": "base64",
+                    },
+                )
+                script_blob_sha = str(blob.json().get("sha", ""))
+                if not re.fullmatch(r"[0-9a-f]{40}", script_blob_sha):
+                    raise HTTPException(502, "GitHub did not return a valid source-script reference.")
+                script_input["script_blob_sha"] = script_blob_sha
 
             await _github(
                 "POST", "/actions/workflows/" + WORKFLOW + "/dispatches",
@@ -199,7 +206,7 @@ async def create_job(payload: JobRequest, request: Request):
                     "ref": "main",
                     "inputs": {
                         "job_id": payload.job_id,
-                        "script_blob_sha": script_blob_sha,
+                        **script_input,
                         "texture_mode": texture_mode,
                         "texture_ids": json.dumps(texture_ids, separators=(",", ":")),
                     },
