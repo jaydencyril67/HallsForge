@@ -84,7 +84,7 @@ internal data class HallsForgeTexture(
     val heightPx: Int,
     val createdAtMillis: Long,
     val sha256: String,
-    val mapGroup: String,
+    val folderName: String,
     val mapType: String,
     val enabledForUse: Boolean,
     val cloudStatus: String = "PENDING",
@@ -112,6 +112,64 @@ internal object HallsForgeTextureStore {
     private val idPattern = Regex("^[a-f0-9]{32}$")
 
     private data class ImageInfo(val mimeType: String, val width: Int, val height: Int)
+    private const val FOLDERS_FILE = "folders.json"
+
+    fun listFolders(context: Context): List<String> {
+        val storageRoot = root(context)
+        if (!storageRoot.exists()) return emptyList()
+        val saved = runCatching {
+            val file = File(storageRoot, FOLDERS_FILE)
+            if (!file.isFile) emptyList() else {
+                val array = org.json.JSONArray(file.readText(Charsets.UTF_8))
+                (0 until array.length()).mapNotNull { index ->
+                    array.optString(index).takeIf { it.isNotBlank() }
+                }
+            }
+        }.getOrDefault(emptyList())
+        val discovered = list(context).map { it.folderName }
+        return (saved + discovered).map { cleanFolderName(it) }
+            .distinctBy { it.lowercase(Locale.ROOT) }.sorted()
+    }
+
+    fun createFolder(context: Context, value: String): String {
+        val name = cleanFolderName(value)
+        val current = listFolders(context)
+        require(current.none { it.equals(name, ignoreCase = true) }) {
+            "A folder named $name already exists."
+        }
+        val storageRoot = root(context)
+        if (!storageRoot.exists() && !storageRoot.mkdirs()) {
+            throw IllegalStateException("Could not create the texture library storage.")
+        }
+        val destination = File(storageRoot, FOLDERS_FILE)
+        val temporary = File(storageRoot, FOLDERS_FILE + ".part")
+        val updated = (current + name).distinctBy { it.lowercase(Locale.ROOT) }.sorted()
+        FileOutputStream(temporary).use { output ->
+            output.write(org.json.JSONArray(updated).toString().toByteArray(Charsets.UTF_8))
+            output.fd.sync()
+        }
+        try {
+            try {
+                Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (exception: Exception) {
+            temporary.delete()
+            throw IllegalStateException("Could not save the texture folder.", exception)
+        }
+        return name
+    }
+
+    private fun cleanFolderName(value: String): String {
+        val normalized = value.trim().replace(Regex("\\s+"), " ").uppercase(Locale.ROOT)
+        require(normalized.isNotBlank()) { "Enter a folder name." }
+        require(normalized.length <= 60) { "Folder names must be 60 characters or fewer." }
+        require(Regex("^[A-Z0-9][A-Z0-9 _-]*$").matches(normalized)) {
+            "Use letters, numbers, spaces, underscores or hyphens in folder names."
+        }
+        return normalized
+    }
 
     fun list(context: Context): List<HallsForgeTexture> {
         val root = root(context)
@@ -122,7 +180,11 @@ internal object HallsForgeTextureStore {
             ?: emptyList()
     }
 
-    fun importTexture(context: Context, uri: Uri): HallsForgeTextureImportResult {
+    fun importTexture(context: Context, uri: Uri, folderName: String): HallsForgeTextureImportResult {
+        val assignedFolder = cleanFolderName(folderName)
+        require(listFolders(context).any { it.equals(assignedFolder, ignoreCase = true) }) {
+            "Create or select a texture folder before importing images."
+        }
         val root = root(context)
         if (!root.exists() && !root.mkdirs()) {
             throw IllegalStateException("Could not create the HallsForge texture library.")
@@ -167,7 +229,9 @@ internal object HallsForgeTextureStore {
                     "0123456789abcdef"[value and 0x0f].toString()
             }
 
-            val duplicate = list(context).firstOrNull { it.sha256 == hash }
+            val duplicate = list(context).firstOrNull {
+                it.sha256 == hash && it.folderName.equals(assignedFolder, ignoreCase = true)
+            }
             if (duplicate != null) {
                 directory.deleteRecursively()
                 return HallsForgeTextureImportResult(duplicate, true)
@@ -175,7 +239,7 @@ internal object HallsForgeTextureStore {
 
             val originalName = displayName(context, uri)
             val cleanName = cleanName(originalName)
-            val classification = inferClassification(cleanName)
+            val mapType = inferMapType(cleanName)
             val extension = when (imageInfo.mimeType) {
                 "image/jpeg" -> "jpg"
                 "image/png" -> "png"
@@ -199,8 +263,9 @@ internal object HallsForgeTextureStore {
                 .put("size_bytes", destination.length())
                 .put("created_at", createdAt)
                 .put("sha256", hash)
-                .put("map_group", classification.first)
-                .put("map_type", classification.second)
+                .put("folder_name", assignedFolder)
+                .put("map_group", assignedFolder)
+                .put("map_type", mapType)
                 .put("enabled_for_use", true)
             writeMetadata(directory, metadata)
 
@@ -342,7 +407,7 @@ internal object HallsForgeTextureStore {
             heightPx = height,
             createdAtMillis = metadata.optLong("created_at", directory.lastModified()),
             sha256 = metadata.optString("sha256"),
-            mapGroup = cleanGroup(metadata.optString("map_group", "Unassigned")),
+            folderName = cleanFolderName(metadata.optString("folder_name", metadata.optString("map_group", "UNASSIGNED"))),
             mapType = mapType,
             enabledForUse = metadata.optBoolean("enabled_for_use", true),
             cloudStatus = metadata.optString("cloud_status", "PENDING"),
@@ -387,13 +452,12 @@ internal object HallsForgeTextureStore {
      * Classify imported images into the six supported PBR map roles only.
      * Matching uses complete filename tokens to avoid accidental substring hits.
      */
-    private fun inferClassification(name: String): Pair<String, String> {
+    private fun inferMapType(name: String): String {
         val stem = name.replace(Regex("(?i)\\.(jpg|jpeg|png|webp)$"), "")
         val normalized = stem.lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9]+"), "_")
             .trim('_')
         val tokens = normalized.split('_').filter { it.isNotBlank() }
-
         val rules = listOf(
             "Normal" to listOf("normal", "opengl_normal", "normal_opengl", "normal_gl"),
             "Displacement" to listOf("displacement", "height"),
@@ -402,26 +466,12 @@ internal object HallsForgeTextureStore {
             "Roughness" to listOf("roughness", "rough"),
             "Ambient Occlusion/AO" to listOf("ambient_occlusion", "ambientocclusion", "occlusion", "ao"),
         )
-        val match = rules.firstNotNullOfOrNull { (role, keywords) ->
+        return rules.firstNotNullOfOrNull { (role, keywords) ->
             keywords.firstOrNull { keyword ->
                 val parts = keyword.split('_')
                 tokens.windowed(parts.size).any { it == parts }
-            }?.let { role to it }
-        }
-        val mapType = match?.first ?: "Albedo/Base Color"
-        val keyword = match?.second
-        val groupTokens = if (keyword == null) tokens else {
-            val parts = keyword.split('_')
-            val index = tokens.windowed(parts.size).indexOfFirst { it == parts }
-            if (index >= 0) tokens.filterIndexed { i, _ -> i !in index until index + parts.size } else tokens
-        }
-        val cleanedGroupTokens = when (mapType) {
-            "Normal" -> groupTokens.filterNot { it in setOf("opengl", "gl") }
-            "Ambient Occlusion/AO" -> groupTokens.filterNot { it == "ao" }
-            else -> groupTokens
-        }
-        val group = cleanedGroupTokens.joinToString(" ").ifBlank { "Unassigned" }
-        return cleanGroup(group) to mapType
+            }?.let { role }
+        } ?: "Albedo/Base Color"
     }
 
     private fun canonicalMapType(value: String): String {
@@ -446,9 +496,6 @@ internal object HallsForgeTextureStore {
             .replace(Regex("(?i)\\.(jpg|jpeg|png|webp)$"), "")
             .take(80)
             .ifBlank { "HallsForge Texture" }
-
-    private fun cleanGroup(value: String): String =
-        value.trim().replace(Regex("\\s+"), " ").take(60).ifBlank { "Unassigned" }
 
     private fun requireValidId(id: String) {
         require(idPattern.matches(id)) { "Invalid HallsForge texture identifier." }
