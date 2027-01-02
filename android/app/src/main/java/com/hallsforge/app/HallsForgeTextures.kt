@@ -423,29 +423,33 @@ internal object HallsForgeTextureStore {
     }
 
     /**
-     * Classify imported images into the six supported PBR map roles only.
-     * Matching uses complete filename tokens to avoid accidental substring hits.
+     * Infer the PBR role from keywords anywhere in the filename.
+     * Matching is case-insensitive and ignores separators, so names such as
+     * 1hDisplacement, Displacement01 and Vdisplacement9 are all recognized.
      */
     private fun inferMapType(name: String): String {
         val stem = name.replace(Regex("(?i)\\.(jpg|jpeg|png|webp)$"), "")
-        val normalized = stem.lowercase(Locale.ROOT)
-            .replace(Regex("[^a-z0-9]+"), "_")
-            .trim('_')
-        val tokens = normalized.split('_').filter { it.isNotBlank() }
+        val compact = stem.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
         val rules = listOf(
-            "Normal" to listOf("normal", "opengl_normal", "normal_opengl", "normal_gl"),
+            "Normal" to listOf("normal"),
             "Displacement" to listOf("displacement", "height"),
-            "Albedo/Base Color" to listOf("albedo", "basecolor", "base_color", "diffuse", "color", "colour"),
+            "Albedo/Base Color" to listOf("albedo", "basecolor", "diffuse", "color", "colour"),
             "Metallic" to listOf("metallic", "metalness", "metal"),
             "Roughness" to listOf("roughness", "rough"),
-            "Ambient Occlusion/AO" to listOf("ambient_occlusion", "ambientocclusion", "occlusion", "ao"),
+            "Ambient Occlusion/AO" to listOf("ambientocclusion", "occlusion"),
         )
-        return rules.firstNotNullOfOrNull { (role, keywords) ->
-            keywords.firstOrNull { keyword ->
-                val parts = keyword.split('_')
-                tokens.windowed(parts.size).any { it == parts }
-            }?.let { role }
-        } ?: "Albedo/Base Color"
+        rules.firstOrNull { (_, keywords) -> keywords.any(compact::contains) }?.let {
+            return it.first
+        }
+
+        // Treat AO as an abbreviation when separated by punctuation or digits,
+        // without matching unrelated words that merely contain the letters "ao".
+        val aoPattern = Regex("(^|[^a-z])ao([^a-z]|$)", RegexOption.IGNORE_CASE)
+        return if (aoPattern.containsMatchIn(stem)) {
+            "Ambient Occlusion/AO"
+        } else {
+            "Albedo/Base Color"
+        }
     }
 
     private fun canonicalMapType(value: String): String {
