@@ -44,7 +44,7 @@ internal object HallsForgeTextureSync {
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             "hallsforge-texture-" + textureId,
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             request,
         )
     }
@@ -71,12 +71,20 @@ internal class HallsForgeTextureUploadWorker(
         try {
             HallsForgeTextureStore.setCloudSyncState(applicationContext, textureId, "UPLOADING", 0)
             setForeground(createForeground(texture, "Preparing " + texture.name, 0))
-            val auth = requestJson("GET", gateway + "/v1/textures/upload-auth", null)
-            val token = auth.getString("token")
-            val signature = auth.getString("signature")
-            val expire = auth.getLong("expire")
-            val publicKey = auth.getString("publicKey")
-            val upload = uploadToImageKit(texture, token, signature, expire, publicKey)
+            val upload = if (!texture.imageKitFileId.isNullOrBlank() && !texture.imageKitUrl.isNullOrBlank()) {
+                JSONObject()
+                    .put("fileId", texture.imageKitFileId)
+                    .put("url", texture.imageKitUrl)
+            } else {
+                val auth = requestJson("GET", gateway + "/v1/textures/upload-auth", null)
+                uploadToImageKit(
+                    texture,
+                    auth.getString("token"),
+                    auth.getString("signature"),
+                    auth.getLong("expire"),
+                    auth.getString("publicKey"),
+                )
+            }
             HallsForgeTextureStore.setCloudSyncState(
                 applicationContext, textureId, "SYNCING_CATALOGUE", 100,
                 fileId = upload.getString("fileId"), url = upload.getString("url"),
