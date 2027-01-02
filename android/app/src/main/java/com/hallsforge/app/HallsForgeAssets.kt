@@ -82,7 +82,7 @@ internal data class HallsForgeSavedAsset(
 internal object HallsForgeAssetStore {
     private const val ROOT = "hallsforge_assets"
     private const val MAX_GLB_BYTES = 50L * 1024L * 1024L
-    private const val MAX_SCRIPT_BYTES = 48 * 1024
+    private const val MAX_SCRIPT_BYTES = 1024 * 1024
     private val idPattern = Regex("^[a-f0-9]{32}$")
 
     fun list(context: Context): List<HallsForgeSavedAsset> {
@@ -139,7 +139,7 @@ internal object HallsForgeAssetStore {
         require(source.isFile) { "The generated GLB could not be found." }
         validateGlb(source)
         require(sourceScript.toByteArray(Charsets.UTF_8).size <= MAX_SCRIPT_BYTES) {
-            "The source script exceeds the 48 KB storage limit."
+            "The source script exceeds the 1 MB storage limit."
         }
 
         val root = root(context)
