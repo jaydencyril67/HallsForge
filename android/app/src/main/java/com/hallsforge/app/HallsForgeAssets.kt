@@ -1,6 +1,9 @@
 package com.hallsforge.app
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,12 +35,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,6 +60,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal data class HallsForgeSavedAsset(
     val id: String,
@@ -64,6 +72,7 @@ internal data class HallsForgeSavedAsset(
     val jobId: String,
 ) {
     val sizeBytes: Long get() = file.length()
+    val thumbnailFile: File get() = File(file.parentFile, "thumbnail.jpg")
 }
 
 /**
@@ -177,6 +186,64 @@ internal object HallsForgeAssetStore {
             directory.deleteRecursively()
             throw exception
         }
+    }
+
+    /** Store a compact offline thumbnail captured from the same 3D renderer as the model preview. */
+    fun saveThumbnail(context: Context, id: String, bitmap: Bitmap): File {
+        requireValidId(id)
+        require(bitmap.width > 0 && bitmap.height > 0) { "The model preview image is empty." }
+
+        val directory = File(root(context), id)
+        val assetFile = File(directory, "asset.glb")
+        if (!directory.isDirectory || !assetFile.isFile ||
+            !directory.canonicalFile.parentFile.equals(root(context).canonicalFile)
+        ) {
+            throw IllegalStateException("The saved asset folder could not be verified.")
+        }
+
+        val destination = File(directory, "thumbnail.jpg")
+        val temporary = File(directory, "thumbnail.jpg.part")
+        val maxDimension = 640
+        val scale = minOf(1.0, maxDimension.toDouble() / maxOf(bitmap.width, bitmap.height))
+        val outputBitmap = if (scale < 1.0) {
+            Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * scale).toInt().coerceAtLeast(1),
+                (bitmap.height * scale).toInt().coerceAtLeast(1),
+                true,
+            )
+        } else bitmap
+
+        try {
+            val compressed = FileOutputStream(temporary).use { output ->
+                val result = outputBitmap.compress(Bitmap.CompressFormat.JPEG, 86, output)
+                output.fd.sync()
+                result
+            }
+            require(compressed && temporary.length() in 1L..2_000_000L) {
+                "The model thumbnail could not be compressed."
+            }
+            try {
+                Files.move(
+                    temporary.toPath(),
+                    destination.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(
+                    temporary.toPath(),
+                    destination.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            }
+        } catch (exception: Exception) {
+            temporary.delete()
+            throw IllegalStateException("Could not save the model thumbnail.", exception)
+        } finally {
+            if (outputBitmap !== bitmap) outputBitmap.recycle()
+        }
+        return destination
     }
 
     fun rename(context: Context, id: String, name: String): HallsForgeSavedAsset {
@@ -497,6 +564,19 @@ private fun SavedAssetCard(
     onDelete: () -> Unit,
 ) {
     var menuExpanded by remember(asset.id) { mutableStateOf(false) }
+    val thumbnailFile = asset.thumbnailFile
+    val thumbnailImage by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        initialValue = null,
+        asset.id,
+        thumbnailFile.lastModified(),
+        thumbnailFile.length(),
+    ) {
+        value = withContext(Dispatchers.IO) {
+            if (thumbnailFile.isFile) {
+                BitmapFactory.decodeFile(thumbnailFile.absolutePath)?.asImageBitmap()
+            } else null
+        }
+    }
     Column(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
             .background(AssetsPanel).border(1.dp, AssetsLine, RoundedCornerShape(12.dp))
@@ -510,9 +590,18 @@ private fun SavedAssetCard(
                     .clickable(onClick = onOpen),
                 contentAlignment = Alignment.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("3D", color = AssetsAccent, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
-                    Text("OPEN MODEL", color = AssetsMuted, fontSize = 7.sp, fontWeight = FontWeight.SemiBold)
+                if (thumbnailImage != null) {
+                    Image(
+                        bitmap = thumbnailImage!!,
+                        contentDescription = asset.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)),
+                    )
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("3D", color = AssetsAccent, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
+                        Text("OPEN TO CREATE PREVIEW", color = AssetsMuted, fontSize = 7.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
             Box(modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)) {
