@@ -1702,7 +1702,8 @@ private fun ScriptFailureScreen(
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp)).background(Color(0xFF140B0B))
-                .border(1.dp, Color(0xFF462222), RoundedCornerShape(14.dp)).padding(13.dp),
+                .border(1.dp, Color(0xFF462222), RoundedCornerShape(14.dp))
+                .padding(13.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text("ERROR", color = Failure, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
