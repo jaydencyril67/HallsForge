@@ -129,7 +129,6 @@ def test_texture_library_groups_maps_and_builds_reusable_material(tmp_path):
             "sha256": hashlib.sha256(file.read_bytes()).hexdigest(),
             "map_group": "Oak",
             "map_type": map_type,
-            "normal_y": "directx" if name == "Oak Normal" else "opengl",
             "enabled": True,
         })
     manifest = {"schema_version": 1, "textures": assets}
