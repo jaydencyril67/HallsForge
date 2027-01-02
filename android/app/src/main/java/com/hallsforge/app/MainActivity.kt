@@ -111,16 +111,16 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 
-private val Ink = Color(0xFF030304)
-private val Panel = Color(0xFF101114)
-private val PanelInner = Color(0xFF090A0C)
-private val Accent = Color(0xFFD9DDE3)
-private val AccentSoft = Color(0xFFF4F6F8)
-private val Muted = Color(0xFF9B9DA5)
-private val Bright = Color(0xFFF3F4F6)
-private val Hairline = Color(0xFF292B31)
-private val Success = Color(0xFFD0D6DF)
-private val Warning = Color(0xFFB7BFCA)
+private val Ink = Color(0xFF000000)
+private val Panel = Color(0xFF17151E)
+private val PanelInner = Color(0xFF0D0C13)
+private val Accent = Color(0xFFB99AFF)
+private val AccentSoft = Color(0xFFE9DEFF)
+private val Muted = Color(0xFFA7A2B2)
+private val Bright = Color(0xFFF5F1FC)
+private val Hairline = Color(0xFF34303F)
+private val Success = Color(0xFF63D6A5)
+private val Warning = Color(0xFFFFC36B)
 private val Failure = Color(0xFFEF7777)
 private val StixFontFamily = FontFamily(Font(R.font.stix_two_text))
 private const val PREFS = "hallsforge_settings"
@@ -161,8 +161,8 @@ private data class BatchAssetUiState(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(3, 3, 4)
-        window.navigationBarColor = android.graphics.Color.rgb(3, 3, 4)
+        window.statusBarColor = android.graphics.Color.BLACK
+        window.navigationBarColor = android.graphics.Color.BLACK
         window.decorView.systemUiVisibility = 0
         setContent { HallsForgeApp() }
     }
