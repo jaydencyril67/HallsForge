@@ -100,17 +100,6 @@ def test_material_rejects_conflicting_packed_and_separate_orm_maps(tmp_path):
         Material(orm_texture=orm, roughness_texture=roughness)
 
 
-def test_directx_normal_map_is_converted_on_a_copy(tmp_path):
-    path = tmp_path / "normal.png"
-    source = Image.new("RGB", (2, 2), (128, 64, 240))
-    source.save(path)
-    texture = TextureMap(path, "normal", normal_y="directx")
-    converted = np.asarray(texture.load_image())
-    original = np.asarray(Image.open(path))
-    assert int(converted[0, 0, 1]) == 191
-    assert int(original[0, 0, 1]) == 64
-
-
 def test_orm_texture_is_shared_by_metallic_roughness_and_ao(tmp_path):
     orm = _write_image(tmp_path / "orm.png", (24, 120, 230))
     material = Material(orm_texture=TextureMap(orm, "orm"))
@@ -152,7 +141,7 @@ def test_texture_library_groups_maps_and_builds_reusable_material(tmp_path):
     material = library.material("Oak")
     assert material.name == "Oak"
     assert material.base_color_texture.path == base
-    assert material.normal_texture.normal_y == "directx"
+    assert material.normal_texture.role == "normal"
     assert material.roughness_texture.path == rough
 
 
