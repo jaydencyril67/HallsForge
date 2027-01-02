@@ -502,15 +502,17 @@ private fun HallsForgeApp() {
                         throw IllegalStateException("Generation timed out. Check the gateway service and try again.")
                     }
                 } catch (exception: Exception) {
-                    errorMessage = exception.message ?: "Something went wrong."
-                    stage = "Generation failed"
-                    progress = progress.coerceAtMost(96)
+                    val failureMessage = exception.message ?: "Something went wrong."
                     generationId?.let { failedId ->
                         updateGenerationRun(failedId) { it.copy(
                             status = "Failed", stage = "Generation failed",
-                            error = errorMessage,
+                            error = failureMessage,
                         ) }
-                        if (selectedGenerationId == failedId) screen = ForgeScreen.GENERATING
+                        if (selectedGenerationId == failedId) {
+                            errorMessage = failureMessage
+                            stage = "Generation failed"
+                            screen = ForgeScreen.GENERATING
+                        }
                     }
                 } finally {
                     busy = generationRuns.any {
