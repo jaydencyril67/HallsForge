@@ -302,7 +302,7 @@ private fun HallsForgeApp() {
                         HallsForgeTextureStore.list(context)
                     }
                     val imported = outcomes.mapNotNull { it.getOrNull() }
-                    imported.filter { !it.duplicate }.forEach {
+                    imported.filter { it.texture.cloudStatus != "SYNCED" }.forEach {
                         HallsForgeTextureSync.enqueue(context, it.texture.id, gatewayUrl)
                     }
                     val failures = outcomes.mapNotNull { it.exceptionOrNull() }
