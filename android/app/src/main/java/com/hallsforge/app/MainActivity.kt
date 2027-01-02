@@ -1141,7 +1141,7 @@ private fun HallsForgeApp() {
                                     ForgeScreen.GENERATING -> if (batchRunActive) {
                                         BatchGenerationScreen(
                                             jobs = batchJobs,
-                                            busy = batchJobs.any { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" },
+                                            busy = batchJobs.any { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" || it.status == "Saving" },
                                             onMyAssets = {
                                                 showAssets = true
                                                 showLibrary = false
