@@ -361,7 +361,7 @@ The 0.20.0 test suite also checks indexed surface sampling against exhaustive cl
     python examples/live_work.py --output artifacts/hallsforge-0.20.0-live-work.glb
     python benchmarks/geometry_benchmarks.py --output artifacts/hallsforge-0.20.0-benchmarks.json
 
-The automated checks run the Python suite, measure bevel/subdivision/voxel-remesh/GLB-export timing and memory at increasing mesh sizes, build the neutral-clay live-work GLB and editable `.hfp` project, and upload benchmark results. They also assemble and verify an Android debug APK.
+The automated checks run the Python suite, measure bevel/subdivision/voxel-remesh/GLB-export timing and memory at increasing mesh sizes, build the neutral-clay live-work GLB and editable `.hfp` project, and upload benchmark results.
 
 ## Dynamic script library
 
