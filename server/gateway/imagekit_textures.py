@@ -53,6 +53,7 @@ def _github_headers() -> dict[str, str]:
 class TextureDeletion(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    folder_name: str = Field(min_length=1, max_length=60, pattern=r"^[A-Z0-9][A-Z0-9_-]*$")
     file_id: str = Field(min_length=1, max_length=200)
 
 
@@ -202,25 +203,34 @@ async def validate_texture_selection(texture_ids: list[str]) -> None:
 
 @router.delete("/delete")
 async def texture_delete(payload: TextureDeletion):
-    """Delete an owned ImageKit file and remove its authoritative catalogue entry."""
+    """Delete only an ImageKit file whose path is bound to this HallsForge texture ID."""
     _, private, _ = _config()
     auth = (private, "")
+    expected_prefix = "/HallsForge/Textures/" + payload.folder_name + "/"
+    expected_name = re.compile(r"^" + re.escape(payload.id) + r"\\.(jpg|png|webp)$")
 
-    # The catalogue is the ownership boundary: clients cannot use this route
-    # to delete arbitrary files from the ImageKit account.
     for attempt in range(4):
         catalogue, sha = await _github_catalogue()
         records = catalogue["textures"]
         record = next((item for item in records if item.get("id") == payload.id), None)
-        if record is None:
-            return {"status": "not_found", "id": payload.id}
-        if record.get("file_id") != payload.file_id:
-            raise HTTPException(409, "The uploaded file does not match this texture's catalogue record.")
+        if record is not None:
+            if record.get("file_id") != payload.file_id or record.get("folder_name") != payload.folder_name:
+                raise HTTPException(409, "The uploaded file does not match this texture's catalogue record.")
 
         async with httpx.AsyncClient(timeout=25, auth=auth) as client:
-            deleted = await client.delete(f"{IMAGEKIT_API}/files/{quote(payload.file_id, safe='')}")
-        # A 404 means a previous attempt already removed the file. Continue
-        # with catalogue cleanup so retries are safe after partial failures.
+            verified = await client.get(f"{IMAGEKIT_API}/files/{quote(payload.file_id, safe='')}")
+            if verified.status_code == 200:
+                file_data = verified.json()
+                file_path = str(file_data.get("filePath") or "")
+                file_name = str(file_data.get("name") or "")
+                if not file_path.startswith(expected_prefix) or not expected_name.fullmatch(file_name) or not file_path.endswith("/" + file_name):
+                    raise HTTPException(403, "The ImageKit file is not owned by this HallsForge texture.")
+                deleted = await client.delete(f"{IMAGEKIT_API}/files/{quote(payload.file_id, safe='')}")
+            elif verified.status_code == 404:
+                deleted = verified
+            else:
+                raise HTTPException(502, "ImageKit could not verify the texture before deletion.")
+
         if deleted.status_code not in (200, 204, 404):
             raise HTTPException(502, "ImageKit could not delete the uploaded texture. The local copy was kept.")
 
