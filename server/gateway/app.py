@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 from importlib.metadata import version as package_version
 import json
 import logging
@@ -30,7 +31,8 @@ except ImportError:
 GITHUB_API = "https://api.github.com"
 REPOSITORY = os.getenv("HALLSFORGE_REPOSITORY", "jaydencyril67/HallsForge")
 WORKFLOW = "generate-asset.yml"
-MAX_SCRIPT_BYTES = 48 * 1024
+MAX_SCRIPT_BYTES = 1024 * 1024
+MAX_ACTIVE_GENERATIONS = 10
 MAX_GLB_BYTES = 50 * 1024 * 1024
 MAX_ARTIFACT_ARCHIVE_BYTES = 100 * 1024 * 1024
 MAX_LOG_ARCHIVE_BYTES = 25 * 1024 * 1024
@@ -145,7 +147,7 @@ async def create_job(payload: JobRequest, request: Request):
     if not payload.script.strip():
         raise HTTPException(422, "The generation script is empty.")
     if len(payload.script.encode("utf-8")) > MAX_SCRIPT_BYTES:
-        raise HTTPException(413, "The script exceeds the 48 KB limit.")
+        raise HTTPException(413, "The script exceeds the 1 MB limit.")
 
     texture_mode = payload.texture_mode.strip().upper()
     if texture_mode not in {"TEXTURED", "TEXTURELESS"}:
@@ -159,19 +161,45 @@ async def create_job(payload: JobRequest, request: Request):
     if texture_mode == "TEXTURED":
         await validate_texture_selection(texture_ids)
 
-    # Keep dispatch idempotent and serialize check+dispatch to prevent duplicate jobs.
+    # Keep capacity check + dispatch atomic within this gateway process. Completed
+    # workflows immediately release a slot; queued and in-progress workflows occupy one.
     async with _submission_lock:
         existing_run_id = await _existing_run(payload.job_id)
         if existing_run_id:
             run_id = existing_run_id
         else:
+            active = sum(
+                1 for run in await _workflow_runs()
+                if str(run.get("status", "")).lower() in {
+                    "queued", "in_progress", "waiting", "requested", "pending"
+                }
+            )
+            if active >= MAX_ACTIVE_GENERATIONS:
+                raise HTTPException(
+                    429,
+                    "All 10 generation slots are occupied. Wait for one or more generations to finish, then try again.",
+                )
+
+            # workflow_dispatch inputs are too small for a 1 MB source script.
+            # Store the UTF-8 source as a Git blob and dispatch only its SHA.
+            blob = await _github(
+                "POST", "/git/blobs",
+                json={
+                    "content": base64.b64encode(payload.script.encode("utf-8")).decode("ascii"),
+                    "encoding": "base64",
+                },
+            )
+            script_blob_sha = str(blob.json().get("sha", ""))
+            if not re.fullmatch(r"[0-9a-f]{40}", script_blob_sha):
+                raise HTTPException(502, "GitHub did not return a valid source-script reference.")
+
             await _github(
                 "POST", "/actions/workflows/" + WORKFLOW + "/dispatches",
                 json={
                     "ref": "main",
                     "inputs": {
                         "job_id": payload.job_id,
-                        "script": payload.script,
+                        "script_blob_sha": script_blob_sha,
                         "texture_mode": texture_mode,
                         "texture_ids": json.dumps(texture_ids, separators=(",", ":")),
                     },
