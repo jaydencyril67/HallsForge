@@ -201,24 +201,6 @@
       "updated_at": "2027-01-02T15:45:23.528499+00:00"
     },
     {
-      "id": "18f22ea55e5f4fc7bd8546f9b318e1cd",
-      "name": "1Displacement",
-      "file_name": "texture.jpg",
-      "mime_type": "image/jpeg",
-      "size_bytes": 252489,
-      "width_px": 1024,
-      "height_px": 1024,
-      "sha256": "203df05941ca752b1fd857fe23a97e8aec3d4fda32977c6c3fc9f48750af4486",
-      "folder_name": "METAL",
-      "map_group": "METAL",
-      "map_type": "Displacement",
-      "enabled_for_use": true,
-      "provider": "imagekit",
-      "file_id": "6b391b93ead997d09ae60b28",
-      "url": "https://ik.imagekit.io/y65axlzrt/HallsForge/Textures/METAL/18f22ea55e5f4fc7bd8546f9b318e1cd.jpg",
-      "updated_at": "2027-01-02T15:45:25.238534+00:00"
-    },
-    {
       "id": "fba0349fd319431484e78e18b7b05f11",
       "name": "1Normal",
       "file_name": "texture.jpg",
