@@ -235,6 +235,24 @@
       "file_id": "6b391b93ead997d09ae60b28",
       "url": "https://ik.imagekit.io/y65axlzrt/HallsForge/Textures/METAL/18f22ea55e5f4fc7bd8546f9b318e1cd.jpg",
       "updated_at": "2027-01-02T15:45:25.238534+00:00"
+    },
+    {
+      "id": "61c3c5b3d2af4d0e832a3f17870ac6b8",
+      "name": "1Albedo",
+      "file_name": "texture.jpg",
+      "mime_type": "image/jpeg",
+      "size_bytes": 254692,
+      "width_px": 962,
+      "height_px": 962,
+      "sha256": "fe8f783f05181335f96d1766ad3254ac3ec62ee4372623d988ba5bac90d08f48",
+      "folder_name": "METAL",
+      "map_group": "METAL",
+      "map_type": "Albedo/Base Color",
+      "enabled_for_use": true,
+      "provider": "imagekit",
+      "file_id": "6b391b93ead997d09ae60b14",
+      "url": "https://ik.imagekit.io/y65axlzrt/HallsForge/Textures/METAL/61c3c5b3d2af4d0e832a3f17870ac6b8.jpg",
+      "updated_at": "2027-01-02T15:45:25.637504+00:00"
     }
   ],
   "url_endpoint": "https://ik.imagekit.io/y65axlzrt"
