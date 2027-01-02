@@ -776,7 +776,7 @@ internal fun HallsForgeTexturesScreen(
             onDismissRequest = { deleting = null },
             containerColor = TexturePanel,
             title = { Text("Remove texture?", color = TextureBright) },
-            text = { Text("Remove " + texture.name + " and its stored image from this device?", color = TextureMuted) },
+            text = { Text("Permanently delete " + texture.name + " from this device and its uploaded ImageKit copy? If cloud deletion fails, the local copy will be kept.", color = TextureMuted) },
             confirmButton = {
                 TextButton(onClick = { onDelete(texture); deleting = null }) {
                     Text("REMOVE", color = Color(0xFFFF9A9A))
