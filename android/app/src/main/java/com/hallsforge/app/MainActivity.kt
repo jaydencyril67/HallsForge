@@ -596,9 +596,23 @@ private fun HallsForgeApp() {
         }
     }
 
+    fun clearCurrentAssetPreview() {
+        previewFile = null
+        assetId = null
+        assetName = "HallsForge Asset"
+        assetCreatedAtMillis = null
+        assetInspection = null
+        jobId = null
+        exported = false
+        exportMessage = null
+    }
+
     fun navigateTo(index: Int) {
         if (index !in 0..ForgeScreen.SCRIPT.ordinal) return
-        if (index == ForgeScreen.SCRIPT.ordinal) selectedGenerationId = null
+        if (index == ForgeScreen.SCRIPT.ordinal) {
+            selectedGenerationId = null
+            clearCurrentAssetPreview()
+        }
         screen = ForgeScreen.entries[index]
     }
 
@@ -664,6 +678,7 @@ private fun HallsForgeApp() {
                                 error = assetsError,
                                 notice = assetsNotice,
                                 onCreate = {
+                                    clearCurrentAssetPreview()
                                     showAssets = false
                                     screen = ForgeScreen.SCRIPT
                                     highestScreen = ForgeScreen.SCRIPT.ordinal
@@ -715,6 +730,7 @@ private fun HallsForgeApp() {
                                 onUseScript = { selected ->
                                     if (selected.sourceScript.isNotBlank()) {
                                         script = selected.sourceScript
+                                        clearCurrentAssetPreview()
                                         errorMessage = null
                                         scriptError = null
                                         showAssets = false
@@ -889,6 +905,7 @@ private fun HallsForgeApp() {
                                                 HallsForgeLibraryClient.fetchScript(endpoint, selected.slug)
                                             }
                                             script = source
+                                            clearCurrentAssetPreview()
                                             errorMessage = null
                                             showLibrary = false
                                         } catch (exception: Exception) {
