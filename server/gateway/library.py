@@ -12,7 +12,7 @@ from importlib.metadata import version as package_version
 
 router = APIRouter()
 ENGINE_VERSION = package_version("hallsforge")
-MAX_SCRIPT_BYTES = 48 * 1024
+MAX_SCRIPT_BYTES = 1024 * 1024
 SLUG_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
 ROOT = Path(__file__).with_name("default_scripts")
 
@@ -53,7 +53,7 @@ def _script_source(item: dict[str, Any]) -> str:
     if not source.strip():
         raise HTTPException(503, "A GitHub-hosted library script is empty.")
     if len(source.encode("utf-8")) > MAX_SCRIPT_BYTES:
-        raise HTTPException(413, "A library script cannot exceed 48 KB.")
+        raise HTTPException(413, "A library script cannot exceed 1 MB.")
     return source
 
 
