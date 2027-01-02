@@ -222,9 +222,6 @@ private fun HallsForgeApp() {
     var libraryScripts by remember { mutableStateOf<List<LibraryScriptSummary>>(emptyList()) }
     var libraryLoading by remember { mutableStateOf(false) }
     var libraryError by remember { mutableStateOf<String?>(null) }
-    var showAdminStudio by remember { mutableStateOf(false) }
-    var adminToken by remember { mutableStateOf("") }
-    var adminName by remember { mutableStateOf("") }
 
     val refreshLibrary: () -> Unit = {
         val endpoint = gatewayUrl
@@ -1157,22 +1154,6 @@ private fun HallsForgeApp() {
                             }
                         }
                 }
-                HallsForgeAdminStudio(
-                    visible = showAdminStudio,
-                    gatewayUrl = gatewayUrl,
-                    engineVersion = engineVersion,
-                    token = adminToken,
-                    administrator = adminName,
-                    onTokenChange = { adminToken = it },
-                    onAdministratorChange = { adminName = it },
-                    onClose = { showAdminStudio = false },
-                    onTest = { source ->
-                        script = source
-                        showAdminStudio = false
-                        errorMessage = null
-                        startGeneration()
-                    },
-                )
                 AnimatedVisibility(
                     visible = showSidebar,
                     modifier = Modifier.fillMaxSize(),
@@ -1227,10 +1208,6 @@ private fun HallsForgeApp() {
                             showTextures = true
                             textureNotice = null
                             refreshTextures()
-                        },
-                        onAdmin = {
-                            showSidebar = false
-                            showAdminStudio = true
                         },
                         onSettings = {
                             showSidebar = false
@@ -1324,7 +1301,6 @@ private fun ForgeSidebar(
     onAssets: () -> Unit,
     onLibrary: () -> Unit,
     onTextures: () -> Unit,
-    onAdmin: () -> Unit,
     onSettings: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1382,7 +1358,6 @@ private fun ForgeSidebar(
         Spacer(Modifier.weight(1f))
         Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
         Spacer(Modifier.height(12.dp))
-        ForgeNavItem("AD", "ADMIN", false, true, onAdmin)
         ForgeNavItem("SET", "SETTINGS", false, true, onSettings)
         Spacer(Modifier.height(5.dp))
     }
