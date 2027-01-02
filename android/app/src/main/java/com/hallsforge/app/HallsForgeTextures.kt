@@ -162,11 +162,11 @@ internal object HallsForgeTextureStore {
     }
 
     private fun cleanFolderName(value: String): String {
-        val normalized = value.trim().replace(Regex("\\s+"), " ").uppercase(Locale.ROOT)
+        val normalized = value.trim().replace(Regex("\\s+"), "_").uppercase(Locale.ROOT)
         require(normalized.isNotBlank()) { "Enter a folder name." }
         require(normalized.length <= 60) { "Folder names must be 60 characters or fewer." }
-        require(Regex("^[A-Z0-9][A-Z0-9 _-]*$").matches(normalized)) {
-            "Use letters, numbers, spaces, underscores or hyphens in folder names."
+        require(Regex("^[A-Z0-9][A-Z0-9_-]*$").matches(normalized)) {
+            "Use letters, numbers, underscores or hyphens in folder names."
         }
         return normalized
     }
@@ -737,25 +737,25 @@ internal fun HallsForgeTexturesScreen(
                     TextureTextInput(
                         value = newFolderName,
                         onValueChange = {
-                            newFolderName = it.uppercase(Locale.ROOT).take(60)
+                            newFolderName = it.uppercase(Locale.ROOT).replace(Regex("\\s+"), "_").take(60)
                             folderNameError = null
                         },
                         placeholder = "e.g. WOOD TEXTURES",
                     )
-                    Text("Names are saved in uppercase. Duplicate folder names are not allowed.",
+                    Text("Names are saved in uppercase. Spaces become underscores. Duplicate folder names are not allowed.",
                         color = TextureMuted, fontSize = 9.sp, lineHeight = 13.sp)
                     folderNameError?.let { Text(it, color = Color(0xFFFF9A9A), fontSize = 9.sp) }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val normalized = newFolderName.trim().replace(Regex("\\s+"), " ").uppercase(Locale.ROOT)
+                    val normalized = newFolderName.trim().replace(Regex("\\s+"), "_").uppercase(Locale.ROOT)
                     when {
                         normalized.isBlank() -> folderNameError = "Enter a folder name."
                         folders.any { it.equals(normalized, ignoreCase = true) } ->
                             folderNameError = "A folder named " + normalized + " already exists."
-                        !Regex("^[A-Z0-9][A-Z0-9 _-]*$").matches(normalized) ->
-                            folderNameError = "Use letters, numbers, spaces, underscores or hyphens."
+                        !Regex("^[A-Z0-9][A-Z0-9_-]*$").matches(normalized) ->
+                            folderNameError = "Use letters, numbers, underscores or hyphens."
                         else -> {
                             onCreateFolder(normalized)
                             showCreateFolder = false
