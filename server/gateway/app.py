@@ -362,7 +362,7 @@ async def job_error(run_id: int, job_id: str):
                         log = log_file.read(4 * 1024 * 1024).decode("utf-8", errors="replace")
                     log_files.append((info.filename, log))
                 for filename, log in log_files:
-                    found = re.search(r"GENERATION_ERROR:\\s*([^\\r\\n]+)", log)
+                    found = re.search(r"GENERATION_ERROR:\s*([^\r\n]+)", log)
                     if found:
                         lines = log.splitlines()
                         marker_line = next((i for i, line in enumerate(lines) if "GENERATION_ERROR:" in line), 0)
