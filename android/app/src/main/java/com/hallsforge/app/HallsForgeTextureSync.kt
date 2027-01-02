@@ -122,10 +122,41 @@ internal class HallsForgeTextureUploadWorker(
         if (textureId.isBlank() || gateway.isBlank()) return@withContext Result.failure()
         val texture = HallsForgeTextureStore.list(applicationContext).firstOrNull { it.id == textureId }
             ?: return@withContext Result.success()
-        if (texture.cloudStatus == "DELETING") return@withContext Result.success()
         if (texture.cloudStatus == "SYNCED") return@withContext Result.success()
         try {
+            if (texture.cloudStatus == "DELETING") {
+                val pendingFileId = texture.imageKitFileId
+                if (!pendingFileId.isNullOrBlank()) {
+                    requestJson(
+                        "POST",
+                        gateway + "/v1/textures/delete",
+                        JSONObject()
+                            .put("id", texture.id)
+                            .put("folder_name", texture.folderName)
+                            .put("file_id", pendingFileId),
+                    )
+                }
+                HallsForgeTextureStore.delete(applicationContext, textureId)
+                return@withContext Result.success()
+            }
             HallsForgeTextureStore.setCloudSyncState(applicationContext, textureId, "UPLOADING", 0)
+            val beforeUpload = HallsForgeTextureStore.list(applicationContext).firstOrNull { it.id == textureId }
+            if (beforeUpload == null) return@withContext Result.success()
+            if (beforeUpload.cloudStatus == "DELETING") {
+                val pendingFileId = beforeUpload.imageKitFileId
+                if (!pendingFileId.isNullOrBlank()) {
+                    requestJson(
+                        "POST",
+                        gateway + "/v1/textures/delete",
+                        JSONObject()
+                            .put("id", texture.id)
+                            .put("folder_name", texture.folderName)
+                            .put("file_id", pendingFileId),
+                    )
+                }
+                HallsForgeTextureStore.delete(applicationContext, textureId)
+                return@withContext Result.success()
+            }
             setForeground(createForeground(texture, "Preparing " + texture.name, 0))
             val upload = if (!texture.imageKitFileId.isNullOrBlank() && !texture.imageKitUrl.isNullOrBlank()) {
                 JSONObject()
@@ -210,9 +241,16 @@ internal class HallsForgeTextureUploadWorker(
         } catch (error: Exception) {
             val message = error.message ?: "ImageKit upload failed."
             val latest = HallsForgeTextureStore.list(applicationContext).firstOrNull { it.id == textureId }
-            if (latest == null || latest.cloudStatus == "DELETING") {
-                if (latest != null) HallsForgeTextureStore.delete(applicationContext, textureId)
-                return@withContext Result.success()
+            if (latest == null) return@withContext Result.success()
+            if (latest.cloudStatus == "DELETING") {
+                if (latest.imageKitFileId.isNullOrBlank()) {
+                    HallsForgeTextureStore.delete(applicationContext, textureId)
+                    return@withContext Result.success()
+                }
+                if (runAttemptCount < 8) return@withContext Result.retry()
+                return@withContext Result.failure(
+                    Data.Builder().putString("error", "ImageKit cleanup is still pending. Retry deletion.").build()
+                )
             }
             HallsForgeTextureStore.setCloudSyncState(
                 applicationContext, textureId,
