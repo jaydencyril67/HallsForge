@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -12,6 +13,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.util.Base64
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
@@ -2097,13 +2099,40 @@ private fun PreviewScreen(
                 ModelPreview(
                     revision = "$revision-$retryKey",
                     previewFile = previewFile,
+                    captureThumbnail = assetId?.let { selectedId ->
+                        savedAssets.firstOrNull { it.id == selectedId }?.thumbnailFile?.isFile != true
+                    } ?: false,
                     onPreviewError = { message ->
                         previewError = message.takeIf { it.isNotBlank() }
                         if (message.isBlank()) previewReady = false
                     },
-                    onPreviewReady = {
+                    onPreviewReady = { thumbnail ->
                         previewReady = true
                         recordDebug("Android: viewer reported MODEL_LOAD ready")
+                        if (thumbnail != null) {
+                            val selectedId = assetId
+                            if (selectedId != null) {
+                                scope.launch {
+                                    try {
+                                        val refreshed = withContext(Dispatchers.IO) {
+                                            HallsForgeAssetStore.saveThumbnail(context, selectedId, thumbnail)
+                                            HallsForgeAssetStore.list(context)
+                                        }
+                                        savedAssets = refreshed
+                                        recordDebug("Android: rendered model thumbnail saved for asset " + selectedId)
+                                    } catch (exception: Exception) {
+                                        recordDebug(
+                                            "Android: model thumbnail could not be saved · " +
+                                                (exception.message ?: "unknown error")
+                                        )
+                                    } finally {
+                                        thumbnail.recycle()
+                                    }
+                                }
+                            } else {
+                                thumbnail.recycle()
+                            }
+                        }
                     },
                     onDebug = ::recordDebug,
                 )
@@ -2500,11 +2529,14 @@ private fun GatewaySettingsDialog(
 private fun ModelPreview(
     revision: String,
     previewFile: File,
+    captureThumbnail: Boolean,
     onPreviewError: (String) -> Unit,
-    onPreviewReady: () -> Unit,
+    onPreviewReady: (android.graphics.Bitmap?) -> Unit,
     onDebug: (String) -> Unit,
 ) {
     val latestPreviewFile = rememberUpdatedState(previewFile)
+    val latestCaptureThumbnail = rememberUpdatedState(captureThumbnail)
+    val latestOnPreviewReady = rememberUpdatedState(onPreviewReady)
     AndroidView(
         modifier = Modifier.fillMaxSize().clipToBounds(),
         factory = { ctx ->
@@ -2538,7 +2570,9 @@ private fun ModelPreview(
                 })
                 .build()
 
-            WebView(ctx).apply {
+            var thumbnailCaptureStarted = false
+            val modelWebView = WebView(ctx)
+            modelWebView.apply {
                 // A fixed native layout size plus a clipped AndroidView prevents
                 // WebView's compositor surface from painting outside its Compose bounds.
                 layoutParams = ViewGroup.LayoutParams(
@@ -2563,6 +2597,7 @@ private fun ModelPreview(
                     }
 
                     override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                        thumbnailCaptureStarted = false
                         onDebug("Android: WebView page started · " + (url ?: "unknown URL"))
                         onPreviewError("")
                     }
@@ -2610,7 +2645,29 @@ private fun ModelPreview(
                             onDebug("JS console error: " + text.take(220))
                         }
                         if (text.contains("HALLSFORGE_PREVIEW_READY")) {
-                            onPreviewReady()
+                            if (latestCaptureThumbnail.value && !thumbnailCaptureStarted) {
+                                thumbnailCaptureStarted = true
+                                modelWebView.postDelayed({
+                                    modelWebView.evaluateJavascript(
+                                        "(function(){const model=document.getElementById('model');" +
+                                            "return model && typeof model.toDataURL==='function' " +
+                                            "? model.toDataURL('image/jpeg',0.84) : null;})()",
+                                    ) { rawResult ->
+                                        val dataUrl = runCatching {
+                                            org.json.JSONTokener(rawResult ?: "null").nextValue() as? String
+                                        }.getOrNull()
+                                        val thumbnail = runCatching {
+                                            val encoded = dataUrl?.substringAfter("base64,", "")
+                                                ?.takeIf { it.isNotBlank() } ?: return@runCatching null
+                                            val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                        }.getOrNull()
+                                        latestOnPreviewReady.value(thumbnail)
+                                    }
+                                }, 300L)
+                            } else if (!latestCaptureThumbnail.value) {
+                                latestOnPreviewReady.value(null)
+                            }
                         } else if (message.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR &&
                             text.contains("HALLSFORGE_PREVIEW_ERROR:")
                         ) {
@@ -2655,6 +2712,7 @@ private fun ModelPreview(
                     }
                 }
             }
+            modelWebView
         },
         update = { webView ->
             if (webView.tag != revision) {
