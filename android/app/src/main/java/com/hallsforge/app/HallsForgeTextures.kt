@@ -497,65 +497,92 @@ private val TextureAccent = Color(0xFF77C8F2)
 @Composable
 internal fun HallsForgeTexturesScreen(
     textures: List<HallsForgeTexture>,
+    folders: List<String>,
     loading: Boolean,
     error: String?,
     notice: String?,
-    onImport: () -> Unit,
+    onImport: (String) -> Unit,
+    onCreateFolder: (String) -> Unit,
     onRefresh: () -> Unit,
     onBack: () -> Unit,
     onRetryUpload: (HallsForgeTexture) -> Unit,
-    onUpdateDetails: (HallsForgeTexture, String, String, String) -> Unit,
     onDelete: (HallsForgeTexture) -> Unit,
 ) {
+    var openFolder by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var selectedMap by remember { mutableStateOf("All maps") }
-    var selectedGroup by remember { mutableStateOf("All groups") }
-    var viewMode by remember { mutableStateOf("GROUPED") }
+    var showCreateFolder by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
+    var folderNameError by remember { mutableStateOf<String?>(null) }
     var details by remember { mutableStateOf<HallsForgeTexture?>(null) }
-    var editing by remember { mutableStateOf<HallsForgeTexture?>(null) }
     var deleting by remember { mutableStateOf<HallsForgeTexture?>(null) }
 
-    val groups = remember(textures) {
-        listOf("All groups") + textures.map { it.mapGroup }.distinct().sorted()
+    val folderTextures = remember(textures, openFolder) {
+        textures.filter { openFolder != null && it.folderName.equals(openFolder, ignoreCase = true) }
     }
-    val filtered = remember(textures, query, selectedMap, selectedGroup) {
-        textures.filter { texture ->
+    val visibleTextures = remember(folderTextures, query, selectedMap) {
+        folderTextures.filter { texture ->
             (selectedMap == "All maps" || texture.mapType == selectedMap) &&
-                (selectedGroup == "All groups" || texture.mapGroup == selectedGroup) &&
                 (query.isBlank() || texture.name.contains(query, true) ||
-                    texture.mapGroup.contains(query, true) || texture.mapType.contains(query, true))
+                    texture.mapType.contains(query, true))
         }
     }
-    val grouped = remember(filtered) { filtered.groupBy { it.mapGroup }.toSortedMap() }
+    val visibleFolders = remember(folders, query) {
+        folders.filter { query.isBlank() || it.contains(query, true) }
+    }
 
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(34.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("Texture library", color = TextureBright, fontSize = 18.sp, fontWeight = FontWeight.Medium)
-                Text(
-                    textures.size.toString() + if (textures.size == 1) " stored texture" else " stored textures",
-                    color = TextureMuted,
-                    fontSize = 9.sp,
-                )
-                Text(
-                    textures.count { it.cloudStatus == "SYNCED" }.toString() + " cloud synced  ·  " +
-                        textures.count { it.cloudStatus != "SYNCED" }.toString() + " pending",
-                    color = TextureAccent,
-                    fontSize = 8.sp,
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (openFolder == null) {
+                        Text("‹", color = TextureAccent, fontSize = 22.sp,
+                            modifier = Modifier.clickable(onClick = onBack).padding(end = 2.dp))
+                        Text("Texture library", color = TextureBright, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                    } else {
+                        Text("‹ FOLDERS", color = TextureAccent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable {
+                                openFolder = null
+                                query = ""
+                                selectedMap = "All maps"
+                            }.padding(end = 4.dp))
+                        Text(openFolder ?: "", color = TextureBright, fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium, maxLines = 1)
+                    }
+                }
+                if (openFolder == null) {
+                    Text(folders.size.toString() + if (folders.size == 1) " folder" else " folders",
+                        color = TextureMuted, fontSize = 9.sp)
+                } else {
+                    Text(
+                        folderTextures.size.toString() + (if (folderTextures.size == 1) " texture" else " textures") +
+                            "  ·  " + folderTextures.count { it.cloudStatus == "SYNCED" } + " synced",
+                        color = TextureMuted,
+                        fontSize = 9.sp,
+                    )
+                }
             }
             Box(
-                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
+                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))
                     .background(TextureInner)
                     .border(1.dp, TextureLine, RoundedCornerShape(10.dp))
-                    .clickable(onClick = onImport),
+                    .clickable {
+                        val folder = openFolder
+                        if (folder == null) {
+                            newFolderName = ""
+                            folderNameError = null
+                            showCreateFolder = true
+                        } else {
+                            onImport(folder)
+                        }
+                    },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("+", color = TextureAccent, fontSize = 25.sp, fontWeight = FontWeight.Medium)
+                Text("+", color = TextureAccent, fontSize = 26.sp, fontWeight = FontWeight.Medium)
             }
         }
 
@@ -571,33 +598,25 @@ internal fun HallsForgeTexturesScreen(
                 singleLine = true,
                 textStyle = androidx.compose.ui.text.TextStyle(color = TextureBright, fontSize = 12.sp),
                 decorationBox = { inner ->
-                    if (query.isBlank()) Text("Search textures or material groups", color = TextureMuted, fontSize = 11.sp)
+                    if (query.isBlank()) Text(
+                        if (openFolder == null) "Search folders" else "Search textures in " + openFolder,
+                        color = TextureMuted, fontSize = 11.sp
+                    )
                     inner()
                 },
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            TextureFilterChip("All maps", selectedMap == "All maps") { selectedMap = "All maps" }
-            HallsForgeTextureMapTypes.forEach { mapType ->
-                TextureFilterChip(mapType, selectedMap == mapType) { selectedMap = mapType }
-            }
-        }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            groups.forEach { group ->
-                TextureFilterChip(group, selectedGroup == group) { selectedGroup = group }
+        if (openFolder != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                TextureFilterChip("All maps", selectedMap == "All maps") { selectedMap = "All maps" }
+                HallsForgeTextureMapTypes.forEach { mapType ->
+                    TextureFilterChip(mapType, selectedMap == mapType) { selectedMap = mapType }
+                }
             }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextureFilterChip("GROUPED BY MATERIAL", viewMode == "GROUPED") { viewMode = "GROUPED" }
-            TextureFilterChip("ALL MAPS", viewMode == "ALL") { viewMode = "ALL" }
         }
 
         if (error != null) {
@@ -612,9 +631,7 @@ internal fun HallsForgeTexturesScreen(
                 TextureTextAction("Retry", onClick = onRefresh)
             }
         }
-        notice?.let {
-            Text(it, color = TextureAccent, fontSize = 9.sp, lineHeight = 13.sp)
-        }
+        notice?.let { Text(it, color = TextureAccent, fontSize = 9.sp, lineHeight = 13.sp) }
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
@@ -623,93 +640,132 @@ internal fun HallsForgeTexturesScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (loading && textures.isEmpty()) {
-                item { Text("Loading texture library…", color = TextureMuted, fontSize = 10.sp) }
-            } else if (filtered.isEmpty()) {
-                item {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
-                            .background(TexturePanel).border(1.dp, TextureLine, RoundedCornerShape(13.dp))
-                            .padding(horizontal = 16.dp, vertical = 22.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        Text(
-                            if (textures.isEmpty()) "Your texture library is ready." else "No matching textures.",
-                            color = TextureBright,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            if (textures.isEmpty()) "Import JPG, PNG or WebP images once, then organize them into reusable material map groups."
-                            else "Change your search or map filters to see other textures.",
-                            color = TextureMuted,
-                            fontSize = 10.sp,
-                            lineHeight = 15.sp,
-                        )
-                        if (textures.isEmpty()) TextureTextAction("IMPORT YOUR FIRST TEXTURE", onClick = onImport)
+            if (openFolder == null) {
+                if (loading && folders.isEmpty()) {
+                    item(span = { GridItemSpan(2) }) {
+                        Text("Loading texture folders…", color = TextureMuted, fontSize = 10.sp)
                     }
-                }
-            } else if (viewMode == "GROUPED") {
-                grouped.forEach { (groupName, entries) ->
-                    item(key = "group:" + groupName, span = { GridItemSpan(2) }) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 1.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                } else if (visibleFolders.isEmpty()) {
+                    item(span = { GridItemSpan(2) }) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                .background(TexturePanel).border(1.dp, TextureLine, RoundedCornerShape(13.dp))
+                                .padding(horizontal = 16.dp, vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(groupName.uppercase(Locale.ROOT), color = TextureBright, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                            Text(entries.size.toString() + if (entries.size == 1) " MAP" else " MAPS",
-                                color = TextureMuted, fontSize = 8.sp)
+                            Text("Your texture library is ready.", color = TextureBright, fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium)
+                            Text("Create a group folder first. Then open it to upload JPG, PNG or WebP textures.",
+                                color = TextureMuted, fontSize = 10.sp, lineHeight = 15.sp)
+                            TextureTextAction("CREATE GROUP FOLDER", onClick = {
+                                newFolderName = ""
+                                folderNameError = null
+                                showCreateFolder = true
+                            }, block = true)
                         }
                     }
-                    items(entries, key = { it.id }, span = { GridItemSpan(1) }) { texture ->
+                } else {
+                    items(visibleFolders, key = { "folder:" + it }) { folder ->
+                        val entries = textures.filter { it.folderName.equals(folder, ignoreCase = true) }
+                        TextureFolderCard(
+                            folder = folder,
+                            textureCount = entries.size,
+                            syncedCount = entries.count { it.cloudStatus == "SYNCED" },
+                            onClick = {
+                                openFolder = folder
+                                query = ""
+                                selectedMap = "All maps"
+                            },
+                        )
+                    }
+                }
+            } else {
+                if (loading && folderTextures.isEmpty()) {
+                    item(span = { GridItemSpan(2) }) {
+                        Text("Loading textures…", color = TextureMuted, fontSize = 10.sp)
+                    }
+                } else if (visibleTextures.isEmpty()) {
+                    item(span = { GridItemSpan(2) }) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                .background(TexturePanel).border(1.dp, TextureLine, RoundedCornerShape(13.dp))
+                                .padding(horizontal = 16.dp, vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("This folder is empty.", color = TextureBright, fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium)
+                            Text("Upload JPG, PNG or WebP images here. Every image uploaded here automatically belongs to this folder.",
+                                color = TextureMuted, fontSize = 10.sp, lineHeight = 15.sp)
+                            TextureTextAction("UPLOAD TEXTURES", onClick = { onImport(openFolder!!) }, block = true)
+                        }
+                    }
+                } else {
+                    items(visibleTextures, key = { it.id }) { texture ->
                         TextureCard(
                             texture = texture,
                             onPreview = { details = texture },
-                            onOrganize = { editing = texture },
                             onDelete = { deleting = texture },
                             onRetryUpload = { onRetryUpload(texture) },
                         )
                     }
                 }
-            } else {
-                items(filtered, key = { it.id }, span = { GridItemSpan(1) }) { texture ->
-                    TextureCard(
-                        texture = texture,
-                        onPreview = { details = texture },
-                        onOrganize = { editing = texture },
-                        onDelete = { deleting = texture },
-                        onRetryUpload = { onRetryUpload(texture) },
-                    )
-                }
             }
         }
 
         Text(
-            "Uploaded textures stay in this library. Choose whether to include them from the generation page.",
-            color = TextureMuted,
-            fontSize = 8.sp,
-            lineHeight = 11.sp,
+            if (openFolder == null) "Folders keep their own textures together in ImageKit."
+            else "Textures uploaded here are stored in ImageKit under HallsForge / Textures / " + openFolder + ".",
+            color = TextureMuted, fontSize = 8.sp, lineHeight = 11.sp,
         )
     }
 
-    details?.let { texture ->
-        TextureDetailsDialog(texture, onDismiss = { details = null }, onOrganize = {
-            details = null
-            editing = texture
-        })
-    }
-    editing?.let { texture ->
-        TextureOrganizeDialog(
-            texture = texture,
-            onDismiss = { editing = null },
-            onSave = { name, group, mapType ->
-                onUpdateDetails(texture, name, group, mapType)
-                editing = null
+    if (showCreateFolder) {
+        AlertDialog(
+            onDismissRequest = { showCreateFolder = false },
+            containerColor = TexturePanel,
+            title = { Text("Create group folder", color = TextureBright) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Folder name", color = TextureMuted, fontSize = 9.sp)
+                    TextureTextInput(
+                        value = newFolderName,
+                        onValueChange = {
+                            newFolderName = it.uppercase(Locale.ROOT).take(60)
+                            folderNameError = null
+                        },
+                        placeholder = "e.g. WOOD TEXTURES",
+                    )
+                    Text("Names are saved in uppercase. Duplicate folder names are not allowed.",
+                        color = TextureMuted, fontSize = 9.sp, lineHeight = 13.sp)
+                    folderNameError?.let { Text(it, color = Color(0xFFFF9A9A), fontSize = 9.sp) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val normalized = newFolderName.trim().replace(Regex("\\s+"), " ").uppercase(Locale.ROOT)
+                    when {
+                        normalized.isBlank() -> folderNameError = "Enter a folder name."
+                        folders.any { it.equals(normalized, ignoreCase = true) } ->
+                            folderNameError = "A folder named " + normalized + " already exists."
+                        !Regex("^[A-Z0-9][A-Z0-9 _-]*$").matches(normalized) ->
+                            folderNameError = "Use letters, numbers, spaces, underscores or hyphens."
+                        else -> {
+                            onCreateFolder(normalized)
+                            showCreateFolder = false
+                            newFolderName = ""
+                        }
+                    }
+                }) { Text("CREATE", color = TextureAccent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateFolder = false }) { Text("CANCEL", color = TextureMuted) }
             },
         )
     }
+
+    details?.let { texture -> TextureDetailsDialog(texture, onDismiss = { details = null }) }
     deleting?.let { texture ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -717,10 +773,9 @@ internal fun HallsForgeTexturesScreen(
             title = { Text("Remove texture?", color = TextureBright) },
             text = { Text("Remove " + texture.name + " and its stored image from this device?", color = TextureMuted) },
             confirmButton = {
-                TextButton(onClick = {
-                    onDelete(texture)
-                    deleting = null
-                }) { Text("REMOVE", color = Color(0xFFFF9A9A)) }
+                TextButton(onClick = { onDelete(texture); deleting = null }) {
+                    Text("REMOVE", color = Color(0xFFFF9A9A))
+                }
             },
             dismissButton = {
                 TextButton(onClick = { deleting = null }) { Text("CANCEL", color = TextureMuted) }
@@ -730,10 +785,37 @@ internal fun HallsForgeTexturesScreen(
 }
 
 @Composable
+private fun TextureFolderCard(
+    folder: String,
+    textureCount: Int,
+    syncedCount: Int,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .background(TexturePanel).border(1.dp, TextureLine, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick).padding(13.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth().height(82.dp).clip(RoundedCornerShape(9.dp))
+                .background(TextureInner).border(1.dp, TextureLine, RoundedCornerShape(9.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("▰", color = TextureAccent, fontSize = 42.sp, fontWeight = FontWeight.Light)
+        }
+        Text(folder, color = TextureBright, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+        Text("$textureCount " + if (textureCount == 1) "TEXTURE" else "TEXTURES",
+            color = TextureMuted, fontSize = 8.sp)
+        Text("$syncedCount SYNCED", color = if (syncedCount == textureCount && textureCount > 0)
+            Color(0xFF63D6A5) else TextureAccent, fontSize = 7.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
 private fun TextureCard(
     texture: HallsForgeTexture,
     onPreview: () -> Unit,
-    onOrganize: () -> Unit,
     onDelete: () -> Unit,
     onRetryUpload: () -> Unit,
 ) {
@@ -767,10 +849,6 @@ private fun TextureCard(
                         text = { Text("Preview", color = TextureBright, fontSize = 12.sp) },
                         onClick = { menuExpanded = false; onPreview() },
                     )
-                    DropdownMenuItem(
-                        text = { Text("Organize", color = TextureBright, fontSize = 12.sp) },
-                        onClick = { menuExpanded = false; onOrganize() },
-                    )
                     if (texture.cloudStatus != "SYNCED") {
                         DropdownMenuItem(
                             text = { Text("Retry cloud upload", color = TextureAccent, fontSize = 12.sp) },
@@ -784,27 +862,12 @@ private fun TextureCard(
                 }
             }
         }
-        Text(
-            texture.name,
-            color = TextureBright,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 2,
-            lineHeight = 14.sp,
-        )
-        Text(
-            texture.mapType.uppercase(Locale.ROOT),
-            color = TextureAccent,
-            fontSize = 7.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
-        Text(
-            texture.widthPx.toString() + " × " + texture.heightPx + "  ·  " + formatTextureBytes(texture.sizeBytes),
-            color = TextureMuted,
-            fontSize = 7.sp,
-            maxLines = 1,
-        )
+        Text(texture.name, color = TextureBright, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+            maxLines = 2, lineHeight = 14.sp)
+        Text(texture.mapType.uppercase(Locale.ROOT), color = TextureAccent, fontSize = 7.sp,
+            fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(texture.widthPx.toString() + " × " + texture.heightPx + "  ·  " + formatTextureBytes(texture.sizeBytes),
+            color = TextureMuted, fontSize = 7.sp, maxLines = 1)
         val cloudLabel = when (texture.cloudStatus) {
             "SYNCED" -> "CLOUD SYNCED"
             "UPLOADING" -> "UPLOADING " + texture.uploadProgress + "%"
@@ -872,7 +935,6 @@ private fun decodeTexturePreview(file: File, maximumSide: Int): ImageBitmap? {
 private fun TextureDetailsDialog(
     texture: HallsForgeTexture,
     onDismiss: () -> Unit,
-    onOrganize: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -885,7 +947,7 @@ private fun TextureDetailsDialog(
                     Modifier.fillMaxWidth().aspectRatio(1.45f).clip(RoundedCornerShape(10.dp)),
                     large = true,
                 )
-                Text(texture.mapType + "  ·  " + texture.mapGroup, color = TextureAccent, fontSize = 10.sp)
+                Text(texture.folderName + "  ·  " + texture.mapType, color = TextureAccent, fontSize = 10.sp)
                 Text(texture.widthPx.toString() + " × " + texture.heightPx + " pixels", color = TextureMuted, fontSize = 9.sp)
                 Text(formatTextureBytes(texture.sizeBytes) + "  ·  " + texture.mimeType, color = TextureMuted, fontSize = 9.sp)
                 Text(
@@ -898,51 +960,7 @@ private fun TextureDetailsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onOrganize) { Text("ORGANIZE", color = TextureAccent) }
-        },        dismissButton = {
             TextButton(onClick = onDismiss) { Text("CLOSE", color = TextureMuted) }
-        },
-    )
-}
-
-@Composable
-private fun TextureOrganizeDialog(
-    texture: HallsForgeTexture,
-    onDismiss: () -> Unit,
-    onSave: (String, String, String) -> Unit,
-) {
-    var name by remember(texture.id) { mutableStateOf(texture.name) }
-    var group by remember(texture.id) { mutableStateOf(texture.mapGroup) }
-    var mapType by remember(texture.id) { mutableStateOf(texture.mapType) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = TexturePanel,
-        title = { Text("Organize texture", color = TextureBright) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("Texture name", color = TextureMuted, fontSize = 9.sp)
-                TextureTextInput(name, { name = it }, "Texture name")
-                Text("Material group", color = TextureMuted, fontSize = 9.sp)
-                TextureTextInput(group, { group = it }, "e.g. Oak Wood")
-                Text("Map role", color = TextureMuted, fontSize = 9.sp)
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    HallsForgeTextureMapTypes.forEach { option ->
-                        TextureFilterChip(option, mapType == option) { mapType = option }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(name, group, mapType) }) {
-                Text("SAVE", color = TextureAccent)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("CANCEL", color = TextureMuted) }
         },
     )
 }
