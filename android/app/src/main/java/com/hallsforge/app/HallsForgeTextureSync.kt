@@ -23,6 +23,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -154,10 +155,12 @@ internal class HallsForgeTextureUploadWorker(
                     val buffer = ByteArray(64 * 1024)
                     var sent = 0L
                     var lastProgress = -1
+                    val digest = MessageDigest.getInstance("SHA-256")
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
                         output.write(buffer, 0, count)
+                        digest.update(buffer, 0, count)
                         sent += count
                         val percent = ((sent * 100) / texture.sizeBytes).toInt().coerceIn(0, 100)
                         if (percent != lastProgress && (percent % 2 == 0 || percent == 100)) {
@@ -168,6 +171,12 @@ internal class HallsForgeTextureUploadWorker(
                         }
                     }
                     if (sent != texture.sizeBytes) throw IllegalStateException("Texture file changed during upload.")
+                    val uploadedHash = digest.digest().joinToString("") { byte ->
+                        "%02x".format(byte.toInt() and 0xff)
+                    }
+                    if (uploadedHash != texture.sha256) {
+                        throw IllegalStateException("The local texture checksum changed; re-import the original image.")
+                    }
                 }
                 output.write("\r\n--".toByteArray())
                 output.write(boundary.toByteArray())
