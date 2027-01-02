@@ -210,7 +210,7 @@ def test_texture_delete_removes_owned_imagekit_file_and_catalogue_record(monkeyp
     monkeypatch.setattr(imagekit_textures, "_github_catalogue", fake_catalogue)
     monkeypatch.setattr(imagekit_textures, "_save_catalogue", fake_save)
 
-    response = client.request("DELETE", "/v1/textures/delete", json={
+    response = client.request("POST", "/v1/textures/delete", json={
         "id": texture_id,
         "folder_name": "OAK",
         "file_id": file_id,
@@ -241,7 +241,7 @@ def test_texture_delete_rejects_file_id_not_owned_by_catalogue(monkeypatch):
     monkeypatch.setenv("IMAGEKIT_URL_ENDPOINT", "https://ik.imagekit.io/test_account")
     monkeypatch.setattr(imagekit_textures, "_github_catalogue", fake_catalogue)
 
-    response = client.request("DELETE", "/v1/textures/delete", json={
+    response = client.request("POST", "/v1/textures/delete", json={
         "id": "2" * 32,
         "folder_name": "OAK",
         "file_id": "attacker-selected-file",
