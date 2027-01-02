@@ -1354,6 +1354,8 @@ private fun ForgeSidebar(
     val runSelected = active == ForgeScreen.GENERATING || active == ForgeScreen.FAILURE
     Column(
         modifier = modifier.fillMaxHeight().width(278.dp)
+            // Consume taps on empty drawer space so they never reach the dismiss scrim.
+            .clickable { }
             .background(
                 Brush.verticalGradient(
                     listOf(Color(0xFF15171C), Color(0xFF0B0C10), Ink),
