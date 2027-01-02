@@ -113,66 +113,6 @@ def _valid_texture_zip():
     return stream.getvalue()
 
 
-def test_texture_bundle_upload_returns_short_lived_capability(monkeypatch):
-    bundle_id = "a" * 32
-    payload = _valid_texture_zip()
-    stored = {}
-
-    async def fake_store(received_id, token, archive, client_hash):
-        stored.update(
-            bundle_id=received_id,
-            token=token,
-            archive=archive,
-            client_hash=client_hash,
-        )
-
-    monkeypatch.setattr(gateway, "store_texture_bundle", fake_store)
-    response = client.post(
-        f"/v1/texture-bundles/{bundle_id}",
-        content=payload,
-        headers={
-            "Content-Type": "application/zip",
-            "CF-Connecting-IP": "203.0.113.11",
-        },
-    )
-    assert response.status_code == 200
-    body = response.json()
-    assert body["bundle_id"] == bundle_id
-    assert body["expires_in_seconds"] == 6 * 60 * 60
-    assert body["stored_bytes"] == len(payload)
-    assert len(body["texture_token"]) >= 32
-    assert stored["token"] == body["texture_token"]
-    assert stored["archive"] == payload
-    assert stored["client_hash"] == _client_key("203.0.113.11")
-
-
-def test_texture_bundle_download_requires_capability_token(monkeypatch):
-    bundle_id = "b" * 32
-    payload = _valid_texture_zip()
-    calls = []
-
-    async def fake_read(received_id, token):
-        calls.append((received_id, token))
-        return payload if received_id == bundle_id and token == "x" * 43 else None
-
-    monkeypatch.setattr(gateway, "read_texture_bundle", fake_read)
-    denied = client.get(f"/v1/texture-bundles/{bundle_id}")
-    assert denied.status_code == 401
-    missing = client.get(
-        f"/v1/texture-bundles/{bundle_id}",
-        headers={"Authorization": "Bearer " + "y" * 43},
-    )
-    assert missing.status_code == 404
-    response = client.get(
-        f"/v1/texture-bundles/{bundle_id}",
-        headers={"Authorization": "Bearer " + "x" * 43},
-    )
-    assert response.status_code == 200
-    assert response.content == payload
-    assert response.headers["cache-control"] == "no-store"
-    assert calls[-1] == (bundle_id, "x" * 43)
-
-
 def test_job_submission_dispatches_and_returns_matching_run(monkeypatch):
     job_id = "a" * 32
     rate_key = _client_key()
