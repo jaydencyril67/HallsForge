@@ -27,9 +27,9 @@ except ImportError:
     from texture_bundles import MAX_BUNDLE_BYTES, store_texture_bundle, read_texture_bundle
 
 try:
-    from .library import ensure_default_library_scripts, router as library_router
-except ImportError:  # `uvicorn app:app --app-dir server/gateway`
-    from library import ensure_default_library_scripts, router as library_router
+    from .library import router as library_router
+except ImportError:
+    from library import router as library_router
 
 GITHUB_API = "https://api.github.com"
 REPOSITORY = os.getenv("HALLSFORGE_REPOSITORY", "jaydencyril67/HallsForge")
@@ -65,16 +65,6 @@ app.include_router(library_router)
 logger = logging.getLogger("hallsforge.gateway")
 
 
-@app.on_event("startup")
-async def seed_default_library_scripts():
-    # Seed only when a slug is absent. Never overwrite an edited or published
-    # administrator-owned script. A missing database must not block generation.
-    try:
-        inserted = await ensure_default_library_scripts()
-        if inserted:
-            logger.info("Seeded the Forge Door default library script.")
-    except Exception as exc:
-        logger.warning("Forge Door default seed was skipped (%s).", type(exc).__name__)
 _submission_lock = asyncio.Lock()
 _RATE_KEY_PATTERN = re.compile(r"\[client:([0-9a-f]{32})\]")
 
