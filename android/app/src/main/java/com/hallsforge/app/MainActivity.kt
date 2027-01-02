@@ -1454,6 +1454,10 @@ private fun ScriptScreen(
     onClear: () -> Unit,
     onGenerate: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val clipboard = remember(context) {
+        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    }
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             Modifier.fillMaxWidth().height(31.dp),
@@ -1477,13 +1481,41 @@ private fun ScriptScreen(
                     Box(Modifier.size(6.dp).background(Color(0xFFD4DAE4), CircleShape))
                     Text("main.py", color = Bright, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
                 }
-                Text(
-                    "Clear",
-                    color = Muted,
-                    fontSize = 10.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(7.dp))
-                        .clickable(onClick = onClear).padding(horizontal = 8.dp, vertical = 5.dp),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        "Copy",
+                        color = Muted,
+                        fontSize = 10.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(7.dp))
+                            .clickable {
+                                clipboard.setPrimaryClip(ClipData.newPlainText("HallsForge Python source", script))
+                            }
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                    )
+                    Text(
+                        "Paste",
+                        color = Muted,
+                        fontSize = 10.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(7.dp))
+                            .clickable {
+                                if (clipboard.hasPrimaryClip() && clipboard.primaryClip!!.itemCount > 0) {
+                                    val pasted = clipboard.primaryClip!!.getItemAt(0).coerceToText(context)?.toString()
+                                    if (pasted != null) onScriptChange(pasted)
+                                }
+                            }
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                    )
+                    Text(
+                        "Clear",
+                        color = Muted,
+                        fontSize = 10.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(7.dp))
+                            .clickable(onClick = onClear).padding(horizontal = 8.dp, vertical = 5.dp),
+                    )
+                }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
             Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp, vertical = 11.dp)) {
