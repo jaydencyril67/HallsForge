@@ -288,9 +288,13 @@ internal object HallsForgeTextureStore {
         url: String? = null,
     ) {
         val metadata = metadataFor(context, id)
-        metadata.put("cloud_status", status)
-        metadata.put("upload_progress", progress.coerceIn(0, 100))
-        if (error.isNullOrBlank()) metadata.remove("cloud_error") else metadata.put("cloud_error", error.take(500))
+        // Deletion wins over an upload worker's late progress/status writes.
+        val deleting = metadata.optString("cloud_status") == "DELETING" && status != "DELETING"
+        if (!deleting) {
+            metadata.put("cloud_status", status)
+            metadata.put("upload_progress", progress.coerceIn(0, 100))
+            if (error.isNullOrBlank()) metadata.remove("cloud_error") else metadata.put("cloud_error", error.take(500))
+        }
         if (!fileId.isNullOrBlank()) metadata.put("imagekit_file_id", fileId)
         if (!url.isNullOrBlank()) metadata.put("imagekit_url", url)
         writeMetadata(File(root(context), id), metadata)
