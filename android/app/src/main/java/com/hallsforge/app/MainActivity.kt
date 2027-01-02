@@ -372,7 +372,7 @@ private fun HallsForgeApp() {
             errorMessage = "Paste a HallsForge script before generating."
             screen = ForgeScreen.SCRIPT
         } else if (script.toByteArray(Charsets.UTF_8).size > HallsForgeGatewayClient.MAX_SCRIPT_BYTES) {
-            errorMessage = "This script exceeds the 48 KB generation input limit."
+            errorMessage = "This script exceeds the 1 MB generation input limit."
             screen = ForgeScreen.SCRIPT
         } else if (textureMode == "TEXTURED" && textureItems.none { it.enabledForUse && it.cloudStatus == "SYNCED" }) {
             errorMessage = "Wait for at least one enabled texture to finish syncing to ImageKit before generating with textures."
@@ -506,8 +506,8 @@ private fun HallsForgeApp() {
             textureMode == "TEXTURED" && textureItems.isEmpty() -> {
                 errorMessage = "Upload at least one texture in the Texture Library before generating with textures."
             }
-            batchDrafts.isEmpty() || batchDrafts.size > 5 -> {
-                errorMessage = "A batch must contain between 1 and 5 assets."
+            batchDrafts.isEmpty() || batchDrafts.size > 10 -> {
+                errorMessage = "A batch must contain between 1 and 10 assets."
             }
             batchDrafts.any { it.script.isBlank() } -> {
                 errorMessage = "Add a Python script to every asset, or remove the empty slot."
@@ -515,7 +515,7 @@ private fun HallsForgeApp() {
             batchDrafts.any {
                 it.script.toByteArray(Charsets.UTF_8).size > HallsForgeGatewayClient.MAX_SCRIPT_BYTES
             } -> {
-                errorMessage = "Each asset script must stay within the 48 KB limit."
+                errorMessage = "Each asset script must stay within the 1 MB limit."
             }
             else -> {
                 val endpoint = gatewayUrl
@@ -1065,7 +1065,7 @@ private fun HallsForgeApp() {
                                                 errorMessage = null
                                             },
                                             onAddAsset = {
-                                                if (batchDrafts.size < 5) {
+                                                if (batchDrafts.size < 10) {
                                                     batchDrafts = batchDrafts + BatchAssetDraft(
                                                         UUID.randomUUID().toString(),
                                                         "Asset " + (batchDrafts.size + 1),
@@ -1580,7 +1580,7 @@ private fun ScriptScreen(
             Text("Python source", color = Bright, fontSize = 17.sp, fontWeight = FontWeight.Medium)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "BATCH CREATE · UP TO 5",
+                    "BATCH CREATE · UP TO 10",
                     color = AccentSoft,
                     fontSize = 8.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1640,7 +1640,7 @@ private fun ScriptScreen(
             ) {
                 Text("${script.length} chars", color = Muted, fontSize = 9.sp)
                 Text(
-                    String.format(java.util.Locale.US, "%.1f / 48 KB", script.toByteArray(Charsets.UTF_8).size / 1024.0),
+                    String.format(java.util.Locale.US, "%.1f / 1 MB", script.toByteArray(Charsets.UTF_8).size / 1024.0),
                     color = Muted,
                     fontSize = 9.sp,
                     fontFamily = FontFamily.Monospace,
@@ -1847,14 +1847,14 @@ private fun BatchScriptScreen(
                     val scriptBytes = draft.script.toByteArray(Charsets.UTF_8).size
                     Text(
                         scriptBytes.toString() + " bytes · " +
-                            String.format(java.util.Locale.US, "%.1f / 48 KB", scriptBytes / 1024.0),
+                            String.format(java.util.Locale.US, "%.1f / 1 MB", scriptBytes / 1024.0),
                         color = if (scriptBytes > HallsForgeGatewayClient.MAX_SCRIPT_BYTES) Failure else Muted,
                         fontSize = 8.sp,
                         fontFamily = FontFamily.Monospace,
                     )
                 }
             }
-            if (drafts.size < 5) {
+            if (drafts.size < 10) {
                 Text(
                     "＋  ADD ANOTHER ASSET  (" + drafts.size + "/5)",
                     color = AccentSoft,
@@ -3028,7 +3028,7 @@ private object GatewaySettingsStore {
 }
 
 private object HallsForgeGatewayClient {
-    const val MAX_SCRIPT_BYTES = 48 * 1024
+    const val MAX_SCRIPT_BYTES = 1024 * 1024
     private const val MAX_ASSET_BYTES = 50L * 1024L * 1024L
 
     fun checkConnection(baseUrl: String): String {
