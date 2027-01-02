@@ -183,8 +183,8 @@ def test_retried_job_submission_returns_existing_run_without_dispatch(monkeypatc
     assert len(calls) == 1  # same job ID is recovered; no second dispatch
 
 
-def test_generation_is_rejected_when_ten_or_more_runs_are_active(monkeypatch):
-    recent_runs = [_run(f"{index:032x}", run_id=30000 + index) for index in range(150)]
+def test_eleventh_generation_is_rejected_when_ten_runs_are_active(monkeypatch):
+    recent_runs = [_run(f"{index:032x}", run_id=30000 + index) for index in range(10)]
 
     async def fake_github(method, path, **kwargs):
         if method == "GET":
@@ -203,6 +203,33 @@ def test_generation_is_rejected_when_ten_or_more_runs_are_active(monkeypatch):
     )
     assert response.status_code == 429
     assert "All 10 generation slots are occupied" in response.json()["detail"]
+
+
+def test_completed_runs_release_generation_capacity(monkeypatch):
+    completed_runs = [
+        {**_run(f"{index:032x}", run_id=40000 + index), "status": "completed"}
+        for index in range(10)
+    ]
+
+    async def fake_github(method, path, **kwargs):
+        if method == "GET":
+            return FakeResponse(200, {"workflow_runs": completed_runs})
+        if path == "/git/blobs":
+            return FakeResponse(201, {"sha": "e" * 40})
+        assert path.endswith("/actions/workflows/generate-asset.yml/dispatches")
+        return FakeResponse(204, {})
+
+    async def fake_find(job_id):
+        return 87654
+
+    monkeypatch.setattr(gateway, "_github", fake_github)
+    monkeypatch.setattr(gateway, "_find_run", fake_find)
+    response = client.post(
+        "/v1/jobs",
+        json={"job_id": "f" * 32, "script": "print('slot released')"},
+    )
+    assert response.status_code == 200
+    assert response.json()["run_id"] == 87654
 
 
 def test_utf8_byte_limit_is_enforced_after_json_parsing():
