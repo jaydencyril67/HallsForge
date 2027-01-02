@@ -71,10 +71,10 @@ import java.util.zip.ZipOutputStream
 internal val HallsForgeTextureMapTypes = listOf(
     "Normal",
     "Displacement",
-    "Albedo / Base Color",
+    "Albedo/Base Color",
     "Metallic",
     "Roughness",
-    "Ambient Occlusion / AO",
+    "Ambient Occlusion/AO",
 )
 
 internal data class HallsForgeTexture(
@@ -367,7 +367,7 @@ internal object HallsForgeTextureStore {
         if (width !in 1..MAX_DIMENSION || height !in 1..MAX_DIMENSION) return null
         val size = image.length()
         if (size !in 1L..MAX_TEXTURE_BYTES) return null
-        val legacyMapType = metadata.optString("map_type", "Albedo / Base Color")
+        val legacyMapType = metadata.optString("map_type", "Albedo/Base Color")
         val mapType = canonicalMapType(legacyMapType)
         val normalY = metadata.optString("normal_y", "")
             .lowercase(Locale.ROOT)
@@ -434,10 +434,10 @@ internal object HallsForgeTextureStore {
         val rules = listOf(
             "Normal" to listOf("normal"),
             "Displacement" to listOf("displacement", "height"),
-            "Albedo / Base Color" to listOf("albedo", "basecolor", "base_color", "diffuse"),
+            "Albedo/Base Color" to listOf("albedo", "basecolor", "base_color", "diffuse"),
             "Metallic" to listOf("metallic", "metalness", "metal"),
             "Roughness" to listOf("roughness", "rough"),
-            "Ambient Occlusion / AO" to listOf("ambient_occlusion", "ambientocclusion", "occlusion", "ao"),
+            "Ambient Occlusion/AO" to listOf("ambient_occlusion", "ambientocclusion", "occlusion", "ao"),
         )
         val match = rules.firstNotNullOfOrNull { (role, keywords) ->
             keywords.firstOrNull { keyword ->
@@ -445,14 +445,17 @@ internal object HallsForgeTextureStore {
                 tokens.windowed(parts.size).any { it == parts }
             }?.let { role to it }
         }
-        val mapType = match?.first ?: "Albedo / Base Color"
+        val mapType = match?.first ?: "Albedo/Base Color"
         val keyword = match?.second
         val groupTokens = if (keyword == null) tokens else {
             val parts = keyword.split('_')
             val index = tokens.windowed(parts.size).indexOfFirst { it == parts }
             if (index >= 0) tokens.filterIndexed { i, _ -> i !in index until index + parts.size } else tokens
         }
-        val group = groupTokens.joinToString(" ").ifBlank { "Unassigned" }
+        val cleanedGroupTokens = if (mapType == "Normal") {
+            groupTokens.filterNot { it in setOf("directx", "opengl", "dx", "gl") }
+        } else groupTokens
+        val group = cleanedGroupTokens.joinToString(" ").ifBlank { "Unassigned" }
         return cleanGroup(group) to mapType
     }
 
@@ -474,12 +477,12 @@ internal object HallsForgeTextureStore {
             normalized.startsWith("normal") -> "Normal"
             normalized in setOf("displacement", "height", "height_displacement", "disp") -> "Displacement"
             normalized in setOf("albedo", "base_color", "basecolor", "albedo_base_color", "diffuse", "color", "colour") ->
-                "Albedo / Base Color"
+                "Albedo/Base Color"
             normalized in setOf("metallic", "metalness", "metal") -> "Metallic"
             normalized in setOf("roughness", "rough") -> "Roughness"
             normalized in setOf("ambient_occlusion", "ambient_occlusion_ao", "occlusion", "ao") ->
-                "Ambient Occlusion / AO"
-            else -> "Albedo / Base Color"
+                "Ambient Occlusion/AO"
+            else -> "Albedo/Base Color"
         }
     }
 
