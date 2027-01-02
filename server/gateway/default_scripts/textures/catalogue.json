@@ -343,6 +343,24 @@
       "file_id": "6b391bddead997d09ae6f8ab",
       "url": "https://ik.imagekit.io/y65axlzrt/HallsForge/Textures/WOOD/07b11127c4804bbc9cfc8109497c6b10.jpg",
       "updated_at": "2027-01-02T15:46:38.719178+00:00"
+    },
+    {
+      "id": "e75fb951b70b426e8f67feda99cba0c1",
+      "name": "1Normal4",
+      "file_name": "texture.jpg",
+      "mime_type": "image/jpeg",
+      "size_bytes": 266814,
+      "width_px": 962,
+      "height_px": 962,
+      "sha256": "3417849b121f8a6a79470008517ec9c3a527778ca4993018bb64a5fd1fe7532b",
+      "folder_name": "WOOD",
+      "map_group": "WOOD",
+      "map_type": "Normal",
+      "enabled_for_use": true,
+      "provider": "imagekit",
+      "file_id": "6b391be2ead997d09ae70afb",
+      "url": "https://ik.imagekit.io/y65axlzrt/HallsForge/Textures/WOOD/e75fb951b70b426e8f67feda99cba0c1.jpg",
+      "updated_at": "2027-01-02T15:46:42.839267+00:00"
     }
   ],
   "url_endpoint": "https://ik.imagekit.io/y65axlzrt"
