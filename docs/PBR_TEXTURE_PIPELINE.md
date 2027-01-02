@@ -18,19 +18,23 @@ Blender references:
 - [Principled BSDF](https://docs.blender.org/manual/en/latest/render/shader_nodes/shader/principled.html)
 - [glTF 2.0 material export](https://docs.blender.org/manual/en/latest/addons/import_export/scene_gltf2.html)
 
-## 2. Texture library and transfer
+## 2. Texture library, folders and ImageKit transfer
 
-The Android library retains the imported original JPG, PNG or WebP file and metadata in app-private storage. The app can rename, group, enable/disable and preview maps without rewriting the source image.
+The Android Texture Library behaves like a file manager. Create a folder first, with a unique uppercase name, then open that folder and upload JPG, PNG or WebP originals into it. The selected folder is the only source of texture grouping; there is no manually editable material-group field. Repeated image bytes are treated as duplicates within the same folder, while the same image may be stored in another folder.
+
+Original images are retained unchanged in app-private storage and uploaded directly to ImageKit using short-lived credentials issued by Render. The remote path is:
+
+`/HallsForge/Textures/<FOLDER>/<texture-id>.<extension>`
+
+The gateway verifies the returned ImageKit file ID, URL, filename, size and exact folder path before saving the catalogue record to `server/gateway/default_scripts/textures/catalogue.json` in GitHub. The record stores `folder_name`; the engine-facing `map_group` is set from that same folder name. PBR map role remains separate and is inferred from the image filename.
 
 For a generation run:
-1. The app snapshots enabled, supported PBR maps into a temporary ZIP with a versioned JSON manifest.
-2. Each record includes a stable texture ID, material group, map role, MIME type, dimensions, SHA-256 digest and OpenGL +Y normal-map convention.
-3. The app uploads the bundle to the gateway. The gateway validates archive paths, image signatures, checksums, file/pixel limits and per-client upload limits.
-4. The gateway stores the archive for six hours and returns a random capability token. Only the token digest is stored in PostgreSQL.
-5. The gateway dispatches the bundle ID and token to the existing generation workflow. The workflow downloads the archive from the gateway, refuses redirects to other hosts, verifies it again and stages it inside the job directory.
-6. The Docker worker receives the staged files through its existing read-only/network-isolated container boundary. It has no network access while user code runs.
+1. Android sends the selected, synced ImageKit texture IDs to the gateway.
+2. GitHub Actions reads the folder-aware catalogue and downloads the original files directly from ImageKit.
+3. The worker verifies each image's SHA-256 digest, file size, decoded pixel budget and folder name, then stages files under `textures/<FOLDER>/<texture-id>/`.
+4. The verified manifest is mounted read-only into the isolated worker. User scripts run without network access.
 
-The upload limit is 40 MB, with a 25 MB per-image cap and a 128-map cap. The engine further limits a job to 64 million decoded pixels to prevent unexpectedly large RAM expansion from highly compressed files. Textureless generation does not upload a texture bundle.
+Each image is limited to 25 MB, a generation can select at most 128 maps, and the worker enforces a 100 MB aggregate image limit and 64-million decoded-pixel budget. Textureless generation does not download or stage textures.
 
 ## 3. Engine API
 
@@ -66,9 +70,9 @@ Scene nodes carry their own material assignment. Multiple nodes can reuse one `M
 
 | HallsForge map role | glTF material destination | Interpretation |
 | --- | --- | --- |
-The Texture Library exposes exactly six map groups. These are the only roles shown in grouping, filtering, search classification, manual organization and generation manifests.
+The Texture Library keeps folder membership separate from PBR map role. The six map roles below are used for automatic filename classification and filtering; the containing folder supplies the material group passed to `TextureLibrary`.
 
-| Texture Library group | glTF material destination | Interpretation |
+| PBR map role | glTF material destination | Interpretation |
 | --- | --- | --- |
 | Normal | `normalTexture` | Tangent-space normal, OpenGL +Y convention |
 | Displacement | Converted to tangent-space normal when no Normal map is supplied | Portable shading approximation, not physical mesh displacement |
