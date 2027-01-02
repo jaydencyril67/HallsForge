@@ -320,33 +320,73 @@ async def job_error(run_id: int, job_id: str):
     await _verify_job_run(run_id, job_id)
     jobs = (await _github(
         "GET", "/actions/runs/" + str(run_id) + "/jobs",
-        params={"per_page": 20},
+        params={"per_page": 50},
     )).json().get("jobs", [])
-    failed = next((
-        int(job["id"]) for job in jobs
+    failed_job = next((
+        job for job in jobs
         if job.get("conclusion") == "failure" and job.get("id")
-    ), 0)
-    if not failed:
-        return {"error": ""}
-
+    ), None)
+    if not failed_job:
+        return {
+            "error": "The workflow failed, but GitHub did not report a failed job.",
+            "category": "WORKFLOW_FAILURE",
+            "job": None,
+            "step": None,
+            "run_id": run_id,
+            "logs_available": False,
+        }
+    failed_step = next((
+        step for step in (failed_job.get("steps") or [])
+        if step.get("conclusion") == "failure"
+    ), None)
+    result = {
+        "error": "The workflow job failed. Open the workflow logs for the full runner output.",
+        "category": "WORKFLOW_FAILURE",
+        "job": failed_job.get("name") or "Generation worker",
+        "step": (failed_step or {}).get("name"),
+        "run_id": run_id,
+        "logs_available": True,
+    }
     archive = await _download_redirect_to_spool(
-        "/actions/jobs/" + str(failed) + "/logs",
+        "/actions/jobs/" + str(failed_job["id"]) + "/logs",
         MAX_LOG_ARCHIVE_BYTES,
     )
     try:
         try:
             with zipfile.ZipFile(archive) as zipped:
+                log_files = []
                 for info in zipped.infolist():
                     if info.is_dir():
                         continue
                     with zipped.open(info) as log_file:
-                        log = log_file.read(2 * 1024 * 1024).decode("utf-8", errors="replace")
-                    found = re.search(r"GENERATION_ERROR:\s*([^\r\n]+)", log)
+                        log = log_file.read(4 * 1024 * 1024).decode("utf-8", errors="replace")
+                    log_files.append((info.filename, log))
+                for filename, log in log_files:
+                    found = re.search(r"GENERATION_ERROR:\\s*([^\\r\\n]+)", log)
                     if found:
-                        return {"error": found.group(1).strip()}
+                        lines = log.splitlines()
+                        marker_line = next((i for i, line in enumerate(lines) if "GENERATION_ERROR:" in line), 0)
+                        excerpt = "\\n".join(lines[max(0, marker_line - 8):min(len(lines), marker_line + 24)])
+                        result.update({
+                            "error": found.group(1).strip(),
+                            "category": "SCRIPT_OR_ENGINE_ERROR",
+                            "log_file": filename,
+                            "log_excerpt": excerpt[-12000:],
+                        })
+                        return result
+                for filename, log in log_files:
+                    useful = [line for line in log.splitlines()
+                              if re.search(r"(?i)(error|failed|exception|denied|not found|timed out)", line)]
+                    if useful:
+                        result.update({
+                            "category": "WORKFLOW_STEP_ERROR",
+                            "log_file": filename,
+                            "log_excerpt": "\\n".join(useful[-35:])[-12000:],
+                        })
+                        break
         except zipfile.BadZipFile as exc:
-            raise HTTPException(502, "GitHub returned invalid generation diagnostics.") from exc
-        return {"error": ""}
+            raise HTTPException(502, "GitHub returned an invalid generation log archive.") from exc
+        return result
     finally:
         archive.close()
 
