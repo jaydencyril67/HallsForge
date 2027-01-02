@@ -127,8 +127,6 @@ def validate_texture_bundle(payload: bytes) -> dict:
                         "Unsupported texture map type. Use Normal, Displacement, "
                         "Albedo/Base Color, Metallic, Roughness or Ambient Occlusion/AO."
                     )
-                if str(record.get("normal_y", "opengl")).lower() not in {"opengl", "directx"}:
-                    raise ValueError("Normal map convention must be opengl or directx.")
             return manifest
     except zipfile.BadZipFile as exc:
         raise ValueError("Texture upload is not a valid ZIP archive.") from exc
