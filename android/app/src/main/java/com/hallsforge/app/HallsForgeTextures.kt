@@ -1327,7 +1327,6 @@ private fun TextureSourceFilePickerDialog(
                     }
                 }
             }
-            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
