@@ -218,6 +218,7 @@ private fun HallsForgeApp() {
     var libraryScripts by remember { mutableStateOf<List<LibraryScriptSummary>>(emptyList()) }
     var libraryLoading by remember { mutableStateOf(false) }
     var libraryError by remember { mutableStateOf<String?>(null) }
+    var selectedRunJobId by remember { mutableStateOf<String?>(null) }
 
     val refreshLibrary: () -> Unit = {
         val endpoint = gatewayUrl
@@ -368,6 +369,9 @@ private fun HallsForgeApp() {
     val startGeneration: () -> Unit = {
         if (gatewayUrl.isBlank()) {
             showSettings = true
+        } else if (batchJobs.count { it.status == "Submitting" || it.status == "Queued" || it.status == "Running" } >= 10) {
+            errorMessage = "All 10 generation slots are occupied. Wait for one to finish before starting another."
+            screen = ForgeScreen.SCRIPT
         } else if (script.isBlank()) {
             errorMessage = "Paste a HallsForge script before generating."
             screen = ForgeScreen.SCRIPT
@@ -401,6 +405,11 @@ private fun HallsForgeApp() {
                 try {
                     val id = UUID.randomUUID().toString().replace("-", "")
                     jobId = id
+                    batchJobs = batchJobs + BatchAssetUiState(
+                        draftId = id, jobId = id, name = "Asset generation", script = submittedScript,
+                        status = "Submitting", stage = "Sending generation request",
+                    )
+                    selectedRunJobId = id
                     val runId = withContext(Dispatchers.IO) {
                         val textureIds = if (submittedTextureMode == "TEXTURED") {
                             HallsForgeTextureCloudClient.list(endpoint).first
@@ -413,6 +422,7 @@ private fun HallsForgeApp() {
                     }
                     stage = "Waiting for a HallsForge runner"
                     progress = 5
+                    updateBatchJob(id) { it.copy(runId = runId, status = "Queued", progress = 5, stage = stage) }
 
                     var finished = false
                     var attempts = 0
@@ -423,6 +433,11 @@ private fun HallsForgeApp() {
                         }
                         progress = update.progress.coerceIn(2, 96)
                         stage = update.stage
+                        updateBatchJob(id) { it.copy(
+                            progress = update.progress.coerceIn(2, 96),
+                            status = if (update.status == "queued") "Queued" else "Running",
+                            stage = update.stage,
+                        ) }
 
                         if (update.status == "completed") {
                             if (update.conclusion != "success") {
@@ -439,6 +454,9 @@ private fun HallsForgeApp() {
                                     ?: "Generation failed, but the worker did not provide a script error. " +
                                         "Check the workflow run " + runId + " for the failing step."
                                 errorMessage = null
+                                updateBatchJob(id) { it.copy(
+                                    progress = 100, status = "Failed", stage = "Generation failed", error = scriptError,
+                                ) }
                                 stage = "Generation error"
                                 screen = ForgeScreen.FAILURE
                                 finished = true
@@ -463,6 +481,9 @@ private fun HallsForgeApp() {
                                     Triple(saved, inspection, HallsForgeAssetStore.list(context))
                                 }
                                 val savedAsset = storedResult.first
+                                updateBatchJob(id) { it.copy(
+                                    progress = 100, status = "Saved", stage = "Saved to My Assets", error = null,
+                                ) }
                                 previewFile = savedAsset.file
                                 assetId = savedAsset.id
                                 savedAssets = storedResult.third
@@ -487,6 +508,12 @@ private fun HallsForgeApp() {
                     errorMessage = exception.message ?: "Something went wrong."
                     stage = "Generation failed"
                     progress = progress.coerceAtMost(96)
+                    jobId?.let { failedId ->
+                        updateBatchJob(failedId) { it.copy(
+                            status = "Failed", stage = "Generation failed",
+                            progress = progress.coerceAtMost(96), error = errorMessage,
+                        ) }
+                    }
                 } finally {
                     busy = false
                 }
