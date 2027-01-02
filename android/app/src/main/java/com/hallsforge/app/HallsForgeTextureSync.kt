@@ -50,7 +50,7 @@ internal object HallsForgeTextureSync {
 
     fun enqueuePending(context: Context, gatewayUrl: String? = null) {
         HallsForgeTextureStore.list(context).filter {
-            it.cloudStatus != "SYNCED" && it.cloudStatus != "SYNCING_CATALOGUE"
+            it.cloudStatus != "SYNCED"
         }.forEach { enqueue(context, it.id, gatewayUrl) }
     }
 }
@@ -105,7 +105,7 @@ internal class HallsForgeTextureUploadWorker(
             val message = error.message ?: "ImageKit upload failed."
             HallsForgeTextureStore.setCloudSyncState(
                 applicationContext, textureId,
-                if (runAttemptCount < 1) "WAITING_NETWORK" else "FAILED",
+                "FAILED",
                 texture.uploadProgress,
                 message,
             )
