@@ -94,9 +94,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebViewAssetLoader
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -379,7 +376,6 @@ private fun HallsForgeApp() {
         } else {
             val submittedScript = script
             val submittedTextureMode = textureMode
-            generationRunSelected = false
             val endpoint = gatewayUrl
             busy = true
             screen = ForgeScreen.GENERATING
@@ -397,8 +393,10 @@ private fun HallsForgeApp() {
             assetInspection = null
             jobId = null
             scope.launch {
+                var generationId: String? = null
                 try {
                     val id = UUID.randomUUID().toString().replace("-", "")
+                    generationId = id
                     jobId = id
                     generationRuns = generationRuns + GenerationRunUiState(
                         jobId = id, name = "Asset generation", script = submittedScript,
@@ -453,7 +451,7 @@ private fun HallsForgeApp() {
                                     progress = 100, status = "Failed", stage = "Generation failed", error = scriptError,
                                 ) }
                                 stage = "Generation error"
-                                screen = ForgeScreen.FAILURE
+                                if (selectedGenerationId == id) screen = ForgeScreen.FAILURE
                                 finished = true
                             } else {
                                 stage = "Downloading generated GLB"
@@ -479,18 +477,20 @@ private fun HallsForgeApp() {
                                 updateGenerationRun(id) { it.copy(
                                     progress = 100, status = "Saved", stage = "Saved to My Assets", error = null,
                                 ) }
-                                previewFile = savedAsset.file
-                                assetId = savedAsset.id
                                 savedAssets = storedResult.third
                                 assetsError = null
-                                assetsNotice = "Saved to My Assets."
-                                assetName = savedAsset.name
-                                assetCreatedAtMillis = savedAsset.createdAtMillis
-                                assetInspection = storedResult.second
-                                progress = 100
-                                stage = "Generation complete"
-                                highestScreen = ForgeScreen.PREVIEW.ordinal
-                                screen = ForgeScreen.PREVIEW
+                                if (selectedGenerationId == id) {
+                                    previewFile = savedAsset.file
+                                    assetId = savedAsset.id
+                                    assetsNotice = "Saved to My Assets."
+                                    assetName = savedAsset.name
+                                    assetCreatedAtMillis = savedAsset.createdAtMillis
+                                    assetInspection = storedResult.second
+                                    progress = 100
+                                    stage = "Generation complete"
+                                    highestScreen = ForgeScreen.PREVIEW.ordinal
+                                    screen = ForgeScreen.PREVIEW
+                                }
                                 finished = true
                             }
                         }
@@ -503,14 +503,17 @@ private fun HallsForgeApp() {
                     errorMessage = exception.message ?: "Something went wrong."
                     stage = "Generation failed"
                     progress = progress.coerceAtMost(96)
-                    jobId?.let { failedId ->
+                    generationId?.let { failedId ->
                         updateGenerationRun(failedId) { it.copy(
                             status = "Failed", stage = "Generation failed",
                             progress = progress.coerceAtMost(96), error = errorMessage,
                         ) }
+                        if (selectedGenerationId == failedId) screen = ForgeScreen.GENERATING
                     }
                 } finally {
-                    busy = false
+                    busy = generationRuns.any {
+                        it.status == "Submitting" || it.status == "Queued" || it.status == "Running"
+                    }
                 }
             }
         }
@@ -544,6 +547,7 @@ private fun HallsForgeApp() {
 
     fun navigateTo(index: Int) {
         if (index !in 0..ForgeScreen.SCRIPT.ordinal) return
+        if (index == ForgeScreen.SCRIPT.ordinal) selectedGenerationId = null
         screen = ForgeScreen.entries[index]
     }
 
