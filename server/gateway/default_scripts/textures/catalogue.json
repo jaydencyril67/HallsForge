@@ -73,6 +73,24 @@
       "file_id": "6b3916b7ead997d09ac394ef",
       "url": "https://ik.imagekit.io/y65axlzrt/HallsForge/Textures/WOOD/3b9adde16e9e4a329b9bcf2666432c16.jpg",
       "updated_at": "2027-01-02T15:24:40.299611+00:00"
+    },
+    {
+      "id": "a8e3eb2eeb0747bd8c0e138441ac8700",
+      "name": "1Albedo4",
+      "file_name": "texture.jpg",
+      "mime_type": "image/jpeg",
+      "size_bytes": 246629,
+      "width_px": 1024,
+      "height_px": 1024,
+      "sha256": "0e5bdcbe91b0d82903262d82e07817477c4a27630138a5a8da3cf7b6ecf305bb",
+      "folder_name": "WOOD",
+      "map_group": "WOOD",
+      "map_type": "Albedo/Base Color",
+      "enabled_for_use": true,
+      "provider": "imagekit",
+      "file_id": "6b39172fead997d09ac568b3",
+      "url": "https://ik.imagekit.io/y65axlzrt/HallsForge/Textures/WOOD/a8e3eb2eeb0747bd8c0e138441ac8700.jpg",
+      "updated_at": "2027-01-02T15:26:39.993620+00:00"
     }
   ],
   "url_endpoint": "https://ik.imagekit.io/y65axlzrt"
