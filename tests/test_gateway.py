@@ -4,7 +4,6 @@ import io
 import struct
 import tempfile
 import zipfile
-from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -32,15 +31,10 @@ def gateway_environment(monkeypatch):
     monkeypatch.setenv("HALLSFORGE_REPOSITORY", "jaydencyril67/HallsForge")
 
 
-def _client_key(ip_address="203.0.113.8"):
-    return gateway._rate_key_for_ip(ip_address)
-
-
-def _run(job_id, rate_key, run_id=12345, created_at=None):
+def _run(job_id, run_id=12345):
     return {
         "id": run_id,
-        "display_title": f"HallsForge generation | {job_id} | [client:{rate_key}]",
-        "created_at": created_at or datetime.now(timezone.utc).isoformat(),
+        "display_title": f"HallsForge generation | {job_id}",
     }
 
 
@@ -74,17 +68,8 @@ def test_status_endpoint_is_registered_only_once():
     assert len(routes) == 1
 
 
-def test_rate_key_is_keyed_and_does_not_expose_the_client_ip():
-    ip_address = "203.0.113.8"
-    rate_key = _client_key(ip_address)
-    assert len(rate_key) == 32
-    assert rate_key != ip_address
-    assert gateway._rate_key_from_run(_run("a" * 32, rate_key)) == rate_key
-
-
 def test_job_submission_dispatches_and_returns_matching_run(monkeypatch):
     job_id = "a" * 32
-    rate_key = _client_key()
     calls = []
     run_list_calls = 0
 
@@ -93,13 +78,12 @@ def test_job_submission_dispatches_and_returns_matching_run(monkeypatch):
         calls.append((method, path, kwargs))
         if method == "POST":
             assert path.endswith("/actions/workflows/generate-asset.yml/dispatches")
-            assert kwargs["json"]["inputs"]["rate_key"] == rate_key
             return FakeResponse(204, {})
         assert path.endswith("/actions/workflows/generate-asset.yml/runs")
         run_list_calls += 1
         if run_list_calls == 1:
             return FakeResponse(200, {"workflow_runs": []})
-        return FakeResponse(200, {"workflow_runs": [_run(job_id, rate_key)]})
+        return FakeResponse(200, {"workflow_runs": [_run(job_id)]})
 
     monkeypatch.setattr(gateway, "_github", fake_github)
     response = client.post(
@@ -125,15 +109,15 @@ def test_textured_job_dispatches_only_validated_imagekit_ids(monkeypatch):
         captured.update(method=method, path=path, kwargs=kwargs)
         return FakeResponse(204, {})
 
-    async def fake_limits(rate_key, received_job_id):
+    async def fake_existing(received_job_id):
         return None
 
-    async def fake_find(received_job_id, rate_key):
+    async def fake_find(received_job_id):
         return 76543
 
     monkeypatch.setattr(gateway, "validate_texture_selection", fake_validate)
     monkeypatch.setattr(gateway, "_github", fake_github)
-    monkeypatch.setattr(gateway, "_enforce_submission_limits", fake_limits)
+    monkeypatch.setattr(gateway, "_existing_run", fake_existing)
     monkeypatch.setattr(gateway, "_find_run", fake_find)
     response = client.post(
         "/v1/jobs",
@@ -168,7 +152,7 @@ def test_textured_job_requires_at_least_one_imagekit_texture_id():
 
 def test_retried_job_submission_returns_existing_run_without_dispatch(monkeypatch):
     job_id = "9" * 32
-    recent_runs = [_run(job_id, _client_key(), run_id=45678)]
+    recent_runs = [_run(job_id, run_id=45678)]
     calls = []
 
     async def fake_github(method, path, **kwargs):
@@ -188,49 +172,26 @@ def test_retried_job_submission_returns_existing_run_without_dispatch(monkeypatc
     assert len(calls) == 1  # same job ID is recovered; no second dispatch
 
 
-def test_rate_limit_survives_gateway_restart_using_github_run_history(monkeypatch):
-    rate_key = _client_key()
-    recent_runs = [
-        _run(f"{index:032x}", rate_key, run_id=20000 + index)
-        for index in range(gateway.PER_CLIENT_HOURLY_LIMIT)
-    ]
-    calls = []
+def test_generation_is_not_blocked_by_previous_usage(monkeypatch):
+    recent_runs = [_run(f"{index:032x}", run_id=30000 + index) for index in range(150)]
 
     async def fake_github(method, path, **kwargs):
-        calls.append((method, path))
-        assert method == "GET"
-        assert path.endswith("/actions/workflows/generate-asset.yml/runs")
-        return FakeResponse(200, {"workflow_runs": recent_runs})
+        if method == "GET":
+            return FakeResponse(200, {"workflow_runs": recent_runs})
+        assert method == "POST"
+        return FakeResponse(204, {})
+
+    async def fake_find(job_id):
+        return 98765
 
     monkeypatch.setattr(gateway, "_github", fake_github)
+    monkeypatch.setattr(gateway, "_find_run", fake_find)
     response = client.post(
         "/v1/jobs",
-        json={"job_id": "b" * 32, "script": "print('blocked')"},
-        headers={"CF-Connecting-IP": "203.0.113.8"},
+        json={"job_id": "c" * 32, "script": "print('unlimited')"},
     )
-    assert response.status_code == 429
-    assert int(response.headers["retry-after"]) > 0
-    assert len(calls) == 1  # no workflow dispatch was made
-
-
-def test_global_daily_limit_protects_the_gateway_from_distributed_abuse(monkeypatch):
-    now = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
-    recent_runs = [
-        _run(f"{index:032x}", f"{index:032x}", run_id=30000 + index, created_at=now)
-        for index in range(gateway.GLOBAL_DAILY_LIMIT)
-    ]
-
-    async def fake_github(method, path, **kwargs):
-        return FakeResponse(200, {"workflow_runs": recent_runs})
-
-    monkeypatch.setattr(gateway, "_github", fake_github)
-    response = client.post(
-        "/v1/jobs",
-        json={"job_id": "c" * 32, "script": "print('blocked')"},
-        headers={"CF-Connecting-IP": "203.0.113.9"},
-    )
-    assert response.status_code == 429
-    assert "daily generation capacity" in response.json()["detail"]
+    assert response.status_code == 200
+    assert response.json()["run_id"] == 98765
 
 
 def test_utf8_byte_limit_is_enforced_after_json_parsing():
