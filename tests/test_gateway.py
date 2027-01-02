@@ -35,6 +35,7 @@ def _run(job_id, run_id=12345):
     return {
         "id": run_id,
         "display_title": f"HallsForge generation | {job_id}",
+        "status": "in_progress",
     }
 
 
