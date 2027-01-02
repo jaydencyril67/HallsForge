@@ -15,6 +15,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.util.Base64
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -210,6 +211,16 @@ private fun HallsForgeApp() {
     var libraryLoading by remember { mutableStateOf(false) }
     var libraryError by remember { mutableStateOf<String?>(null) }
     var selectedGenerationId by remember { mutableStateOf<String?>(null) }
+
+    // Centralized feedback: every app-level success/error notice is presented as a toast.
+    LaunchedEffect(errorMessage, scriptError, exportMessage, textureError, textureNotice, assetsError, assetsNotice, libraryError) {
+        listOfNotNull(
+            errorMessage, scriptError, exportMessage, textureError, textureNotice,
+            assetsError, assetsNotice, libraryError
+        ).distinct().forEach { message ->
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
 
     val refreshLibrary: () -> Unit = {
         val endpoint = gatewayUrl
