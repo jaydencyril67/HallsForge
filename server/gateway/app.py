@@ -2,19 +2,14 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 from importlib.metadata import version as package_version
-import hmac
-import ipaddress
 import json
 import logging
 import os
 import re
-import secrets
 import struct
 import tempfile
 import zipfile
-from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
 import httpx
@@ -44,22 +39,6 @@ API_VERSION = "2026-03-10"
 ENGINE_VERSION = package_version("hallsforge")
 
 
-def _positive_limit(name: str, default: int, maximum: int) -> int:
-    raw = os.getenv(name, str(default)).strip()
-    try:
-        value = int(raw)
-    except ValueError as exc:
-        raise RuntimeError(f"{name} must be a whole number.") from exc
-    if value < 1 or value > maximum:
-        raise RuntimeError(f"{name} must be between 1 and {maximum}.")
-    return value
-
-
-PER_CLIENT_HOURLY_LIMIT = _positive_limit("HALLSFORGE_PER_CLIENT_HOURLY_LIMIT", 5, 100)
-PER_CLIENT_DAILY_LIMIT = _positive_limit("HALLSFORGE_PER_CLIENT_DAILY_LIMIT", 20, 1000)
-GLOBAL_HOURLY_LIMIT = _positive_limit("HALLSFORGE_GLOBAL_HOURLY_LIMIT", 30, 1000)
-GLOBAL_DAILY_LIMIT = _positive_limit("HALLSFORGE_GLOBAL_DAILY_LIMIT", 100, 1000)
-
 app = FastAPI(title="HallsForge Generation Gateway", version=ENGINE_VERSION)
 app.include_router(library_router)
 app.include_router(imagekit_texture_router)
@@ -68,7 +47,6 @@ logger = logging.getLogger("hallsforge.gateway")
 
 
 _submission_lock = asyncio.Lock()
-_RATE_KEY_PATTERN = re.compile(r"\[client:([0-9a-f]{32})\]")
 
 
 class JobRequest(BaseModel):
@@ -84,50 +62,6 @@ def _token() -> str:
     if not token:
         raise HTTPException(503, "Generation gateway is not configured.")
     return token
-
-
-def _request_ip(request: Request) -> str:
-    # Render's public ingress is behind Cloudflare. CF-Connecting-IP is set by
-    # the trusted edge; do not trust caller-controlled X-Forwarded-For values.
-    candidate = request.headers.get("cf-connecting-ip", "").strip()
-    if not candidate and request.client:
-        candidate = request.client.host
-    try:
-        return str(ipaddress.ip_address(candidate))
-    except ValueError:
-        return "unknown"
-
-
-def _rate_key_for_ip(ip_address: str) -> str:
-    # Persist only a keyed digest in workflow run names, never the raw IP.
-    digest = hmac.new(_token().encode("utf-8"), ip_address.encode("utf-8"), hashlib.sha256)
-    return digest.hexdigest()[:32]
-
-
-def _parse_github_time(value: object) -> datetime | None:
-    if not isinstance(value, str) or not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
-
-
-def _rate_key_from_run(run: dict) -> str | None:
-    title = str(run.get("display_title", "")) + " " + str(run.get("name", ""))
-    match = _RATE_KEY_PATTERN.search(title)
-    return match.group(1) if match else None
-
-
-def _raise_rate_limit(message: str, retry_after: int) -> None:
-    raise HTTPException(
-        status_code=429,
-        detail=message,
-        headers={"Retry-After": str(max(1, retry_after))},
-    )
 
 
 async def _github(method: str, path: str, **kwargs) -> httpx.Response:
@@ -166,71 +100,21 @@ async def _workflow_runs() -> list[dict]:
     return payload.get("workflow_runs", []) if isinstance(payload, dict) else []
 
 
-async def _enforce_submission_limits(rate_key: str, job_id: str) -> int | None:
-    now = datetime.now(timezone.utc)
-    hour_ago = now - timedelta(hours=1)
-    day_ago = now - timedelta(days=1)
-    recent_global: list[datetime] = []
-    recent_client: list[datetime] = []
-    runs = await _workflow_runs()
-
-    # Make dispatch idempotent: a client retry after a cold start or lost
-    # response must receive the already-created run instead of starting a
-    # duplicate generation. Workflow history is also the durable quota ledger.
-    for run in runs:
+async def _existing_run(job_id: str) -> int | None:
+    """Recover an existing dispatch for this job ID; do not impose usage quotas."""
+    for run in await _workflow_runs():
         title = str(run.get("display_title", "")) + " " + str(run.get("name", ""))
         existing_run_id = int(run.get("id") or 0)
         if job_id in title and existing_run_id > 0:
             return existing_run_id
-
-    # GitHub Actions run history survives Render Free sleep/restarts, unlike
-    # local files, RAM counters, and Free Key Value.
-    for run in runs:
-        created = _parse_github_time(run.get("created_at"))
-        if created is None or created < day_ago:
-            continue
-        recent_global.append(created)
-        if _rate_key_from_run(run) == rate_key:
-            recent_client.append(created)
-
-    global_hour = [created for created in recent_global if created >= hour_ago]
-    if len(global_hour) >= GLOBAL_HOURLY_LIMIT:
-        oldest = min(global_hour)
-        _raise_rate_limit(
-            "HallsForge is currently at its hourly generation capacity. Try again later.",
-            int((oldest + timedelta(hours=1) - now).total_seconds()) + 1,
-        )
-
-    if len(recent_global) >= GLOBAL_DAILY_LIMIT:
-        oldest = min(recent_global)
-        _raise_rate_limit(
-            "HallsForge has reached its daily generation capacity. Please try again tomorrow.",
-            int((oldest + timedelta(days=1) - now).total_seconds()) + 1,
-        )
-
-    client_hour = [created for created in recent_client if created >= hour_ago]
-    if len(client_hour) >= PER_CLIENT_HOURLY_LIMIT:
-        oldest = min(client_hour)
-        _raise_rate_limit(
-            "Generation limit reached for this network address. Try again later.",
-            int((oldest + timedelta(hours=1) - now).total_seconds()) + 1,
-        )
-
-    if len(recent_client) >= PER_CLIENT_DAILY_LIMIT:
-        oldest = min(recent_client)
-        _raise_rate_limit(
-            "The daily generation limit for this network address has been reached.",
-            int((oldest + timedelta(days=1) - now).total_seconds()) + 1,
-        )
     return None
 
 
-async def _find_run(job_id: str, rate_key: str) -> int:
-    marker = "[client:" + rate_key + "]"
+async def _find_run(job_id: str) -> int:
     for _ in range(24):
         for run in await _workflow_runs():
             title = str(run.get("display_title", "")) + " " + str(run.get("name", ""))
-            if job_id in title and marker in title and int(run.get("id") or 0):
+            if job_id in title and int(run.get("id") or 0):
                 return int(run["id"])
         await asyncio.sleep(1.0)
     raise HTTPException(504, "GitHub accepted the job but its workflow run was not discovered.")
@@ -275,11 +159,9 @@ async def create_job(payload: JobRequest, request: Request):
     if texture_mode == "TEXTURED":
         await validate_texture_selection(texture_ids)
 
-    rate_key = _rate_key_for_ip(_request_ip(request))
-    # Render Free runs a single instance. This lock serializes check+dispatch
-    # within that instance; GitHub run history preserves the counters on wake.
+    # Keep dispatch idempotent and serialize check+dispatch to prevent duplicate jobs.
     async with _submission_lock:
-        existing_run_id = await _enforce_submission_limits(rate_key, payload.job_id)
+        existing_run_id = await _existing_run(payload.job_id)
         if existing_run_id:
             run_id = existing_run_id
         else:
@@ -290,13 +172,12 @@ async def create_job(payload: JobRequest, request: Request):
                     "inputs": {
                         "job_id": payload.job_id,
                         "script": payload.script,
-                        "rate_key": rate_key,
                         "texture_mode": texture_mode,
                         "texture_ids": json.dumps(texture_ids, separators=(",", ":")),
                     },
                 },
             )
-            run_id = await _find_run(payload.job_id, rate_key)
+            run_id = await _find_run(payload.job_id)
 
     return {"job_id": payload.job_id, "run_id": run_id, "status": "queued"}
 
