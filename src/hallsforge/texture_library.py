@@ -12,15 +12,28 @@ from .materials import Material, TextureMap
 
 
 _MAP_ALIASES = {
-    "base color": "base_color", "base_color": "base_color", "albedo": "base_color",
-    "normal": "normal", "normal (opengl +y)": "normal", "normal (directx -y)": "normal",
-    "roughness": "roughness", "metallic": "metallic", "metalness": "metallic",
-    "ambient occlusion": "occlusion", "occlusion": "occlusion", "ao": "occlusion",
-    "orm": "orm", "orm (occlusion/roughness/metallic)": "orm",
-    "emissive": "emissive", "emission": "emissive",
-    "opacity / alpha": "opacity", "opacity": "opacity", "alpha": "opacity",
-    "height / displacement": "height", "height": "height", "displacement": "height",
-    "other": "other",
+    "normal": "normal",
+    "normal (opengl +y)": "normal",
+    "normal (directx -y)": "normal",
+    "displacement": "height",
+    "height / displacement": "height",
+    "height": "height",
+    "albedo / base color": "base_color",
+    "albedo": "base_color",
+    "base color": "base_color",
+    "base_color": "base_color",
+    "basecolor": "base_color",
+    "diffuse": "base_color",
+    "metallic": "metallic",
+    "metalness": "metallic",
+    "metal": "metallic",
+    "roughness": "roughness",
+    "rough": "roughness",
+    "ambient occlusion / ao": "occlusion",
+    "ambient occlusion": "occlusion",
+    "ambient_occlusion": "occlusion",
+    "occlusion": "occlusion",
+    "ao": "occlusion",
 }
 _MAX_TEXTURES = 128
 _MAX_FILE_BYTES = 25 * 1024 * 1024
@@ -221,15 +234,15 @@ class TextureLibrary:
         if not label:
             raise GeometryError("A material group name is required.")
         maps = {role: self._one(label, role) for role in (
-            "base_color", "normal", "roughness", "metallic", "occlusion",
-            "orm", "emissive", "opacity", "height",
+            "normal", "displacement", "base_color", "metallic", "roughness", "occlusion",
         )}
+        # Displacement is the library-facing name for the engine's height-map fallback.
+        maps["height"] = maps.pop("displacement")
         if not any(maps.values()):
             raise GeometryError(f"Material group {label!r} contains no enabled texture maps.")
         color_map = maps["base_color"]
-        metal_map = maps["metallic"] or maps["orm"]
-        rough_map = maps["roughness"] or maps["orm"]
-        emit_map = maps["emissive"]
+        metal_map = maps["metallic"]
+        rough_map = maps["roughness"]
         return Material(
             name=name or label,
             base_color=base_color or ((1.0, 1.0, 1.0, 1.0) if color_map else (0.46, 0.47, 0.49, 1.0)),
@@ -241,13 +254,9 @@ class TextureLibrary:
             roughness_texture=maps["roughness"].as_map() if maps["roughness"] else None,
             metallic_texture=maps["metallic"].as_map() if maps["metallic"] else None,
             occlusion_texture=maps["occlusion"].as_map() if maps["occlusion"] else None,
-            orm_texture=maps["orm"].as_map() if maps["orm"] else None,
-            emissive_texture=emit_map.as_map() if emit_map else None,
-            emissive_factor=(1.0, 1.0, 1.0) if emit_map else (0.0, 0.0, 0.0),
-            opacity_texture=maps["opacity"].as_map() if maps["opacity"] else None,
             height_texture=maps["height"].as_map() if maps["height"] and not maps["normal"] else None,
             height_scale=height_scale,
-            alpha_mode=alpha_mode or ("BLEND" if maps["opacity"] else None),
+            alpha_mode=alpha_mode,
         )
 
 
