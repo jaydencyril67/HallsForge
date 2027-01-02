@@ -54,7 +54,7 @@ internal data class LibraryScriptSummary(
 )
 
 internal object HallsForgeLibraryClient {
-    private const val MAX_SCRIPT_BYTES = 48 * 1024
+    private const val MAX_SCRIPT_BYTES = 1024 * 1024
 
     fun list(baseUrl: String): List<LibraryScriptSummary> {
         val root = request(baseUrl, "/v1/library/scripts")
@@ -85,7 +85,7 @@ internal object HallsForgeLibraryClient {
         val script = root.optJSONObject("script")?.optString("script").orEmpty()
         if (script.isBlank()) throw IllegalStateException("The selected library entry has no generation script.")
         if (script.toByteArray(Charsets.UTF_8).size > MAX_SCRIPT_BYTES) {
-            throw IllegalStateException("The selected library script exceeds the 48 KB limit.")
+            throw IllegalStateException("The selected library script exceeds the 1 MB limit.")
         }
         return script
     }
