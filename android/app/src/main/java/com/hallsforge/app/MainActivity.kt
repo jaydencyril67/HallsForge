@@ -208,6 +208,8 @@ private fun HallsForgeApp() {
         )
     }
     var textureItems by remember { mutableStateOf<List<HallsForgeTexture>>(emptyList()) }
+    var textureFolders by remember { mutableStateOf<List<String>>(emptyList()) }
+    var activeTextureFolder by remember { mutableStateOf("") }
     var textureLoading by remember { mutableStateOf(false) }
     var textureError by remember { mutableStateOf<String?>(null) }
     var textureNotice by remember { mutableStateOf<String?>(null) }
@@ -273,9 +275,11 @@ private fun HallsForgeApp() {
         textureError = null
         scope.launch {
             try {
-                textureItems = withContext(Dispatchers.IO) {
-                    HallsForgeTextureStore.list(context)
+                val snapshot = withContext(Dispatchers.IO) {
+                    HallsForgeTextureStore.list(context) to HallsForgeTextureStore.listFolders(context)
                 }
+                textureItems = snapshot.first
+                textureFolders = snapshot.second
             } catch (exception: Exception) {
                 textureError = exception.message ?: "Could not load the texture library."
             } finally {
@@ -288,6 +292,7 @@ private fun HallsForgeApp() {
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { selectedUris ->
         if (selectedUris.isNotEmpty()) {
+            val folderForUpload = activeTextureFolder
             textureLoading = true
             textureError = null
             textureNotice = null
@@ -295,12 +300,14 @@ private fun HallsForgeApp() {
                 try {
                     val outcomes = withContext(Dispatchers.IO) {
                         selectedUris.map { uri ->
-                            runCatching { HallsForgeTextureStore.importTexture(context, uri) }
+                            runCatching { HallsForgeTextureStore.importTexture(context, uri, folderForUpload) }
                         }
                     }
-                    textureItems = withContext(Dispatchers.IO) {
-                        HallsForgeTextureStore.list(context)
+                    val snapshot = withContext(Dispatchers.IO) {
+                        HallsForgeTextureStore.list(context) to HallsForgeTextureStore.listFolders(context)
                     }
+                    textureItems = snapshot.first
+                    textureFolders = snapshot.second
                     val imported = outcomes.mapNotNull { it.getOrNull() }
                     imported.filter { it.texture.cloudStatus != "SYNCED" }.forEach {
                         HallsForgeTextureSync.enqueue(context, it.texture.id, gatewayUrl)
@@ -338,9 +345,11 @@ private fun HallsForgeApp() {
     LaunchedEffect(Unit) {
         textureLoading = true
         try {
-            textureItems = withContext(Dispatchers.IO) {
-                HallsForgeTextureStore.list(context)
+            val snapshot = withContext(Dispatchers.IO) {
+                HallsForgeTextureStore.list(context) to HallsForgeTextureStore.listFolders(context)
             }
+            textureItems = snapshot.first
+            textureFolders = snapshot.second
             HallsForgeTextureSync.enqueuePending(context, gatewayUrl)
         } catch (exception: Exception) {
             textureError = exception.message ?: "Could not load the texture library."
@@ -353,7 +362,11 @@ private fun HallsForgeApp() {
         while (showTextures) {
             delay(1200)
             runCatching {
-                textureItems = withContext(Dispatchers.IO) { HallsForgeTextureStore.list(context) }
+                val snapshot = withContext(Dispatchers.IO) {
+                    HallsForgeTextureStore.list(context) to HallsForgeTextureStore.listFolders(context)
+                }
+                textureItems = snapshot.first
+                textureFolders = snapshot.second
             }
         }
     }
@@ -938,33 +951,35 @@ private fun HallsForgeApp() {
                         } else if (showTextures) {
                             HallsForgeTexturesScreen(
                                 textures = textureItems,
+                                folders = textureFolders,
                                 loading = textureLoading,
                                 error = textureError,
                                 notice = textureNotice,
-                                onImport = {
+                                onImport = { folder ->
+                                    activeTextureFolder = folder
                                     texturePicker.launch(arrayOf("image/jpeg", "image/png", "image/webp"))
+                                },
+                                onCreateFolder = { folderName ->
+                                    scope.launch {
+                                        try {
+                                            val created = withContext(Dispatchers.IO) {
+                                                HallsForgeTextureStore.createFolder(context, folderName)
+                                            }
+                                            textureFolders = withContext(Dispatchers.IO) {
+                                                HallsForgeTextureStore.listFolders(context)
+                                            }
+                                            textureNotice = "Created folder " + created + "."
+                                            textureError = null
+                                        } catch (exception: Exception) {
+                                            textureError = exception.message ?: "Could not create the folder."
+                                        }
+                                    }
                                 },
                                 onRefresh = refreshTextures,
                                 onBack = { showTextures = false },
                                 onRetryUpload = { selected ->
                                     HallsForgeTextureSync.enqueue(context, selected.id, gatewayUrl)
                                     refreshTextures()
-                                },
-                                onUpdateDetails = { selected, updatedName, group, mapType ->
-                                    scope.launch {
-                                        try {
-                                            withContext(Dispatchers.IO) {
-                                                HallsForgeTextureStore.updateDetails(
-                                                    context, selected.id, updatedName, group, mapType
-                                                )
-                                            }
-                                            HallsForgeTextureSync.enqueue(context, selected.id, gatewayUrl, append = true)
-                                            refreshTextures()
-                                            textureNotice = "Updated " + updatedName + "; cloud catalogue sync queued."
-                                        } catch (exception: Exception) {
-                                            textureError = exception.message ?: "Could not update this texture."
-                                        }
-                                    }
                                 },
                                 onDelete = { selected ->
                                     scope.launch {
