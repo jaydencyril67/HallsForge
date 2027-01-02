@@ -434,7 +434,7 @@ internal object HallsForgeTextureStore {
         val rules = listOf(
             "Normal" to listOf("normal"),
             "Displacement" to listOf("displacement", "height"),
-            "Albedo/Base Color" to listOf("albedo", "basecolor", "base_color", "diffuse"),
+            "Albedo/Base Color" to listOf("albedo", "basecolor", "base_color", "diffuse", "color", "colour"),
             "Metallic" to listOf("metallic", "metalness", "metal"),
             "Roughness" to listOf("roughness", "rough"),
             "Ambient Occlusion/AO" to listOf("ambient_occlusion", "ambientocclusion", "occlusion", "ao"),
@@ -452,9 +452,11 @@ internal object HallsForgeTextureStore {
             val index = tokens.windowed(parts.size).indexOfFirst { it == parts }
             if (index >= 0) tokens.filterIndexed { i, _ -> i !in index until index + parts.size } else tokens
         }
-        val cleanedGroupTokens = if (mapType == "Normal") {
-            groupTokens.filterNot { it in setOf("directx", "opengl", "dx", "gl") }
-        } else groupTokens
+        val cleanedGroupTokens = when (mapType) {
+            "Normal" -> groupTokens.filterNot { it in setOf("directx", "opengl", "dx", "gl") }
+            "Ambient Occlusion/AO" -> groupTokens.filterNot { it == "ao" }
+            else -> groupTokens
+        }
         val group = cleanedGroupTokens.joinToString(" ").ifBlank { "Unassigned" }
         return cleanGroup(group) to mapType
     }
