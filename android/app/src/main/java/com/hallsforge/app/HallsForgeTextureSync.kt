@@ -136,6 +136,12 @@ internal class HallsForgeTextureUploadWorker(
                     auth.getString("publicKey"),
                 )
             }
+            // Persist the ImageKit receipt before checking deletion state so a
+            // concurrent delete can always discover and remove the remote file.
+            HallsForgeTextureStore.setCloudSyncState(
+                applicationContext, textureId, "SYNCING_CATALOGUE", 100,
+                fileId = upload.getString("fileId"), url = upload.getString("url"),
+            )
             val latest = HallsForgeTextureStore.list(applicationContext).firstOrNull { it.id == textureId }
             if (latest == null || latest.cloudStatus == "DELETING") {
                 requestJson(
@@ -148,10 +154,6 @@ internal class HallsForgeTextureUploadWorker(
                 )
                 return@withContext Result.success()
             }
-            HallsForgeTextureStore.setCloudSyncState(
-                applicationContext, textureId, "SYNCING_CATALOGUE", 100,
-                fileId = upload.getString("fileId"), url = upload.getString("url"),
-            )
             val completion = JSONObject()
                 .put("id", texture.id)
                 .put("name", texture.name)
