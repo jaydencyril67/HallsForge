@@ -3,8 +3,9 @@
 A matched pair of independent, slim door leaves inside a fully modelled frame.
 The design uses layered casing, recessed and raised panels, precision beads,
 subtle fluting, a centre astragal, paired lever hardware and real hinges.
-All detail is mesh geometry with UV coordinates: no image textures, materials,
-or PBR payloads are authored by this script.
+All detail is UV-mapped geometry. When texture mode is enabled, verified WOOD
+and METAL library groups are assigned by component role; textureless mode keeps
+neutral-clay output.
 """
 from __future__ import annotations
 
@@ -30,6 +31,7 @@ from hallsforge import (
     surface_relief,
     sweep,
     torus,
+    TextureLibrary,
     unwrap_uv,
     uv_sphere,
 )
@@ -51,6 +53,41 @@ FRONT = -1
 BACK = 1
 
 scene = Scene("HallsForge Forge Door | Slim Double Leaf Architectural Entry", share_identical_meshes=True)
+
+# The generation worker supplies only the verified texture bundle selected by
+# the user. TextureLibrary honours HALLSFORGE_TEXTURE_MODE, so TEXTURELESS
+# generation keeps the original neutral-clay output without downloading maps.
+_TEXTURE_LIBRARY = TextureLibrary.from_environment()
+_WOOD_MATERIAL = None
+_METAL_MATERIAL = None
+if not _TEXTURE_LIBRARY.disabled:
+    available_groups = {group.casefold() for group in _TEXTURE_LIBRARY.groups}
+    if "wood" in available_groups:
+        _WOOD_MATERIAL = _TEXTURE_LIBRARY.material(
+            "WOOD", name="Forge Door | Wood", roughness_factor=0.86,
+            height_scale=0.035,
+        )
+    if "metal" in available_groups:
+        _METAL_MATERIAL = _TEXTURE_LIBRARY.material(
+            "METAL", name="Forge Door | Hardware Metal",
+            metallic_factor=1.0, roughness_factor=0.38,
+            height_scale=0.02,
+        )
+
+
+def _component_material(name, wood_material=None, metal_material=None):
+    """Choose a material by component role, leaving seals neutral."""
+    label = name.casefold()
+    metal_markers = (
+        "handle", "escutcheon", "lock", "lever", "hinge", "screw",
+        "flush bolt", "slider", "latch", "strike", "knuckle", "pin",
+        "bezel", "faceplate", "collar",
+    )
+    if any(marker in label for marker in metal_markers):
+        return metal_material
+    if "compression seal" in label:
+        return None
+    return wood_material
 
 
 def _finish_component_surface(name, mesh):
@@ -154,6 +191,7 @@ def add_mesh(name, mesh, position=(0.0, 0.0, 0.0),
             rotation=rotation,
             scale=scale,
         ),
+        material=_component_material(name, _WOOD_MATERIAL, _METAL_MATERIAL),
     )
     scene.add(node)
     return node
