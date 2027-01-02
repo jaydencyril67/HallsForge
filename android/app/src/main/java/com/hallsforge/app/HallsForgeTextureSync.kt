@@ -363,13 +363,41 @@ internal class HallsForgeTextureUploadWorker(
             val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
                 ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
-                val detail = runCatching { JSONObject(response).optString("detail") }.getOrNull().orEmpty()
-                throw IllegalStateException(detail.ifBlank { "Texture gateway request failed (" + code + ")." })
+                val detail = formatApiError(response)
+                throw IllegalStateException(
+                    "Texture gateway request failed (" + code + "): " +
+                        detail.ifBlank { "The gateway rejected the request." }
+                )
             }
             return JSONObject(response)
         } finally {
             connection.disconnect()
         }
+    }
+
+    /**
+     * FastAPI/Pydantic returns validation details as an array, not a string.
+     * Preserve field names and messages so a 422 can be diagnosed in the app.
+     */
+    private fun formatApiError(response: String): String {
+        if (response.isBlank()) return ""
+        return runCatching {
+            val json = JSONObject(response)
+            val detail = json.opt("detail")
+            when (detail) {
+                is org.json.JSONArray -> (0 until detail.length()).mapNotNull { index ->
+                    val issue = detail.optJSONObject(index) ?: return@mapNotNull null
+                    val location = issue.optJSONArray("loc")
+                    val field = if (location == null) "" else
+                        (0 until location.length()).joinToString(".") { location.optString(it) }
+                    val message = issue.optString("msg").ifBlank { issue.optString("type") }
+                    if (field.isBlank()) message else "$field: $message"
+                }.joinToString("; ")
+                is JSONObject -> detail.optString("message").ifBlank { detail.toString() }
+                is String -> detail
+                else -> json.optString("message")
+            }
+        }.getOrElse { response.take(600) }.take(600)
     }
 
     private fun createForeground(texture: HallsForgeTexture, title: String, progress: Int): ForegroundInfo {
