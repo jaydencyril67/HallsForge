@@ -515,13 +515,13 @@ internal object HallsForgeTextureStore {
     }
 }
 
-private val TextureInk = Color(0xFF030304)
-private val TexturePanel = Color(0xFF101114)
-private val TextureInner = Color(0xFF090A0C)
-private val TextureBright = Color(0xFFF3F4F6)
-private val TextureMuted = Color(0xFF9B9DA5)
-private val TextureLine = Color(0xFF292B31)
-private val TextureAccent = Color(0xFFD9DDE3)
+private val TextureInk = Color(0xFF000000)
+private val TexturePanel = Color(0xFF151A20)
+private val TextureInner = Color(0xFF0B1016)
+private val TextureBright = Color(0xFFF0F6FC)
+private val TextureMuted = Color(0xFFA0ACB8)
+private val TextureLine = Color(0xFF2D3946)
+private val TextureAccent = Color(0xFF77C8F2)
 
 @Composable
 internal fun HallsForgeTexturesScreen(
