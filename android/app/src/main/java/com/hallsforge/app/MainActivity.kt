@@ -366,6 +366,12 @@ private fun HallsForgeApp() {
         }
     }
 
+    fun updateBatchJob(jobId: String, transform: (BatchAssetUiState) -> BatchAssetUiState) {
+        batchJobs = batchJobs.map { current ->
+            if (current.jobId == jobId) transform(current) else current
+        }
+    }
+
     val startGeneration: () -> Unit = {
         if (gatewayUrl.isBlank()) {
             showSettings = true
@@ -521,12 +527,6 @@ private fun HallsForgeApp() {
         }
     }
 
-    fun updateBatchJob(jobId: String, transform: (BatchAssetUiState) -> BatchAssetUiState) {
-        batchJobs = batchJobs.map { current ->
-            if (current.jobId == jobId) transform(current) else current
-        }
-    }
-
     val startBatchGeneration: () -> Unit = {
         when {
             gatewayUrl.isBlank() -> showSettings = true
@@ -567,6 +567,7 @@ private fun HallsForgeApp() {
                     )
                 }
                 batchRunActive = true
+                selectedRunJobId = null
                 batchJobs = batchJobs + submitted
                 busy = submitted.any { it.status == "Submitting" }
                 screen = ForgeScreen.GENERATING
@@ -1177,6 +1178,7 @@ private fun HallsForgeApp() {
                                             },
                                             onNewBatch = {
                                                 batchRunActive = false
+                                                selectedRunJobId = null
                                                 batchMode = true
                                                 batchDrafts = listOf(BatchAssetDraft(UUID.randomUUID().toString(), "Asset 1", ""))
                                                 screen = ForgeScreen.SCRIPT
