@@ -984,11 +984,15 @@ private fun HallsForgeApp() {
                                 onDelete = { selected ->
                                     scope.launch {
                                         try {
-                                            withContext(Dispatchers.IO) {
-                                                HallsForgeTextureStore.delete(context, selected.id)
+                                            val removedFromImageKit = withContext(Dispatchers.IO) {
+                                                HallsForgeTextureSync.deleteTexture(context, selected, gatewayUrl)
                                             }
                                             refreshTextures()
-                                            textureNotice = selected.name + " was removed from this device."
+                                            textureNotice = if (removedFromImageKit) {
+                                                selected.name + " was deleted from this device and ImageKit."
+                                            } else {
+                                                selected.name + " was removed from this device. No completed ImageKit upload was attached."
+                                            }
                                         } catch (exception: Exception) {
                                             textureError = exception.message ?: "Could not remove this texture."
                                         }
