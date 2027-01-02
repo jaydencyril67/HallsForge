@@ -212,15 +212,15 @@ private fun HallsForgeApp() {
     var libraryError by remember { mutableStateOf<String?>(null) }
     var selectedGenerationId by remember { mutableStateOf<String?>(null) }
 
-    // Centralized feedback: every app-level success/error notice is presented as a toast.
-    LaunchedEffect(errorMessage, scriptError, exportMessage, textureError, textureNotice, assetsError, assetsNotice, libraryError) {
-        listOfNotNull(
-            errorMessage, scriptError, exportMessage, textureError, textureNotice,
-            assetsError, assetsNotice, libraryError
-        ).distinct().forEach { message ->
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-        }
-    }
+    // Centralized feedback: each new app-level success/error notice is presented once as a toast.
+    LaunchedEffect(errorMessage) { errorMessage?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+    LaunchedEffect(scriptError) { scriptError?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+    LaunchedEffect(exportMessage) { exportMessage?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+    LaunchedEffect(textureError) { textureError?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+    LaunchedEffect(textureNotice) { textureNotice?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }
+    LaunchedEffect(assetsError) { assetsError?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+    LaunchedEffect(assetsNotice) { assetsNotice?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }
+    LaunchedEffect(libraryError) { libraryError?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
 
     val refreshLibrary: () -> Unit = {
         val endpoint = gatewayUrl
