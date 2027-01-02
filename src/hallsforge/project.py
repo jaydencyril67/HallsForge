@@ -24,7 +24,6 @@ def _encode(value):
             "__hf_type__": "texture_map",
             "path": str(value.path),
             "role": value.role,
-            "normal_y": value.normal_y,
         }
     if isinstance(value, Material):
         return {
