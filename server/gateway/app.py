@@ -23,9 +23,9 @@ from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 try:
-    from .imagekit_textures import router as imagekit_texture_router
+    from .imagekit_textures import router as imagekit_texture_router, validate_texture_selection
 except ImportError:
-    from imagekit_textures import router as imagekit_texture_router
+    from imagekit_textures import router as imagekit_texture_router, validate_texture_selection
 
 try:
     from .library import router as library_router
@@ -272,6 +272,8 @@ async def create_job(payload: JobRequest, request: Request):
             raise HTTPException(422, "TEXTURED generation requires 1 to 128 valid ImageKit texture IDs.")
     elif texture_ids:
         raise HTTPException(422, "Texture IDs cannot be supplied in TEXTURELESS mode.")
+    if texture_mode == "TEXTURED":
+        await validate_texture_selection(texture_ids)
 
     rate_key = _rate_key_for_ip(_request_ip(request))
     # Render Free runs a single instance. This lock serializes check+dispatch
