@@ -445,7 +445,7 @@ internal object HallsForgeTextureStore {
             if (index >= 0) tokens.filterIndexed { i, _ -> i !in index until index + parts.size } else tokens
         }
         val cleanedGroupTokens = when (mapType) {
-            "Normal" -> groupTokens.filterNot { it in setOf("directx", "opengl", "dx", "gl") }
+            "Normal" -> groupTokens.filterNot { it in setOf("opengl", "gl") }
             "Ambient Occlusion/AO" -> groupTokens.filterNot { it == "ao" }
             else -> groupTokens
         }
