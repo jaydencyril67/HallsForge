@@ -132,6 +132,9 @@ jobs:
           catalogue = json.loads(catalogue_path.read_text(encoding="utf-8"))
           if catalogue.get("schema_version") != 1 or catalogue.get("provider") != "imagekit":
               raise SystemExit("Unsupported ImageKit texture catalogue.")
+          endpoint = urllib.parse.urlparse(catalogue.get("url_endpoint", ""))
+          if endpoint.scheme != "https" or not endpoint.hostname or endpoint.username or endpoint.password:
+              raise SystemExit("ImageKit URL endpoint is missing or invalid in the catalogue.")
           records = catalogue.get("textures")
           if not isinstance(records, list):
               raise SystemExit("Texture catalogue records are invalid.")
@@ -150,8 +153,9 @@ jobs:
                   raise SystemExit("A selected texture is missing or disabled in the catalogue.")
               url = record.get("url", "")
               parsed = urllib.parse.urlparse(url)
-              if parsed.scheme != "https" or not parsed.hostname or not parsed.hostname.endswith("ik.imagekit.io") or parsed.username or parsed.password:
-                  raise SystemExit("Texture catalogue contains an invalid ImageKit URL.")
+              if (parsed.scheme != "https" or parsed.hostname != endpoint.hostname or parsed.username or parsed.password
+                      or not url.startswith(catalogue.get("url_endpoint", "").rstrip("/") + "/")):
+                  raise SystemExit("Texture catalogue contains a URL outside the configured ImageKit endpoint.")
               digest = record.get("sha256", "")
               mime = record.get("mime_type", "")
               extension = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}.get(mime)
