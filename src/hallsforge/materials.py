@@ -38,7 +38,6 @@ class TextureMap:
             raise GeometryError(f"Unsupported texture map role {self.role!r}.")
         object.__setattr__(self, "path", Path(self.path).expanduser())
         object.__setattr__(self, "role", role)
-        object.__setattr__(self, "normal_y", normal_y)
 
     @property
     def cache_key(self):
