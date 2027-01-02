@@ -66,18 +66,18 @@ Scene nodes carry their own material assignment. Multiple nodes can reuse one `M
 
 | HallsForge map role | glTF material destination | Interpretation |
 | --- | --- | --- |
-| Base Color | `pbrMetallicRoughness.baseColorTexture` | sRGB colour; alpha retained |
-| Normal | `normalTexture` | Tangent-space normal, +Y convention |
-| Roughness | G channel of `metallicRoughnessTexture` | Linear data |
-| Metallic | B channel of `metallicRoughnessTexture` | Linear data |
-| Ambient Occlusion | R channel of `occlusionTexture` or ORM image | Linear data |
-| ORM | R=AO, G=roughness, B=metallic | Linear data |
-| Emissive | `emissiveTexture` | sRGB colour |
-| Opacity / Alpha | Merged into Base Color alpha | Alpha mode OPAQUE, MASK or BLEND |
-| Height / Displacement | Converted to tangent-space normal when no normal map is supplied | Portable shading approximation, not physical displacement |
-| Other | Kept in the source library, excluded from PBR material construction | Not a standard PBR channel |
+The Texture Library exposes exactly six map groups. These are the only roles shown in grouping, filtering, search classification, manual organization and generation manifests.
 
-When users provide separate AO, roughness and metallic maps, HallsForge packs them into one ORM texture. If an ORM image is already supplied, it is used directly. A separately supplied AO map can remain an independent occlusion texture. Different source dimensions are reconciled using high-quality LANCZOS resampling to the largest map dimensions; source images are not changed.
+| Texture Library group | glTF material destination | Interpretation |
+| --- | --- | --- |
+| Normal | `normalTexture` | Tangent-space normal, +Y convention; DirectX inputs are converted on an export copy |
+| Displacement | Converted to tangent-space normal when no Normal map is supplied | Portable shading approximation, not physical mesh displacement |
+| Albedo/Base Color | `pbrMetallicRoughness.baseColorTexture` | sRGB colour; alpha retained |
+| Metallic | B channel of `metallicRoughnessTexture` | Linear data |
+| Roughness | G channel of `metallicRoughnessTexture` | Linear data |
+| Ambient Occlusion/AO | R channel of `occlusionTexture` or generated packed ORM image | Linear data |
+
+HallsForge can internally pack separate AO, roughness and metallic maps into the standard glTF ORM channels (R=AO, G=roughness, B=metallic). ORM is an export representation, not a selectable or searchable Texture Library group. Other material features such as emissive and opacity remain available to explicit engine-level material definitions, but are not Texture Library map groups and cannot enter a texture bundle. Different source dimensions are reconciled using high-quality LANCZOS resampling to the largest map dimensions; source images are not changed.
 
 DirectX normal maps are converted to glTF's +Y tangent-space convention on an export copy. The source library image remains unchanged.
 
