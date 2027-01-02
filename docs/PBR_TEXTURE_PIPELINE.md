@@ -79,7 +79,7 @@ The Texture Library exposes exactly six map groups. These are the only roles sho
 
 HallsForge can internally pack separate AO, roughness and metallic maps into the standard glTF ORM channels (R=AO, G=roughness, B=metallic). ORM is an export representation, not a selectable or searchable Texture Library group. Other material features such as emissive and opacity remain available to explicit engine-level material definitions, but are not Texture Library map groups and cannot enter a texture bundle. Different source dimensions are reconciled using high-quality LANCZOS resampling to the largest map dimensions; source images are not changed.
 
-All normal maps use the OpenGL +Y tangent-space convention. No DirectX conversion or alternate normal convention is supported.
+All normal maps use the OpenGL +Y tangent-space convention.
 
 ## 5. Detail preservation and storage optimisation
 
