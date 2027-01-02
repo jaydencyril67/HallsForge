@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import io
 import struct
 import tempfile
@@ -71,6 +72,7 @@ def test_status_endpoint_is_registered_only_once():
 
 def test_job_submission_dispatches_and_returns_matching_run(monkeypatch):
     job_id = "a" * 32
+    script = "x" * (1024 * 1024)
     calls = []
     run_list_calls = 0
 
@@ -91,13 +93,17 @@ def test_job_submission_dispatches_and_returns_matching_run(monkeypatch):
     monkeypatch.setattr(gateway, "_github", fake_github)
     response = client.post(
         "/v1/jobs",
-        json={"job_id": job_id, "script": "print('hello')"},
+        json={"job_id": job_id, "script": script},
         headers={"CF-Connecting-IP": "203.0.113.8"},
     )
     assert response.status_code == 200
     assert response.json() == {"job_id": job_id, "run_id": 12345, "status": "queued"}
     assert calls[0][0] == "GET"
-    assert any(method == "POST" for method, _, _ in calls)
+    blob_request = next(kwargs for method, path, kwargs in calls if path == "/git/blobs")
+    assert base64.b64decode(blob_request["json"]["content"]) == script.encode("utf-8")
+    dispatch = next(kwargs for method, path, kwargs in calls if path.endswith("/dispatches"))
+    assert dispatch["json"]["inputs"]["script_blob_sha"] == "a" * 40
+    assert "script" not in dispatch["json"]["inputs"]
 
 
 def test_textured_job_dispatches_only_validated_imagekit_ids(monkeypatch):
