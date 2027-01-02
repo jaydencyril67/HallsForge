@@ -15,7 +15,7 @@ dependencies = ["numpy>=1.26", "scipy>=1.11", "scikit-image>=0.22", "trimesh>=4.
 dev = ["pytest>=8.0", "pytest-xdist>=3.6"]
 booleans = ["manifold3d>=3.3.2"]
 all = ["pytest>=8.0", "manifold3d>=3.3.2"]
-gateway = ["fastapi>=0.115,<1", "httpx>=0.27,<1", "uvicorn[standard]>=0.30,<1", "psycopg[binary]>=3.2,<4"]
+gateway = ["fastapi>=0.115,<1", "httpx>=0.27,<1", "uvicorn[standard]>=0.30,<1"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
